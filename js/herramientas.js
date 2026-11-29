@@ -1284,21 +1284,27 @@ window.addEventListener("keydown", (e) => {
     cerrarNovedades();
   }
 }, true);
-async function mostrarNovedadesSiToca() {
+let novedadesRevisando = false;
+async function mostrarNovedadesSiToca(intento = 0) {
   const actual = window.SAIR_VERSION?.numero;
-  if (!actual) return;
-  try {
-    if (localStorage.getItem(NOVEDADES_VISTA_KEY) === actual) return;
-  } catch {
+  if (!actual || !currentUser || novedadesRevisando) return;
+  if ((!userUsername || document.getElementById("intro-veil")) && intento < 8) {
+    setTimeout(() => mostrarNovedadesSiToca(intento + 1), 1500);
     return;
   }
-  if (politicasModal?.classList.contains("visible") || document.getElementById("novedades-modal")) return;
-  if (currentUser && localStorage.getItem(POLITICAS_ACEPTADAS_KEY) !== POLITICAS_VERSION) return;
-  if (await abrirNovedades(false)) {
-    try {
-      localStorage.setItem(NOVEDADES_VISTA_KEY, actual);
-    } catch {
+  if (politicasModal?.classList.contains("visible") || document.getElementById("novedades-modal") || document.getElementById("bienvenida-modal")) return;
+  novedadesRevisando = true;
+  try {
+    if (localStorage.getItem(POLITICAS_ACEPTADAS_KEY) !== POLITICAS_VERSION) return;
+    if (debeMostrarBienvenida()) {
+      abrirBienvenida();
+      return;
     }
+    if (localStorage.getItem(NOVEDADES_VISTA_KEY) === actual) return;
+    if (await abrirNovedades(false)) localStorage.setItem(NOVEDADES_VISTA_KEY, actual);
+  } catch {
+  } finally {
+    novedadesRevisando = false;
   }
 }
 document.getElementById("btn-ver-novedades")?.addEventListener("click", () => {
@@ -1306,3 +1312,190 @@ document.getElementById("btn-ver-novedades")?.addEventListener("click", () => {
   abrirNovedades(true);
 });
 setTimeout(mostrarNovedadesSiToca, (typeof INTRO_LIMPIEZA_MS === "number" ? INTRO_LIMPIEZA_MS : 2600) + 600);
+function bienvenidaClave() {
+  return `sair1_bienvenida_${currentUser?.id || ""}`;
+}
+function debeMostrarBienvenida() {
+  if (!currentUser || currentUser.user_metadata?.bienvenida_vista) return false;
+  try {
+    if (localStorage.getItem(bienvenidaClave())) return false;
+  } catch {
+    return false;
+  }
+  return /^user_[a-z0-9]{6,}$/i.test(userUsername || "");
+}
+function marcarBienvenidaVista() {
+  try {
+    localStorage.setItem(bienvenidaClave(), "1");
+    if (window.SAIR_VERSION?.numero) localStorage.setItem(NOVEDADES_VISTA_KEY, window.SAIR_VERSION.numero);
+  } catch {
+  }
+  sbClient?.auth.updateUser({ data: { bienvenida_vista: true } }).catch(() => {
+  });
+}
+function cerrarBienvenida() {
+  const m = document.getElementById("bienvenida-modal");
+  if (!m) return;
+  marcarBienvenidaVista();
+  m.classList.remove("visible");
+  setTimeout(() => m.remove(), 220);
+}
+function avatarBienvenidaHtml(url, nombre) {
+  const img = sanitizeImageUrl(url || "");
+  return img ? `<img src="${escapeHtml(img)}" alt="">` : `<span>${escapeHtml((nombre || "?").trim().charAt(0).toUpperCase() || "?")}</span>`;
+}
+async function abrirBienvenida() {
+  document.getElementById("bienvenida-modal")?.remove();
+  const estado = { paso: 1, avatar: userAvatarUrl || null, guardando: false };
+  const m = document.createElement("div");
+  m.id = "bienvenida-modal";
+  m.className = "nov-overlay bienv-overlay";
+  m.setAttribute("role", "dialog");
+  m.setAttribute("aria-modal", "true");
+  m.setAttribute("aria-labelledby", "bienv-titulo");
+  document.body.appendChild(m);
+  const puntos = () => `<div class="bienv-puntos" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n === estado.paso ? "activo" : n < estado.paso ? "hecho" : ""}"></span>`).join("")}</div>`;
+  const pintar = () => {
+    let cabeza = "", cuerpo = "", pie = "";
+    if (estado.paso === 1) {
+      const sugerido = /^user_/i.test(userUsername || "") ? "" : userUsername || "";
+      cabeza = `<h2 id="bienv-titulo">¡Bienvenido a SAIR!</h2><p>Antes de empezar, ¿cómo quieres que te vean los demás?</p>`;
+      cuerpo = `<div class="bienv-perfil"><button type="button" class="bienv-avatar" id="bienv-avatar" aria-label="Elegir foto de perfil">${avatarBienvenidaHtml(estado.avatar, sugerido || "?")}<span class="bienv-avatar-editar">${estado.avatar ? "Cambiar foto" : "Elegir foto"}</span></button><label class="form-label" for="bienv-nombre">Tu nombre de usuario</label><input type="text" id="bienv-nombre" class="form-input" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Ej: luna_rolera" value="${escapeHtml(sugerido)}"><p class="username-hint" id="bienv-hint">3-20 caracteres: letras, números y _.</p></div>`;
+      pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="saltar">Ahora no</button><button type="button" class="btn btn-primary btn-small" data-bienv="guardar">Siguiente</button>`;
+    } else if (estado.paso === 2) {
+      const tieneKey = typeof getGeminiKey === "function" && !!getGeminiKey();
+      cabeza = `<h2 id="bienv-titulo">¿Quién le da vida a tus personajes?</h2><p>Elige cómo responde la IA. Puedes cambiarlo cuando quieras en Ajustes de Rol.</p>`;
+      cuerpo = `<div class="bienv-motores"><div class="bienv-motor"><span class="bienv-motor-ico" aria-hidden="true">🔑</span><div><strong>Gratis con tu API Key de Gemini</strong><p>Sacas una clave gratis de Google en 3 pasos y no le pagas nada a SAIR. Google pone un límite diario de uso.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="gemini">${tieneKey ? "Ya tienes una clave ✓" : "Ver cómo sacarla"}</button></div></div><div class="bienv-motor bienv-motor-cr"><span class="bienv-motor-ico" aria-hidden="true">⚡</span><div><strong>Créditos de Rol</strong><p>Sin configurar nada: compras un paquete y chateas con nuestra IA. Cada mensaje gasta 1 CR.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="cr">Ver paquetes</button></div></div></div>`;
+      pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="atras">Atrás</button><button type="button" class="btn btn-primary btn-small" data-bienv="siguiente">Siguiente</button>`;
+    } else {
+      const enChat = document.getElementById("chat-view")?.classList.contains("visible") && currentCharacter;
+      cabeza = `<h2 id="bienv-titulo">Tu primera historia</h2><p>${enChat ? "Todo listo para empezar." : "Elige un personaje de la Comunidad y salúdalo."}</p>`;
+      if (enChat) {
+        cuerpo = `<div class="bienv-listo"><div class="bienv-sug-avatar">${avatarBienvenidaHtml(currentCharacter.avatar_url, currentCharacter.nombre)}</div><p><strong>${escapeHtml(currentCharacter.nombre)}</strong> ya te está esperando en el chat.</p></div>`;
+        pie = `<button type="button" class="btn btn-primary btn-small" data-bienv="fin">¡A rolear!</button>`;
+      } else {
+        cuerpo = `<div class="bienv-sugeridos" id="bienv-sugeridos"><p class="bienv-vacio">Buscando personajes…</p></div>`;
+        pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="comunidad">Ver toda la Comunidad</button><button type="button" class="btn btn-primary btn-small" data-bienv="fin">Terminar</button>`;
+      }
+    }
+    m.innerHTML = `<div class="nov-modal bienv-modal"><header class="nov-cabeza"><span class="nov-chip">✨ Paso ${estado.paso} de 3</span><button type="button" class="modal-close nov-cerrar" data-bienv="saltar" aria-label="Cerrar">✕</button>${cabeza}${puntos()}</header><div class="nov-cuerpo">${cuerpo}</div><footer class="nov-pie">${pie}</footer></div>`;
+    if (estado.paso === 1) requestAnimationFrame(() => m.querySelector("#bienv-nombre")?.focus({ preventScroll: true }));
+    else m.querySelector('[data-bienv="siguiente"], [data-bienv="fin"]')?.focus({ preventScroll: true });
+    if (estado.paso === 3 && m.querySelector("#bienv-sugeridos")) cargarSugeridosBienvenida(m.querySelector("#bienv-sugeridos"));
+  };
+  const guardarPerfil = async () => {
+    if (estado.guardando) return;
+    const input = m.querySelector("#bienv-nombre"), hint = m.querySelector("#bienv-hint"), btn = m.querySelector('[data-bienv="guardar"]');
+    const nombre = input.value.trim(), avatar = sanitizeImageUrl(estado.avatar || "") || null;
+    const cambiaNombre = nombre !== userUsername, cambiaAvatar = avatar !== (sanitizeImageUrl(userAvatarUrl || "") || null);
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(nombre)) {
+      hint.textContent = nombre ? "❌ Usa 3-20 caracteres: letras, números y _." : "Escribe un nombre, o pulsa «Ahora no» para elegirlo después.";
+      hint.className = "username-hint error";
+      shakeElement(input);
+      return;
+    }
+    if (!cambiaNombre && !cambiaAvatar) {
+      estado.paso = 2;
+      return pintar();
+    }
+    estado.guardando = true;
+    btn.disabled = true;
+    btn.textContent = "Guardando…";
+    try {
+      const cambios = {};
+      if (cambiaNombre) cambios.username = nombre;
+      if (cambiaAvatar) cambios.avatar_url = avatar;
+      const { error } = await sbClient.from("perfiles").update(cambios).eq("user_id", currentUser.id);
+      if (error) {
+        if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")) throw new Error("Ese nombre ya lo tiene alguien. Prueba con otro.");
+        throw new Error(mensajeErrorImagen(error.message));
+      }
+      if (cambiaNombre) userUsername = nombre;
+      if (cambiaAvatar) userAvatarUrl = avatar;
+      guardarInfoUsuarioLocal();
+      actualizarUIPerfil();
+      estado.paso = 2;
+      pintar();
+    } catch (err) {
+      playErrorSound();
+      hint.textContent = `❌ ${err.message}`;
+      hint.className = "username-hint error";
+      btn.disabled = false;
+      btn.textContent = "Siguiente";
+    } finally {
+      estado.guardando = false;
+    }
+  };
+  m.addEventListener("click", async (e) => {
+    if (e.target === m) return;
+    if (e.target.closest("#bienv-avatar")) {
+      const elegida = await elegirDeBiblioteca("avatar", estado.avatar);
+      if (elegida) {
+        estado.avatar = elegida;
+        const btn = m.querySelector("#bienv-avatar");
+        if (btn) btn.innerHTML = `${avatarBienvenidaHtml(elegida, "?")}<span class="bienv-avatar-editar">Cambiar foto</span>`;
+      }
+      return;
+    }
+    const chatear = e.target.closest("[data-bienv-chatear]");
+    if (chatear) {
+      cerrarBienvenida();
+      try {
+        await abrirChatConPersonaje(chatear.dataset.bienvChatear);
+      } catch (err) {
+        showToast(`❌ ${err.message}`, "error");
+      }
+      return;
+    }
+    const accion = e.target.closest("[data-bienv]")?.dataset.bienv;
+    if (!accion) return;
+    if (accion === "saltar") {
+      if (estado.paso < 3 && !await confirmarSAIR("¿Saltar la bienvenida?", "Puedes cambiar tu nombre y tu foto cuando quieras tocando tu perfil arriba.", { aceptar: "Saltar", cancelar: "Seguir" })) return;
+      cerrarBienvenida();
+    } else if (accion === "guardar") guardarPerfil();
+    else if (accion === "siguiente") {
+      estado.paso = 3;
+      pintar();
+    } else if (accion === "atras") {
+      estado.paso = 1;
+      pintar();
+    } else if (accion === "gemini") {
+      cerrarBienvenida();
+      if (typeof prepararModalRol === "function") prepararModalRol();
+      openModal("role-modal");
+      const motor = document.getElementById("rol-motor"), tutorial = document.getElementById("api-tutorial");
+      if (motor) motor.open = true;
+      if (tutorial) tutorial.open = true;
+      setTimeout(() => tutorial?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+    } else if (accion === "cr") {
+      cerrarBienvenida();
+      irATiendaCR();
+    } else if (accion === "comunidad") {
+      cerrarBienvenida();
+      document.querySelector('.dashboard-tab[data-view="community"]')?.click();
+    } else if (accion === "fin") cerrarBienvenida();
+  });
+  m.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.id === "bienv-nombre") {
+      e.preventDefault();
+      guardarPerfil();
+    }
+  });
+  pintar();
+  requestAnimationFrame(() => m.classList.add("visible"));
+  return true;
+}
+async function cargarSugeridosBienvenida(zona) {
+  try {
+    const { filas } = await listarPersonajesComunidad({ orden: "populares" });
+    const lista = filas.filter((p) => p.user_id !== currentUser?.id).slice(0, 3);
+    if (!zona.isConnected) return;
+    if (!lista.length) {
+      zona.innerHTML = `<p class="bienv-vacio">Todavía no hay personajes públicos. ¡Crea el primero con «Crear personaje»!</p>`;
+      return;
+    }
+    zona.innerHTML = lista.map((p) => `<div class="bienv-sug"><div class="bienv-sug-avatar">${avatarBienvenidaHtml(p.avatar_url, p.nombre)}</div><div class="bienv-sug-cuerpo"><strong>${escapeHtml(p.nombre)}</strong><p>${escapeHtml((p.descripcion_corta || "").slice(0, 140))}</p></div><button type="button" class="btn btn-primary btn-small" data-bienv-chatear="${escapeHtml(p.id)}">Chatear</button></div>`).join("");
+  } catch {
+    if (zona.isConnected) zona.innerHTML = `<p class="bienv-vacio">No pude cargar los personajes. Míralos en la pestaña Comunidad.</p>`;
+  }
+}

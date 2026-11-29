@@ -209,11 +209,20 @@ function ocultarToast(salida) {
   toast.classList.remove("visible");
   setTimeout(() => {
     if (!toast.classList.contains("visible")) {
+      toast.style.transition = "none";
       toast.style.transform = "";
       toast.style.opacity = "";
-      toast.style.transition = "";
+      requestAnimationFrame(() => {
+        if (!toast.classList.contains("visible")) toast.style.transition = "";
+      });
     }
   }, 260);
+}
+function soltarCaptura(el, id) {
+  try {
+    if (el.hasPointerCapture?.(id)) el.releasePointerCapture(id);
+  } catch {
+  }
 }
 function prepararToastGestos() {
   const toast = document.getElementById("toast");
@@ -222,19 +231,23 @@ function prepararToastGestos() {
   toast.addEventListener("mouseenter", pausarToast);
   toast.addEventListener("mouseleave", reanudarToast);
   toast.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse" || e.target.closest(".toast-close")) return;
-    toastArrastre = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, t: Date.now() };
+    if (e.pointerType === "mouse" || e.target.closest(".toast-close") || !toast.classList.contains("visible")) return;
+    toastArrastre = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, t: Date.now(), activo: false };
     pausarToast();
-    toast.classList.add("swiping");
-    try {
-      toast.setPointerCapture?.(e.pointerId);
-    } catch {
-    }
   });
   toast.addEventListener("pointermove", (e) => {
     const a = toastArrastre;
     if (!a || e.pointerId !== a.id) return;
     a.dx = e.clientX - a.x;
+    if (!a.activo) {
+      if (Math.abs(a.dx) < 8) return;
+      a.activo = true;
+      toast.classList.add("swiping");
+      try {
+        toast.setPointerCapture?.(e.pointerId);
+      } catch {
+      }
+    }
     toast.style.transform = `translateX(${a.dx}px)`;
     toast.style.opacity = String(Math.max(0.25, 1 - Math.abs(a.dx) / (toast.offsetWidth || 300)));
   });
@@ -242,9 +255,14 @@ function prepararToastGestos() {
     const a = toastArrastre;
     if (!a || e.pointerId !== a.id) return;
     toastArrastre = null;
+    soltarCaptura(toast, e.pointerId);
     toast.classList.remove("swiping");
+    if (!a.activo) {
+      reanudarToast();
+      return;
+    }
     const v = Math.abs(a.dx) / Math.max(1, Date.now() - a.t);
-    if (Math.abs(a.dx) > (toast.offsetWidth || 300) * 0.3 || Math.abs(a.dx) > 30 && v > 0.5) {
+    if (e.type !== "pointercancel" && (Math.abs(a.dx) > (toast.offsetWidth || 300) * 0.3 || Math.abs(a.dx) > 30 && v > 0.5)) {
       ocultarToast(a.dx);
       return;
     }
@@ -258,6 +276,7 @@ function prepararToastGestos() {
   };
   toast.addEventListener("pointerup", soltar);
   toast.addEventListener("pointercancel", soltar);
+  toast.addEventListener("lostpointercapture", soltar);
 }
 function hacerDeslizable(el, alCerrar) {
   if (!el || el.dataset.deslizable) return;
@@ -265,33 +284,44 @@ function hacerDeslizable(el, alCerrar) {
   let a = null;
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || e.target.closest("button,a")) return;
-    a = { id: e.pointerId, x: e.clientX, dx: 0, t: Date.now() };
-    el.classList.add("swiping");
-    try {
-      el.setPointerCapture?.(e.pointerId);
-    } catch {
-    }
+    a = { id: e.pointerId, x: e.clientX, dx: 0, t: Date.now(), activo: false };
   });
   el.addEventListener("pointermove", (e) => {
     if (!a || e.pointerId !== a.id) return;
     a.dx = e.clientX - a.x;
+    if (!a.activo) {
+      if (Math.abs(a.dx) < 8) return;
+      a.activo = true;
+      el.classList.add("swiping");
+      try {
+        el.setPointerCapture?.(e.pointerId);
+      } catch {
+      }
+    }
     el.style.translate = `${a.dx}px 0`;
     el.style.opacity = String(Math.max(0.25, 1 - Math.abs(a.dx) / (el.offsetWidth || 300)));
   });
   const fin = (e) => {
     if (!a || e.pointerId !== a.id) return;
-    const d = a.dx, v = Math.abs(d) / Math.max(1, Date.now() - a.t);
+    const d = a.dx, v = Math.abs(d) / Math.max(1, Date.now() - a.t), activo = a.activo;
     a = null;
+    soltarCaptura(el, e.pointerId);
     el.classList.remove("swiping");
-    if (Math.abs(d) > (el.offsetWidth || 300) * 0.3 || Math.abs(d) > 30 && v > 0.5) {
+    if (!activo) return;
+    if (e.type !== "pointercancel" && (Math.abs(d) > (el.offsetWidth || 300) * 0.3 || Math.abs(d) > 30 && v > 0.5)) {
       el.style.transition = "translate .2s ease,opacity .2s ease";
       el.style.translate = `${d > 0 ? "" : "-"}120% 0`;
       el.style.opacity = "0";
+      el.style.pointerEvents = "none";
       setTimeout(() => {
         alCerrar();
+        el.style.transition = "none";
         el.style.translate = "";
         el.style.opacity = "";
-        el.style.transition = "";
+        el.style.pointerEvents = "";
+        requestAnimationFrame(() => {
+          el.style.transition = "";
+        });
       }, 210);
     } else {
       el.style.transition = "translate .25s cubic-bezier(.16,1,.3,1),opacity .25s ease";
@@ -304,6 +334,7 @@ function hacerDeslizable(el, alCerrar) {
   };
   el.addEventListener("pointerup", fin);
   el.addEventListener("pointercancel", fin);
+  el.addEventListener("lostpointercapture", fin);
 }
 function showToast(message, type = "success") {
   const toast = document.getElementById("toast");

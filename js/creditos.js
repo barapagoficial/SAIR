@@ -31,6 +31,7 @@ function fijarMotorIA(motor, modelo) {
   pintarSaldoCR();
   pintarMotorCR();
   if (typeof actualizarIndicadoresChat === "function") actualizarIndicadoresChat();
+  if (typeof actualizarBotonGenerarIA === "function") actualizarBotonGenerarIA();
 }
 function iaDisponible() {
   return usaCR() || !!getGeminiKey();

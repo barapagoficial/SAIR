@@ -189,11 +189,20 @@ async function compartirPersonaje(id, nombre) {
     mostrarEnlaceSAIR(url);
   }
 }
-const PERSONAJE_COMPARTIDO_KEY = "sair1_personaje_compartido";
+const PERSONAJE_COMPARTIDO_KEY = "sair1_personaje_compartido", PERSONAJE_COMPARTIDO_DURA = 7 * 864e5;
+function personajeCompartidoPendiente() {
+  try {
+    const d = JSON.parse(localStorage.getItem(PERSONAJE_COMPARTIDO_KEY) || "null");
+    if (d && /^[0-9a-f-]{36}$/i.test(d.id) && Date.now() - d.t < PERSONAJE_COMPARTIDO_DURA) return d.id;
+    if (d) localStorage.removeItem(PERSONAJE_COMPARTIDO_KEY);
+  } catch {
+  }
+  return null;
+}
 (function capturarPersonajeCompartido() {
   try {
     const params = new URLSearchParams(location.search), id = params.get("personaje");
-    if (id && /^[0-9a-f-]{36}$/i.test(id)) sessionStorage.setItem(PERSONAJE_COMPARTIDO_KEY, id);
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) localStorage.setItem(PERSONAJE_COMPARTIDO_KEY, JSON.stringify({ id, t: Date.now() }));
     if (params.has("personaje")) {
       params.delete("personaje");
       const q = params.toString();
@@ -202,18 +211,42 @@ const PERSONAJE_COMPARTIDO_KEY = "sair1_personaje_compartido";
   } catch {
   }
 })();
-async function abrirPersonajeCompartidoPendiente() {
-  let id = null;
+async function mostrarInvitacionCompartida() {
+  const id = personajeCompartidoPendiente(), zona = document.getElementById("auth-invitacion");
+  if (!id || !zona || typeof sbClient === "undefined") return;
   try {
-    id = sessionStorage.getItem(PERSONAJE_COMPARTIDO_KEY);
-    sessionStorage.removeItem(PERSONAJE_COMPARTIDO_KEY);
+    const { data, error } = await sbClient.rpc("personaje_compartido", { p_id: id });
+    if (error || !data?.nombre) return;
+    if (typeof currentUser !== "undefined" && currentUser) return;
+    const nombre = escapeHtml(data.nombre), img = sanitizeImageUrl(data.avatar_url || "");
+    const color = /^#[0-9a-f]{3,8}$/i.test(data.theme_color || "") ? data.theme_color : "#ff4d8f";
+    const avatar = img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(data.nombre.trim().charAt(0).toUpperCase() || "?")}</span>`;
+    zona.style.setProperty("--inv-color", color);
+    zona.innerHTML = `<div class="auth-inv-avatar">${avatar}</div><div class="auth-inv-cuerpo"><span class="auth-inv-etiqueta">Te invitaron a rolear con</span><strong class="auth-inv-nombre">${nombre}</strong>${data.descripcion_corta ? `<p class="auth-inv-desc">${escapeHtml(data.descripcion_corta)}</p>` : ""}</div>`;
+    zona.hidden = false;
+    const btn = document.getElementById("auth-start-btn");
+    if (btn) btn.textContent = `Chatear con ${data.nombre.length > 22 ? data.nombre.slice(0, 21) + "…" : data.nombre}`;
+    zona.dataset.nombre = data.nombre;
+    const sub = document.querySelector("#auth-screen .auth-subtitle");
+    if (sub) sub.textContent = `Crea tu cuenta gratis o inicia sesión para chatear con ${data.nombre}`;
   } catch {
   }
-  if (!id || !currentUser) return;
+}
+async function abrirPersonajeCompartidoPendiente() {
+  const id = personajeCompartidoPendiente();
+  try {
+    localStorage.removeItem(PERSONAJE_COMPARTIDO_KEY);
+  } catch {
+  }
+  const zona = document.getElementById("auth-invitacion");
+  if (zona) zona.hidden = true;
+  if (!id || !currentUser) return false;
   try {
     await abrirChatConPersonaje(id);
+    return true;
   } catch {
     showToast("Ese personaje ya no existe o dejó de ser público", "error");
+    return false;
   }
 }
 async function obtenerPersonaje(id) {
@@ -465,6 +498,12 @@ function normasComunidadGemini(publico, adulto) {
     "[FIN DE LAS NORMAS]"
   ].join("\n");
 }
+function instruccionLargoRespuesta(maxTokens) {
+  const t = Number(maxTokens) || 4096, tope = usaCR() ? modeloCR() === "pro" ? 550 : 850 : 1500;
+  const rango = (a, b) => `unas ${Math.min(a, Math.round(tope * 0.6))} a ${Math.min(b, tope)} palabras en total.`;
+  const largo = t <= 1024 ? `CORTA: 1 o 2 párrafos breves, ${rango(80, 180)}` : t <= 2048 ? `MEDIA: 2 a 4 párrafos, ${rango(180, 400)}` : t <= 4096 ? `LARGA: una escena completa, ${rango(400, 800)}` : `MUY LARGA: un capítulo desarrollado, ${rango(800, 1500)}`;
+  return `[LARGO DE TU RESPUESTA · obligatorio] ${largo} Respeta este largo aunque los mensajes anteriores sean más largos o más cortos, y termina siempre con una frase completa.`;
+}
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
   if (!usaCR()) systemPrompt = `${normasComunidadGemini(!!currentCharacter?.publico, esMayorDe18())}
 
@@ -477,7 +516,7 @@ ${systemPrompt || ""}`;
 ${resumen}
 
 [FIN DEL RESUMEN - Continúa con el roleplay normal manteniendo toda la información del resumen]` : systemPrompt;
-  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim()].filter(Boolean).join("\n\n");
+  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? instruccionLargoRespuesta(currentCharacter.max_tokens) : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });
@@ -505,7 +544,7 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, maxTok
   const historialGemini = turnos.map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
   const intensidadVal = currentCharacter?.intensidad || parsed.intensidad || "suave";
-  const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: maxTokens } }, url = geminiUrl(model, true), controller = new AbortController();
+  const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: Math.min(32768, (Number(maxTokens) || 4096) * 2 + 2048) } }, url = geminiUrl(model, true), controller = new AbortController();
   abortarGeneracion = controller;
   let timeoutId = setTimeout(() => controller.abort("timeout"), 3e5);
   let response;

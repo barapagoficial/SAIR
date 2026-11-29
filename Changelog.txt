@@ -1,5 +1,19 @@
 SAIR — Changelog
 
+[5.6] — 2026-11-29
+
+✨ Novedades
+- ☰ Nuevo menú: toca las tres rayas arriba a la izquierda para moverte entre Mis personajes, Mis chats, Comunidad, Personas, Créditos de Rol y Anuncios. La pantalla principal queda más limpia.
+- 🔗 Compartir personajes ahora es mejor: quien abre tu enlace ve una tarjeta con la foto y la descripción del personaje, y aunque tenga que crear su cuenta y confirmar el correo, llega directo a chatear con él.
+- 👋 Bienvenida para cuentas nuevas: en tres pasos eliges tu nombre y tu foto, ves cómo dar vida a tus personajes (gratis con tu API Key de Gemini o con Créditos de Rol) y empiezas tu primer chat con un personaje destacado.
+- ⚡ Al generar un personaje con IA, el botón te dice antes cuánto cuesta: «Generar · 3 CR» si usas tus Créditos de Rol o «Generar con Gemini» si usas tu API Key, que no gasta créditos.
+
+🔧 Arreglos
+- El «Largo de las respuestas» de cada personaje ahora se respeta de verdad: Corta, Media, Larga y Muy larga cambian cuánto escribe la IA, también con Créditos de Rol, y las respuestas ya no se cortan a mitad de frase.
+- En Android ya no aparece el cuadro azul al tocar botones y tarjetas.
+- En Android, deslizar una notificación para cerrarla ya no deja la pantalla sin responder por un momento, y tocarla sin deslizar ya no la arrastra.
+- Los nombres de usuario ya no se pueden repetir cambiando solo mayúsculas y minúsculas, para que nadie se haga pasar por otra persona.
+
 [5.5] — 2026-11-27
 
 ✨ Novedades

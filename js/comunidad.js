@@ -724,12 +724,27 @@ La idea puede ser muy detallada: RESPETA y conserva TODOS los datos que dé el u
     showToast(`❌ ${err.message}`, "error");
   } finally {
     genBtn.disabled = false;
-    genBtn.textContent = "⚡ Generar";
+    actualizarBotonGenerarIA();
+  }
+}
+function actualizarBotonGenerarIA() {
+  const btn = document.getElementById("btn-ai-generar");
+  if (!btn || btn.disabled) return;
+  if (usaCR()) {
+    btn.textContent = `⚡ Generar · ${CR_COSTOS.generar_personaje} CR`;
+    btn.title = `Usa ${CR_COSTOS.generar_personaje} Créditos de Rol (${CR_MODELOS[modeloCR()]})`;
+  } else if (getGeminiKey()) {
+    btn.textContent = "⚡ Generar con Gemini";
+    btn.title = "Usa tu API Key de Gemini, no gasta Créditos de Rol";
+  } else {
+    btn.textContent = "⚡ Generar";
+    btn.title = "";
   }
 }
 document.getElementById("btn-ai-crear").addEventListener("click", () => {
   const panel = document.getElementById("ai-assistant");
   panel.classList.toggle("hidden");
+  actualizarBotonGenerarIA();
   if (!panel.classList.contains("hidden")) document.getElementById("ai-idea").focus();
 });
 document.getElementById("btn-ai-generar").addEventListener("click", generarPersonajeConIA);
@@ -1006,9 +1021,62 @@ document.getElementById("characters-container").addEventListener("click", async 
     abrir.disabled = false;
   }
 });
+function abrirMenuPrincipal() {
+  const menu = document.getElementById("menu-principal"), fondo = document.getElementById("menu-principal-fondo"), btn = document.getElementById("btn-menu-principal");
+  if (!menu || menu.classList.contains("abierto")) return;
+  fondo.hidden = false;
+  requestAnimationFrame(() => fondo.classList.add("abierto"));
+  menu.classList.add("abierto");
+  menu.setAttribute("aria-hidden", "false");
+  btn?.setAttribute("aria-expanded", "true");
+  document.body.classList.add("menu-abierto");
+  setTimeout(() => (menu.querySelector(".dashboard-tab.active") || menu.querySelector(".dashboard-tab"))?.focus({ preventScroll: true }), 60);
+}
+function cerrarMenuPrincipal(devolverFoco = true) {
+  const menu = document.getElementById("menu-principal"), fondo = document.getElementById("menu-principal-fondo"), btn = document.getElementById("btn-menu-principal");
+  if (!menu || !menu.classList.contains("abierto")) return;
+  menu.classList.remove("abierto");
+  menu.setAttribute("aria-hidden", "true");
+  fondo.classList.remove("abierto");
+  setTimeout(() => {
+    if (!menu.classList.contains("abierto")) fondo.hidden = true;
+  }, 260);
+  btn?.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("menu-abierto");
+  if (devolverFoco) btn?.focus({ preventScroll: true });
+}
+document.getElementById("btn-menu-principal")?.addEventListener("click", () => {
+  if (document.getElementById("menu-principal")?.classList.contains("abierto")) cerrarMenuPrincipal();
+  else abrirMenuPrincipal();
+});
+document.getElementById("btn-menu-cerrar")?.addEventListener("click", () => cerrarMenuPrincipal());
+document.getElementById("menu-principal-fondo")?.addEventListener("click", () => cerrarMenuPrincipal());
+document.addEventListener("keydown", (e) => {
+  const menu = document.getElementById("menu-principal");
+  if (!menu?.classList.contains("abierto")) return;
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    cerrarMenuPrincipal();
+  } else if (e.key === "Tab") {
+    const enfocables = [...menu.querySelectorAll("button:not([disabled])")].filter((b) => b.offsetParent);
+    if (!enfocables.length) return;
+    const primero = enfocables[0], ultimo = enfocables[enfocables.length - 1];
+    if (!menu.contains(document.activeElement)) {
+      e.preventDefault();
+      (e.shiftKey ? ultimo : primero).focus();
+    } else if (e.shiftKey && document.activeElement === primero) {
+      e.preventDefault();
+      ultimo.focus();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+      e.preventDefault();
+      primero.focus();
+    }
+  }
+}, true);
 document.querySelectorAll(".dashboard-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     if (!tab.dataset.view) return;
+    cerrarMenuPrincipal(false);
     document.querySelectorAll(".dashboard-tab").forEach((t) => t.classList.remove("active"));
     tab.classList.add("active");
     currentView = tab.dataset.view;

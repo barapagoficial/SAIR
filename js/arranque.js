@@ -128,6 +128,7 @@ function showAuth() {
   void authScreen.offsetWidth;
   forzarRepintado();
   avisarEnlaceRecuperacionInvalido();
+  mostrarInvitacionCompartida();
 }
 function showDashboard() {
   authScreen.classList.remove("visible", "guest-welcome");
@@ -140,6 +141,7 @@ function showDashboard() {
   abrirPersonajeCompartidoPendiente();
   iniciarCreditosRol();
   revisarRecuperacionClave();
+  if (typeof mostrarNovedadesSiToca === "function") setTimeout(mostrarNovedadesSiToca, 1200);
 }
 const OJO_CLAVE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const OJO_CLAVE_TACHADO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.4"/><path d="M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg>';
@@ -184,6 +186,8 @@ function mostrarFormularioAuth(cual) {
   const titulo = document.querySelector("#auth-screen .auth-title"), sub = document.querySelector("#auth-screen .auth-subtitle");
   if (titulo) titulo.textContent = textos.titulo;
   if (sub) sub.textContent = textos.sub;
+  const invitacion = document.getElementById("auth-invitacion");
+  if (sub && invitacion && !invitacion.hidden && invitacion.dataset.nombre && cual !== "recover") sub.textContent = `${cual === "login" ? "Inicia sesión" : "Crea tu cuenta gratis"} para chatear con ${invitacion.dataset.nombre}`;
   document.querySelector("#auth-screen .auth-tabs")?.classList.toggle("oculto", cual === "recover");
   document.querySelectorAll('#auth-screen input[data-ver-clave]').forEach(ocultarClave);
   document.querySelectorAll(".auth-form").forEach((f) => f.classList.toggle("active", f.id === `${cual}-form`));
@@ -324,7 +328,9 @@ document.getElementById("nueva-clave-form")?.addEventListener("submit", async (e
 });
 document.getElementById("auth-start-btn")?.addEventListener("click", () => {
   authScreen.classList.remove("guest-welcome");
-  requestAnimationFrame(() => document.getElementById("login-email")?.focus());
+  const invitado = !document.getElementById("auth-invitacion")?.hidden;
+  if (invitado) mostrarFormularioAuth("register");
+  requestAnimationFrame(() => document.getElementById(invitado ? "register-email" : "login-email")?.focus());
 });
 document.querySelectorAll(".auth-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
@@ -408,7 +414,7 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
   btn.textContent = "Creando...";
   msgEl.className = "form-message";
   try {
-    const { error } = await sbClient.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}${location.pathname}`, data: { mayor_13: true, mayor_18: !!edad18?.checked } } });
+    const { error } = await sbClient.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}`, data: { mayor_13: true, mayor_18: !!edad18?.checked } } });
     if (error) {
       playErrorSound();
       shakeElement(document.getElementById("register-email"));
@@ -655,7 +661,7 @@ formProfile.addEventListener("submit", async (e) => {
   btn.textContent = "Guardando...";
   try {
     const { error } = await sbClient.from("perfiles").update({ username: nuevoUsername, descripcion: nuevoDescription || null, avatar_url: sanitizeImageUrl(perfilAvatarPendiente) || null, fondo_url: sanitizeImageUrl(perfilFondoPendiente) || null, avatar_pos_x: posEntera(perfilAvatarPosPendiente.x), avatar_pos_y: posEntera(perfilAvatarPosPendiente.y), fondo_pos_x: posEntera(perfilFondoPosPendiente.x), fondo_pos_y: posEntera(perfilFondoPosPendiente.y) }).eq("user_id", currentUser.id);
-    if (error) throw new Error(mensajeErrorImagen(error.message));
+    if (error) throw new Error(error.code === "23505" || /duplicate|unique/i.test(error.message || "") ? "Ese nombre ya lo tiene alguien. Prueba con otro." : mensajeErrorImagen(error.message));
     userUsername = nuevoUsername;
     userDescription = nuevoDescription;
     userAvatarUrl = sanitizeImageUrl(perfilAvatarPendiente) || null;

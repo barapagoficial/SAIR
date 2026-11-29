@@ -361,6 +361,7 @@
 <h1 class="auth-welcome-title" id="auth-welcome-title">SAIR5</h1>
 <p class="auth-welcome-copy">Un espacio de roleplay con IA para crear historias, personajes y mundos a tu manera. Tú pones la imaginación; la IA les da vida, gratis con tu propia API Key de Gemini o con Créditos de Rol, sin configurar nada.</p>
 <span class="auth-welcome-note">Tus chats, tus personajes, tus reglas</span>
+<div class="auth-invitacion" id="auth-invitacion" hidden></div>
 <button class="btn btn-primary auth-start-btn" id="auth-start-btn" type="button">Empieza ahora</button>
 </section>
 <section class="auth-panel" aria-label="Acceso a SAIR">
@@ -395,6 +396,7 @@
 
 <div id="dashboard">
 <div class="dashboard-header">
+<button type="button" class="menu-trigger" id="btn-menu-principal" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-principal"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></svg></button>
 <div class="dashboard-welcome"><h1 id="dashboard-title">Tus personajes</h1><p id="dashboard-subtitle">Crea, edita y chatea con tus personajes de IA</p></div>
 <div class="dashboard-actions">
 <div class="user-badge" id="user-badge" title="Editar tu perfil" role="button" tabindex="0" aria-label="Editar tu perfil"><div class="user-avatar-mini" id="user-badge-avatar">?</div><span id="user-badge-name">Cargando...</span><span class="role-tag user" id="user-badge-role">user</span><span class="user-badge-edit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></span></div>
@@ -402,14 +404,18 @@
 <button type="button" class="btn btn-ghost" id="logout-btn">Salir</button>
 </div>
 </div>
+<div class="menu-principal-fondo" id="menu-principal-fondo" hidden></div>
+<nav class="menu-principal" id="menu-principal" aria-label="Secciones" aria-hidden="true">
+<div class="menu-principal-cabeza"><span class="menu-principal-marca">SAIR5</span><button type="button" class="menu-principal-cerrar" id="btn-menu-cerrar" aria-label="Cerrar menú">✕</button></div>
 <div class="dashboard-tabs">
 <button type="button" class="dashboard-tab active" data-view="my-characters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M17 4a4 4 0 0 1 0 8"/><path d="M22 21v-1a6 6 0 0 0-4-5.6"/></svg>Mis personajes</button>
 <button type="button" class="dashboard-tab" data-view="mis-chats"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Mis chats</button>
 <button type="button" class="dashboard-tab" data-view="community"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/></svg>Comunidad</button>
 <button type="button" class="dashboard-tab" data-view="personas"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Personas</button>
 <button type="button" class="dashboard-tab dashboard-tab-cr" data-view="creditos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>Créditos de Rol</button>
-<button type="button" class="dashboard-tab" data-view="announcements" style="margin-left:auto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>Anuncios</button>
+<button type="button" class="dashboard-tab" data-view="announcements"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>Anuncios</button>
 </div>
+</nav>
 <div id="characters-container"></div>
 </div>
 
