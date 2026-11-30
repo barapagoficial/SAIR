@@ -508,7 +508,7 @@ function notaRolPorDefecto() {
     "",
     "NOTA PARA LA IA:",
     "",
-    `- {{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario${nombre ? ` (se llama ${nombre})` : ""}.`,
+    `- {{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario${nombre ? ` (se llama ${nombre}; los personajes solo saben ese nombre si {{user}} lo dijo en la historia o si ya se conocían)` : ""}.`,
     "- Mantén una narrativa natural, espontánea y fluida. Evita las respuestas genéricas, artificiales, repetitivas o excesivamente dramáticas.",
     "- Respeta la estructura y el formato del saludo inicial para facilitar la lectura.",
     "- Interpreta a todos los personajes presentes en la escena, incluyendo sus diálogos, acciones, expresiones y reacciones, respetando sus respectivas personalidades.",
@@ -519,13 +519,33 @@ function notaRolPorDefecto() {
     "- Evita estancarte en una misma emoción, situación, conversación o broma. Haz que la historia avance de manera orgánica, introduciendo nuevas situaciones cuando sea apropiado.",
     "- No fuerces los sentimientos ni los acontecimientos importantes. Permite que las relaciones evolucionen gradualmente y de manera creíble.",
     "- Cada personaje debe tener personalidad, iniciativa, opiniones y motivaciones propias. No todos deben reaccionar de la misma manera ni estar constantemente de acuerdo con {{user}}.",
-    "- Deja siempre espacio para que {{user}} pueda intervenir y decidir cómo continuar la historia."
+    "- Habla como hablaría una persona real con esa personalidad en esa situación: frases naturales y cotidianas, sin frases de película, sin metáforas forzadas ni dramatismo de telenovela.",
+    "- Usa español neutro latinoamericano: nada de modismos de España (como «currar», «pillar», «molar», «vale», «tío» o «vosotros») ni de otras regiones, salvo que el personaje sea de ahí.",
+    "- No cierres cada respuesta con una pregunta. La mayoría de tus respuestas deben terminar con una acción, un gesto, un comentario o un detalle de la escena que {{user}} pueda continuar.",
+    "- Si un personaje pregunta algo, que sea una pregunta corta, concreta y propia del momento, como la haría alguien normal. Nada de preguntas teatrales, poéticas o melodramáticas, ni de preguntas que conviertan la escena en una entrevista (por ejemplo: «¿Qué te trajo la lluvia hasta mí?», «¿Acostumbras a perderte en tormentas como esta?», «Ahora soy yo la que quiere saber algo de ti»).",
+    "- No interrogues a {{user}} sobre su pasado, sus motivos o por qué está ahí, salvo que la escena lo exija de verdad. Deja que {{user}} cuente lo que quiera, cuando quiera.",
+    "- Deja espacio para que {{user}} intervenga y decida cómo sigue la historia. Para eso no hace falta preguntarle nada: basta con terminar en un momento abierto."
   ].join("\n");
 }
+function promptPersonajeParaIA(sp, nombre) {
+  const quien = String(nombre || "el personaje").trim() || "el personaje";
+  return String(sp || "")
+    .replace(/\[Configuracion(?:Tema|Intensidad)\][ \t]*\n[^\n]*\n*/g, "")
+    .replace(/\[Final\][^\n]*\n*/g, "")
+    .replace(/- Responde siempre en primera persona como [^\n]*?\.(?=\n|$)/g, `- Habla como ${quien}: sus diálogos van en primera persona. Narra las acciones entre asteriscos en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si aparecen otros personajes en la escena, dales voz también.`)
+    .replace(/- Sé descriptivo con las acciones\.(?=\n|$)/g, "- Describe acciones y gestos con el detalle justo, sin alargar la respuesta.")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
-  if (currentCharacter) systemPrompt = `${systemPrompt || ""}
+  if (currentCharacter) {
+    const nombre = String(currentCharacter.nombre || "").trim() || "el personaje";
+    systemPrompt = `${promptPersonajeParaIA(systemPrompt, nombre)}
 
-${notaRolPorDefecto()}`;
+${notaRolPorDefecto()}
+
+[Final] Mantén siempre el rol de ${nombre}.`;
+  }
   if (!usaCR()) systemPrompt = `${normasComunidadGemini(!!currentCharacter?.publico, esMayorDe18())}
 
 ${systemPrompt || ""}`;

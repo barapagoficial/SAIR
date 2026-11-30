@@ -1,5 +1,14 @@
 SAIR — Changelog
 
+[5.7 Fix 1] — 2026-11-30
+
+🔧 Arreglos
+- Los personajes hablan más como personas reales: ya no cierran cada respuesta con una pregunta ni hacen preguntas teatrales o melodramáticas que te sacan de la escena, y no te interrogan sobre tu pasado o por qué estás ahí.
+- Las instrucciones que recibe la IA quedaron más claras y sin contradicciones: ahora puede dar voz a varios personajes en la misma escena sin romper sus reglas, y ya no le llegan ajustes de la app que no le sirven.
+- Los personajes ya no cambian de forma de narrar a mitad del chat: mantienen el mismo estilo del saludo inicial.
+- La IA usa un español neutro, sin modismos de España como «currar» o «pillar».
+- Los personajes ya no saben tu nombre de rol antes de que se lo digas en la historia.
+
 [5.7] — 2026-11-29
 
 ✨ Novedades

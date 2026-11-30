@@ -2009,8 +2009,8 @@ function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, them
   partes.push(`- Usa *asteriscos* para acciones, pensamientos, expresiones y entorno.`);
   partes.push(`- Escribe el diálogo normal sin comillas.`);
   partes.push(`- NUNCA rompas el personaje. NUNCA hables como IA.`);
-  partes.push(`- Responde siempre en primera persona como ${nombre}.`);
-  partes.push(`- Sé descriptivo con las acciones.`);
+  partes.push(`- Habla como ${nombre}: sus diálogos van en primera persona. Narra las acciones entre asteriscos en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si aparecen otros personajes en la escena, dales voz también.`);
+  partes.push(`- Describe acciones y gestos con el detalle justo, sin alargar la respuesta.`);
   partes.push(``);
   if (personalidad?.trim()) {
     partes.push(`[Personalidad de ${nombre}]`);
