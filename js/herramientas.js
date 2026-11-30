@@ -608,12 +608,44 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
 historiadorBtn.addEventListener("click", mostrarHistoriadorConfirm);
 const chatMoreBtn = document.getElementById("chat-more-btn");
 const chatExtraPopover = document.getElementById("chat-extra-popover");
+const chatExtraFondo = document.getElementById("chat-extra-fondo");
+if (chatExtraPopover) document.body.appendChild(chatExtraPopover);
+if (chatExtraFondo) document.body.appendChild(chatExtraFondo);
+let chatExtraCierre = 0;
 function setExtraPopoverOpen(v) {
   if (!chatMoreBtn || !chatExtraPopover) return;
-  chatExtraPopover.classList.toggle("open", v);
+  const abierto = chatExtraPopover.classList.contains("open") && !chatExtraPopover.classList.contains("cerrando");
+  if (v === abierto) return;
+  clearTimeout(chatExtraCierre);
   chatMoreBtn.setAttribute("aria-expanded", v ? "true" : "false");
   chatExtraPopover.setAttribute("aria-hidden", v ? "false" : "true");
+  if (v) {
+    chatExtraPopover.classList.remove("cerrando");
+    chatExtraPopover.classList.add("open");
+    if (chatExtraFondo) {
+      chatExtraFondo.hidden = false;
+      chatExtraFondo.classList.remove("cerrando");
+    }
+    requestAnimationFrame(() => chatExtraPopover.querySelector(".chat-extra-popover-item")?.focus({ preventScroll: true }));
+    return;
+  }
+  chatExtraPopover.classList.add("cerrando");
+  chatExtraFondo?.classList.add("cerrando");
+  chatExtraCierre = setTimeout(() => {
+    chatExtraPopover.classList.remove("open", "cerrando");
+    if (chatExtraFondo) {
+      chatExtraFondo.hidden = true;
+      chatExtraFondo.classList.remove("cerrando");
+    }
+  }, 220);
 }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && chatExtraPopover?.classList.contains("open") && !chatExtraPopover.classList.contains("cerrando")) {
+    e.stopPropagation();
+    setExtraPopoverOpen(false);
+    chatMoreBtn?.focus({ preventScroll: true });
+  }
+}, true);
 if (chatMoreBtn && chatExtraPopover) {
   chatMoreBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -631,7 +663,20 @@ if (chatMoreBtn && chatExtraPopover) {
     if (!chatExtraPopover.contains(e.target) && e.target !== chatMoreBtn && !chatMoreBtn.contains(e.target)) setExtraPopoverOpen(false);
   });
   chatExtraPopover.addEventListener("click", (e) => e.stopPropagation());
+  chatExtraPopover.querySelectorAll("[data-espejo]").forEach((item) => {
+    const origen = document.getElementById(item.dataset.target), clase = item.dataset.espejo;
+    if (!origen) return;
+    const copiar = () => item.classList.toggle("activo", origen.classList.contains(clase));
+    copiar();
+    new MutationObserver(copiar).observe(origen, { attributes: true, attributeFilter: ["class"] });
+  });
 }
+document.getElementById("btn-ajustes-rol")?.addEventListener("click", () => abrirAjustesRol());
+document.getElementById("btn-ajustes-salir")?.addEventListener("click", () => document.getElementById("logout-btn")?.click());
+document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
+  closeModal("settings-modal");
+  if (typeof abrirModalClave === "function") abrirModalClave("cambiar");
+});
 let channelNotificaciones = null;
 const banner = document.getElementById("update-banner");
 const btnReload = document.getElementById("btn-reload-page");
@@ -1297,7 +1342,7 @@ async function mostrarNovedadesSiToca(intento = 0) {
   try {
     if (localStorage.getItem(POLITICAS_ACEPTADAS_KEY) !== POLITICAS_VERSION) return;
     if (debeMostrarBienvenida()) {
-      abrirBienvenida();
+      await abrirBienvenida();
       return;
     }
     if (localStorage.getItem(NOVEDADES_VISTA_KEY) === actual) return;
@@ -1346,7 +1391,12 @@ function avatarBienvenidaHtml(url, nombre) {
 }
 async function abrirBienvenida() {
   document.getElementById("bienvenida-modal")?.remove();
-  const estado = { paso: 1, avatar: userAvatarUrl || null, guardando: false };
+  const estado = { paso: 1, avatar: userAvatarUrl || null, guardando: false, regalo: null };
+  try {
+    const { data } = await sbClient.from("cr_regalos").select("creditos,creado_en").eq("user_id", currentUser.id).maybeSingle();
+    if (data?.creditos) estado.regalo = data;
+  } catch {
+  }
   const m = document.createElement("div");
   m.id = "bienvenida-modal";
   m.className = "nov-overlay bienv-overlay";
@@ -1365,7 +1415,8 @@ async function abrirBienvenida() {
     } else if (estado.paso === 2) {
       const tieneKey = typeof getGeminiKey === "function" && !!getGeminiKey();
       cabeza = `<h2 id="bienv-titulo">¿Quién le da vida a tus personajes?</h2><p>Elige cómo responde la IA. Puedes cambiarlo cuando quieras en Ajustes de Rol.</p>`;
-      cuerpo = `<div class="bienv-motores"><div class="bienv-motor"><span class="bienv-motor-ico" aria-hidden="true">🔑</span><div><strong>Gratis con tu API Key de Gemini</strong><p>Sacas una clave gratis de Google en 3 pasos y no le pagas nada a SAIR. Google pone un límite diario de uso.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="gemini">${tieneKey ? "Ya tienes una clave ✓" : "Ver cómo sacarla"}</button></div></div><div class="bienv-motor bienv-motor-cr"><span class="bienv-motor-ico" aria-hidden="true">⚡</span><div><strong>Créditos de Rol</strong><p>Sin configurar nada: compras un paquete y chateas con nuestra IA. Cada mensaje gasta 1 CR.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="cr">Ver paquetes</button></div></div></div>`;
+      const regalo = estado.regalo ? `<div class="bienv-regalo"><span class="bienv-regalo-ico" aria-hidden="true">🎁</span><div><strong>¡Eres de las primeras 10 personas!</strong><p>Te regalamos ${Number(estado.regalo.creditos) || 20} Créditos de Rol para que pruebes SAIR ya mismo. Vencen ${typeof textoVenceCR === "function" ? textoVenceCR(new Date(new Date(estado.regalo.creado_en).getTime() + 14 * 864e5).toISOString()) : "en 14 días"}.</p></div></div>` : "";
+      cuerpo = `${regalo}<div class="bienv-motores"><div class="bienv-motor"><span class="bienv-motor-ico" aria-hidden="true">🔑</span><div><strong>Gratis con tu API Key de Gemini</strong><p>Sacas una clave gratis de Google en 3 pasos y no le pagas nada a SAIR. Google pone un límite diario de uso.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="gemini">${tieneKey ? "Ya tienes una clave ✓" : "Ver cómo sacarla"}</button></div></div><div class="bienv-motor bienv-motor-cr"><span class="bienv-motor-ico" aria-hidden="true">⚡</span><div><strong>Créditos de Rol</strong><p>Sin configurar nada: compras un paquete y chateas con nuestra IA. Cada mensaje gasta 1 CR.</p>${estado.regalo ? `<button type="button" class="btn btn-primary btn-small" data-bienv="usar-regalo">${usaCR() ? "Usando tus CR ✓" : "Usar mis CR de regalo"}</button>` : `<button type="button" class="btn btn-ghost btn-small" data-bienv="cr">Ver paquetes</button>`}</div></div></div>`;
       pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="atras">Atrás</button><button type="button" class="btn btn-primary btn-small" data-bienv="siguiente">Siguiente</button>`;
     } else {
       const enChat = document.getElementById("chat-view")?.classList.contains("visible") && currentCharacter;
@@ -1470,6 +1521,13 @@ async function abrirBienvenida() {
     } else if (accion === "cr") {
       cerrarBienvenida();
       irATiendaCR();
+    } else if (accion === "usar-regalo") {
+      fijarMotorIA("cr", "flash");
+      if (typeof cargarLotesCR === "function") cargarLotesCR().catch(() => {
+      });
+      showToast("⚡ Listo: tu IA usa tus Créditos de Rol de regalo");
+      estado.paso = 3;
+      pintar();
     } else if (accion === "comunidad") {
       cerrarBienvenida();
       document.querySelector('.dashboard-tab[data-view="community"]')?.click();

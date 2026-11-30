@@ -129,6 +129,23 @@ function showAuth() {
   forzarRepintado();
   avisarEnlaceRecuperacionInvalido();
   mostrarInvitacionCompartida();
+  mostrarRegalosPortada();
+}
+async function mostrarRegalosPortada() {
+  const zona = document.getElementById("auth-regalo");
+  if (!zona || !sbClient) return;
+  try {
+    const { data, error } = await sbClient.rpc("cr_regalos_restantes");
+    const quedan = Number(data);
+    if (error || !Number.isFinite(quedan) || quedan <= 0 || currentUser) {
+      zona.hidden = true;
+      return;
+    }
+    zona.innerHTML = `<span aria-hidden="true">🎁</span> <span>Las primeras 10 personas en crear su cuenta reciben <strong>20 Créditos de Rol gratis</strong>. ${quedan === 1 ? "Queda <strong>1</strong> regalo" : `Quedan <strong>${quedan}</strong> regalos`}.</span>`;
+    zona.hidden = false;
+  } catch {
+    zona.hidden = true;
+  }
 }
 function showDashboard() {
   authScreen.classList.remove("visible", "guest-welcome");
@@ -210,10 +227,17 @@ function revisarRecuperacionClave() {
   avisarEnlaceRecuperacionInvalido();
   if (!SAIR_RECUPERACION.activa || SAIR_RECUPERACION.mostrada || !currentUser) return;
   SAIR_RECUPERACION.mostrada = true;
+  abrirModalClave("recuperar");
+}
+function abrirModalClave(modo) {
+  const cambiar = modo === "cambiar";
   document.getElementById("nueva-clave-form").reset();
   document.querySelectorAll('#nueva-clave-modal input[data-ver-clave]').forEach(ocultarClave);
   document.getElementById("nueva-clave-message").className = "form-message";
   document.getElementById("nueva-clave-message").textContent = "";
+  const titulo = document.getElementById("nueva-clave-titulo"), copia = document.querySelector("#nueva-clave-modal .nueva-clave-copy");
+  if (titulo) titulo.textContent = cambiar ? "Cambiar contraseña" : "Crea tu nueva contraseña";
+  if (copia) copia.textContent = cambiar ? "Elige una contraseña nueva para tu cuenta. La anterior dejará de funcionar." : "Entraste con el enlace de tu correo. Elige una contraseña nueva para tu cuenta.";
   openModal("nueva-clave-modal");
   setTimeout(() => document.getElementById("nueva-clave")?.focus(), 300);
 }
@@ -244,6 +268,7 @@ function traducirErrorClave(err) {
   const m = String(err?.message || err || "");
   const razones = Array.isArray(err?.reasons) ? err.reasons : [];
   if (/different from the old/i.test(m)) return "La contraseña nueva debe ser distinta de la anterior.";
+  if (/reauthenticat/i.test(m)) return "Por seguridad, cierra sesión y vuelve a entrar antes de cambiar la contraseña, o usa «¿Olvidaste tu contraseña?».";
   if (razones.includes("pwned") || /pwned|easy to guess|known to be weak/i.test(m)) return "Esa contraseña es muy común y aparece en filtraciones. Elige otra.";
   if (err?.code === "weak_password" || /password should|weak password|too short/i.test(m)) {
     const faltan = requisitosClaveFaltantes(err);

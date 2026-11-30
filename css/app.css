@@ -6545,3 +6545,412 @@ body[data-theme=light] .respuesta-incompleta.bloqueo {
     transform: none;
   }
 }
+.auth-regalo {
+  margin: -.4rem auto 1.5rem;
+  max-width: 440px;
+  padding: .65rem 1rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 77, 143, .14), rgba(168, 85, 247, .14));
+  border: 1px solid rgba(255, 77, 143, .35);
+  color: var(--text-1);
+  font-size: .86rem;
+  line-height: 1.45;
+  text-align: center;
+  animation: authWelcomeIn .8s .22s cubic-bezier(.16, 1, .3, 1) both;
+}
+.auth-regalo[hidden] {
+  display: none;
+}
+.auth-regalo strong {
+  color: var(--pink);
+}
+.bienv-regalo {
+  display: flex;
+  gap: .75rem;
+  align-items: flex-start;
+  margin-bottom: .9rem;
+  padding: .8rem .95rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 77, 143, .16), rgba(168, 85, 247, .16));
+  border: 1px solid rgba(255, 77, 143, .4);
+}
+.bienv-regalo-ico {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.bienv-regalo p {
+  margin: .2rem 0 0;
+  color: var(--text-2);
+  font-size: .88rem;
+}
+#auth-screen .auth-invitacion {
+  margin: -.4rem auto 1.5rem;
+}
+.chat-extra-popover-ico-pink {
+  background: linear-gradient(135deg, rgba(255, 77, 143, .2), rgba(168, 85, 247, .12));
+  color: #ff7aa8;
+  border: 1px solid rgba(255, 77, 143, .4);
+}
+.chat-extra-popover-sep {
+  display: block;
+  height: 1px;
+  margin: .35rem .6rem;
+  background: var(--border);
+}
+.chat-extra-popover-punto {
+  display: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 8px var(--pink);
+  flex-shrink: 0;
+}
+.chat-extra-popover-item.activo .chat-extra-popover-punto {
+  display: block;
+}
+@media (max-width: 768px) {
+  .chat-tools #chat-notas-btn,
+  .chat-tools #chat-diario-btn,
+  .chat-tools #chat-lorebook-btn {
+    display: none;
+  }
+  .chat-extra-popover {
+    max-height: min(70vh, 34rem);
+    overflow-y: auto;
+  }
+}
+body:has(#dashboard.visible) #settings-btn {
+  display: none;
+}
+.user-badge .role-tag.user {
+  display: none;
+}
+.menu-principal-extra {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  margin-top: auto;
+  padding-top: .9rem;
+  border-top: 1px solid var(--border);
+}
+.menu-principal-saldo {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: 100%;
+  margin-bottom: .35rem;
+  padding: .7rem .95rem;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 77, 143, .35);
+  background: linear-gradient(135deg, rgba(255, 77, 143, .14), rgba(168, 85, 247, .12));
+  color: var(--text-1);
+  font: 600 .92rem var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.menu-principal-saldo[hidden] {
+  display: none;
+}
+.menu-principal-item {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  width: 100%;
+  padding: .7rem .95rem;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease;
+}
+.menu-principal-item:hover,
+.menu-principal-item:focus-visible {
+  background: var(--bg-card-hover);
+  color: var(--text-1);
+  outline: none;
+}
+.menu-principal-item .ico {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.menu-principal-item > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+.menu-principal-item strong {
+  font-size: .95rem;
+  font-weight: 600;
+}
+.menu-principal-item small {
+  font-size: .74rem;
+  color: var(--text-3);
+}
+.menu-principal-salir {
+  color: #fca5a5;
+}
+.menu-principal-salir:hover,
+.menu-principal-salir:focus-visible {
+  color: #fecaca;
+  background: rgba(239, 68, 68, .1);
+}
+.ajustes-item-rol {
+  border-color: rgba(255, 77, 143, .35);
+  background: linear-gradient(135deg, rgba(255, 77, 143, .1), rgba(168, 85, 247, .08));
+}
+.ajustes-cuenta {
+  margin-top: .4rem;
+}
+.ajustes-cuenta-titulo {
+  margin: 0 0 .5rem .2rem;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.ajustes-item-salir .ajustes-item-texto strong {
+  color: #fca5a5;
+}
+body.menu-abierto #pwa-install-banner,
+body.menu-abierto .update-banner {
+  visibility: hidden;
+}
+.chat-extra-cabeza,
+.chat-extra-fondo {
+  display: none;
+}
+@media (max-width: 768px) {
+  .chat-extra-fondo:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1190;
+    background: rgba(4, 3, 8, .55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: chatFondoIn .22s ease both;
+  }
+  .chat-extra-fondo.cerrando {
+    animation: chatFondoOut .22s ease both;
+  }
+  #chat-extra-popover {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 1200;
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: .55rem 1rem calc(1.2rem + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--bg-1);
+    box-shadow: 0 -18px 50px -10px rgba(0, 0, 0, .6);
+    transform-origin: bottom center;
+  }
+  #chat-extra-popover.open {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .6rem;
+    animation: chatHojaIn .3s cubic-bezier(.16, 1, .3, 1) both;
+  }
+  #chat-extra-popover.cerrando {
+    animation: chatHojaOut .22s ease both;
+  }
+  #chat-extra-popover .chat-extra-cabeza {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .55rem;
+    padding: .1rem 0 .35rem;
+  }
+  .chat-extra-asa {
+    width: 42px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--border-strong);
+  }
+  .chat-extra-titulo {
+    align-self: flex-start;
+    padding-left: .2rem;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  #chat-extra-popover .chat-extra-popover-sep {
+    display: none;
+  }
+  #chat-extra-popover .chat-extra-popover-item {
+    position: relative;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: .55rem;
+    min-height: 100px;
+    padding: .9rem .35rem .75rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--bg-card);
+    text-align: center;
+  }
+  #chat-extra-popover .chat-extra-popover-item:active {
+    transform: scale(.96);
+  }
+  #chat-extra-popover .chat-extra-popover-ico {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+  }
+  #chat-extra-popover .chat-extra-popover-ico svg {
+    width: 21px;
+    height: 21px;
+  }
+  #chat-extra-popover .chat-extra-popover-text {
+    align-items: center;
+  }
+  #chat-extra-popover .chat-extra-popover-text strong {
+    font-size: .8rem;
+    line-height: 1.2;
+  }
+  #chat-extra-popover .chat-extra-popover-text small {
+    display: none;
+  }
+  #chat-extra-popover .chat-extra-popover-punto {
+    position: absolute;
+    top: .6rem;
+    right: .6rem;
+    margin: 0;
+  }
+}
+@keyframes chatHojaIn {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes chatHojaOut {
+  from { transform: none; }
+  to { transform: translateY(100%); }
+}
+@keyframes chatFondoIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes chatFondoOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+#chat-view .chat-input-wrapper {
+  position: relative;
+}
+#chat-stop-btn:not([hidden]) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  border-radius: 16px;
+  font: 600 .95rem var(--font-sans);
+  letter-spacing: .01em;
+  box-shadow: 0 10px 30px -12px rgba(239, 68, 68, .7);
+  animation: detenerEntra .34s cubic-bezier(.16, 1, .3, 1) both;
+}
+#chat-stop-btn:not([hidden]):hover {
+  transform: none;
+  filter: brightness(1.08);
+}
+#chat-stop-btn.saliendo {
+  animation: detenerSale .26s cubic-bezier(.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+#chat-stop-btn .chat-stop-texto {
+  white-space: nowrap;
+  animation: detenerTexto .34s ease both;
+}
+#chat-stop-btn svg {
+  flex-shrink: 0;
+}
+@media (max-width: 768px) {
+  #chat-stop-btn:not([hidden]) {
+    left: calc(44px + .5rem);
+  }
+}
+@keyframes detenerEntra {
+  from { clip-path: inset(0 0 0 calc(100% - 52px) round 16px); }
+  to { clip-path: inset(0 0 0 0 round 16px); }
+}
+@keyframes detenerSale {
+  from { clip-path: inset(0 0 0 0 round 16px); opacity: 1; }
+  to { clip-path: inset(0 0 0 calc(100% - 52px) round 16px); opacity: .4; }
+}
+@keyframes detenerTexto {
+  0%, 40% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chat-extra-popover.open,
+  #chat-extra-popover.cerrando,
+  .chat-extra-fondo:not([hidden]),
+  #chat-stop-btn:not([hidden]),
+  #chat-stop-btn.saliendo,
+  #chat-stop-btn .chat-stop-texto {
+    animation-duration: .01s;
+  }
+}
+@media (max-width: 768px) {
+  body.performance-light #chat-extra-popover.open {
+    animation: chatHojaIn .3s cubic-bezier(.16, 1, .3, 1) both !important;
+  }
+  body.performance-light #chat-extra-popover.cerrando {
+    animation: chatHojaOut .22s ease both !important;
+  }
+  body.performance-light .chat-extra-fondo:not([hidden]) {
+    animation: chatFondoIn .22s ease both !important;
+  }
+  body.performance-light .chat-extra-fondo.cerrando {
+    animation: chatFondoOut .22s ease both !important;
+  }
+}
+body.performance-light #chat-stop-btn:not([hidden]) {
+  animation: detenerEntra .34s cubic-bezier(.16, 1, .3, 1) both !important;
+}
+body.performance-light #chat-stop-btn.saliendo {
+  animation: detenerSale .26s cubic-bezier(.4, 0, 1, 1) both !important;
+}
+body.performance-light #chat-stop-btn .chat-stop-texto {
+  animation: detenerTexto .34s ease both !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.performance-light #chat-extra-popover.open,
+  body.performance-light #chat-extra-popover.cerrando,
+  body.performance-light .chat-extra-fondo:not([hidden]),
+  body.performance-light #chat-stop-btn:not([hidden]),
+  body.performance-light #chat-stop-btn.saliendo,
+  body.performance-light #chat-stop-btn .chat-stop-texto {
+    animation-duration: .01s !important;
+  }
+}
+#toast,
+.update-banner,
+#pwa-install-banner {
+  touch-action: none;
+  overscroll-behavior: contain;
+}

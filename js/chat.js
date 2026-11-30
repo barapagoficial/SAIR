@@ -11,13 +11,30 @@ function empezarGeneracion() {
   generacionCancelada = false;
   streamTextoActual = "";
   streamUltimoPintado = 0;
-  if (chatStopBtn) chatStopBtn.hidden = false;
+  mostrarBotonDetener(true);
+}
+let detenerSalidaTimer = 0;
+function mostrarBotonDetener(v) {
+  if (!chatStopBtn) return;
+  clearTimeout(detenerSalidaTimer);
+  if (v) {
+    chatStopBtn.classList.remove("saliendo");
+    chatStopBtn.hidden = false;
+    if (typeof setExtraPopoverOpen === "function") setExtraPopoverOpen(false);
+    return;
+  }
+  if (chatStopBtn.hidden) return;
+  chatStopBtn.classList.add("saliendo");
+  detenerSalidaTimer = setTimeout(() => {
+    chatStopBtn.hidden = true;
+    chatStopBtn.classList.remove("saliendo");
+  }, 260);
 }
 function terminarGeneracion() {
   isStreaming = false;
   prepararAccionCR("mensaje");
   abortarGeneracion = null;
-  if (chatStopBtn) chatStopBtn.hidden = true;
+  mostrarBotonDetener(false);
 }
 function detenerGeneracion() {
   if (abortarGeneracion && !abortarGeneracion.signal.aborted) abortarGeneracion.abort("usuario");

@@ -1,5 +1,22 @@
 SAIR — Changelog
 
+[5.7] — 2026-11-29
+
+✨ Novedades
+- 🎁 Regalo de bienvenida: las primeras 10 personas que creen su cuenta y confirmen su correo reciben 20 Créditos de Rol gratis para probar SAIR, válidos por 14 días.
+- 🌱 Nuevo paquete Flash Mini: 100 Créditos de Rol por $8.000, válidos por 30 días, para probar sin comprometerte.
+- 🎭 Los personajes rolean mejor: la IA ahora sigue unas reglas de narración por defecto para ser más natural y menos genérica, interpretar a todos los personajes de la escena, no hablar ni decidir por ti y dejarte siempre espacio para continuar la historia.
+- ☰ Menús más ordenados: en el menú principal ahora están tus Créditos de Rol, los Ajustes de Rol, los Ajustes y Cerrar sesión, y la pantalla de inicio queda más limpia.
+- 💬 En el celular, el botón «···» del chat abre un panel nuevo desde abajo con todas las herramientas de la historia en botones grandes: Notas para Rol, Lorebook, Diario, Historiador, Recapitulación y Ajustes de Rol.
+- ⏹️ Mientras el personaje escribe, el botón para detener la respuesta se despliega sobre la barra del chat para que sea fácil de tocar, y se recoge solo al terminar.
+- 🔐 Nueva sección Cuenta en Ajustes: cambia tu contraseña o cierra sesión desde ahí.
+
+🔧 Arreglos
+- Ahora es fácil encontrar dónde elegir quién responde (tu API Key de Gemini o tus Créditos de Rol): está en «Ajustes de Rol», en el menú principal, en Ajustes y en el chat. Si intentas chatear sin configurarlo, SAIR te lleva directo.
+- Las respuestas ahora son siempre cortas y fáciles de leer: como máximo dos párrafos con acciones y diálogos. Por eso se quitó la opción «Largo de las respuestas» del editor de personajes.
+- Al editar y guardar un personaje varias veces ya no se repite «Personalidad de…» ni «Ejemplos de diálogo…» al inicio del texto.
+- En Android, deslizar una notificación o un aviso para cerrarlo ya no bloquea los botones por un momento, y el deslizamiento se siente más fluido.
+
 [5.6] — 2026-11-29
 
 ✨ Novedades

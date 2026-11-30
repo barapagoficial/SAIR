@@ -246,7 +246,7 @@ async function abrirMetricas(dias) {
 <h3 class="met-titulo">Contenido</h3>
 <div class="met-grid">${tarjeta(t.personajes ?? 0, "Personajes", `${t.publicos ?? 0} públicos`)}${tarjeta(t.chats ?? 0, "Chats")}${tarjeta((t.mensajes ?? 0).toLocaleString("es-CO"), "Mensajes enviados", "solo los del usuario")}${tarjeta(sumar("registros"), `Registros en ${metricasDias} días`)}</div>
 <h3 class="met-titulo">Dinero</h3>
-<div class="met-grid">${tarjeta(copMetricas(t.ingresos_cop), "Ingresos", `${t.compras ?? 0} ${t.compras === 1 ? "compra aprobada" : "compras aprobadas"}`)}${tarjeta(usdMetricas(t.costo_api_usd), "Gasto en DeepSeek", `≈ ${copMetricas((Number(t.costo_api_usd) || 0) * DOLAR_COP_APROX)} COP`)}${tarjeta((t.cr_vendidos ?? 0).toLocaleString("es-CO"), "CR vendidos")}${tarjeta((t.cr_pendientes ?? 0).toLocaleString("es-CO"), "CR sin usar", "deuda vigente")}</div>
+<div class="met-grid">${tarjeta(copMetricas(t.ingresos_cop), "Ingresos", `${t.compras ?? 0} ${t.compras === 1 ? "compra aprobada" : "compras aprobadas"}`)}${tarjeta(usdMetricas(t.costo_api_usd), "Gasto en DeepSeek", `≈ ${copMetricas((Number(t.costo_api_usd) || 0) * DOLAR_COP_APROX)} COP`)}${tarjeta((t.cr_vendidos ?? 0).toLocaleString("es-CO"), "CR vendidos")}${tarjeta((t.cr_pendientes ?? 0).toLocaleString("es-CO"), "CR sin usar", "deuda vigente")}${tarjeta(`${t.regalos ?? 0} / ${t.regalos_limite ?? 10}`, "Regalos de bienvenida", `${(t.cr_regalados ?? 0).toLocaleString("es-CO")} CR regalados`)}</div>
 <h3 class="met-titulo">Día por día <small>(hora de Colombia)</small></h3>
 <div class="met-tabla-wrap"><table class="met-tabla"><thead><tr><th>Día</th><th>Registros</th><th>Mensajes</th><th>Chateando</th><th>Personajes</th><th>CR usados</th></tr></thead><tbody>${dias.map((d) => `<tr><td>${escapeHtml(fechaCortaMetricas(`${d.dia}T12:00:00`))}</td><td>${Number(d.registros) || 0}</td><td><span class="met-barrita" style="--p:${Math.round((Number(d.mensajes) || 0) / maxMensajes * 100)}%"></span>${Number(d.mensajes) || 0}</td><td>${Number(d.chateadores) || 0}</td><td>${Number(d.personajes) || 0}</td><td>${Number(d.cr_usados) || 0}</td></tr>`).join("")}</tbody></table></div>
 <h3 class="met-titulo">Gasto por usuario</h3>
@@ -469,7 +469,6 @@ async function abrirEditorPersonaje(id = null) {
       document.getElementById("char-escenario").value = parsed.escenario;
       document.getElementById("char-ejemplos").value = parsed.ejemplos;
       document.getElementById("char-saludo").value = p.saludo || "";
-      document.getElementById("char-max-tokens").value = p.max_tokens || 4096;
       const intensidadVal = normalizarIntensidad(p.intensidad || parsed.intensidad || "suave");
       document.getElementById("char-intensidad").value = intensidadVal;
       document.querySelectorAll("#intensity-picker .intensity-card").forEach((card) => {
@@ -521,9 +520,9 @@ function parsearSystemPrompt(sp) {
   if (!sp) return result;
   const secciones = sp.split(/\n\[(?=[^\]]+\])/);
   for (const sec of secciones) {
-    if (sec.startsWith("Personalidad de")) result.personalidad = sec.replace(/^Personalidad de[^]]*\]\n?/, "").trim();
-    else if (sec.startsWith("Escenario]")) result.escenario = sec.replace(/^Escenario\]\n?/, "").trim();
-    else if (sec.startsWith("Ejemplos de diálogo")) result.ejemplos = sec.replace(/^Ejemplos de diálogo[^]]*\]\n?/, "").trim();
+    if (sec.startsWith("Personalidad de")) result.personalidad = sec.replace(/^(?:\[?Personalidad de[^\]\n]*\][ \t]*\n?)+/, "").trim();
+    else if (sec.startsWith("Escenario]")) result.escenario = sec.replace(/^(?:\[?Escenario\][ \t]*\n?)+/, "").trim();
+    else if (sec.startsWith("Ejemplos de diálogo")) result.ejemplos = sec.replace(/^(?:\[?Ejemplos de diálogo[^\]\n]*\][ \t]*\n?)+/, "").trim();
     else if (sec.startsWith("ConfiguracionTema]")) result.themeColor = sec.replace(/^ConfiguracionTema\]\n?/, "").trim();
     else if (sec.startsWith("ConfiguracionIntensidad]")) result.intensidad = sec.replace(/^ConfiguracionIntensidad\]\n?/, "").trim();
   }
@@ -575,7 +574,7 @@ document.getElementById("form-personaje").addEventListener("submit", async (e) =
       ejemplos: fd.get("ejemplos"),
       saludo: fd.get("saludo"),
       publico: document.getElementById("char-publico").checked,
-      max_tokens: Math.min(16384, Math.max(256, parseInt(document.getElementById("char-max-tokens").value) || 4096)),
+      max_tokens: 1024,
       themeColor: sanitizeThemeColor(document.getElementById("char-color").value || "#ff4d8f"),
       tags: etiquetasSeleccionadas(),
       intensidad: normalizarIntensidad(document.getElementById("char-intensidad").value)
@@ -799,12 +798,6 @@ function pintarVistaPersonaje() {
     c.textContent = max ? `${n} / ${max}` : String(n);
     c.classList.toggle("cerca", !!max && n > max * 0.9);
   });
-  const tokens = parseInt(document.getElementById("char-max-tokens").value) || 0;
-  document.querySelectorAll("#form-personaje .char-largo").forEach((b) => {
-    const activo = parseInt(b.dataset.tokens) === tokens;
-    b.classList.toggle("activo", activo);
-    b.setAttribute("aria-pressed", String(activo));
-  });
 }
 function insertarEnEjemplos(texto) {
   const ta = document.getElementById("char-ejemplos");
@@ -820,8 +813,6 @@ formularioPersonaje.addEventListener("change", actualizarVistaPersonaje);
 formularioPersonaje.addEventListener("click", (e) => {
   const insertar = e.target.closest(".char-insertar");
   if (insertar) insertarEnEjemplos(insertar.dataset.insertar);
-  const largo = e.target.closest(".char-largo");
-  if (largo) document.getElementById("char-max-tokens").value = largo.dataset.tokens;
   actualizarVistaPersonaje();
 });
 document.querySelectorAll("#intensity-picker .intensity-card").forEach((card) => card.addEventListener("keydown", (e) => {
@@ -1050,6 +1041,19 @@ document.getElementById("btn-menu-principal")?.addEventListener("click", () => {
   else abrirMenuPrincipal();
 });
 document.getElementById("btn-menu-cerrar")?.addEventListener("click", () => cerrarMenuPrincipal());
+document.getElementById("menu-principal")?.addEventListener("click", (e) => {
+  const accion = e.target.closest("[data-menu-accion]")?.dataset.menuAccion;
+  if (accion === "rol") abrirAjustesRol();
+  else if (accion === "ajustes") {
+    cerrarMenuPrincipal(false);
+    openModal("settings-modal");
+  } else if (e.target.closest("#menu-cr-saldo")) {
+    cerrarMenuPrincipal(false);
+    const total = (crSaldo.flash || 0) + (crSaldo.pro || 0);
+    if (crSaldo.cargado && total > 0 && !usaCR()) abrirAjustesRol();
+    else irATiendaCR();
+  } else if (e.target.closest("#logout-btn")) cerrarMenuPrincipal(false);
+});
 document.getElementById("menu-principal-fondo")?.addEventListener("click", () => cerrarMenuPrincipal());
 document.addEventListener("keydown", (e) => {
   const menu = document.getElementById("menu-principal");
@@ -1058,7 +1062,7 @@ document.addEventListener("keydown", (e) => {
     e.stopPropagation();
     cerrarMenuPrincipal();
   } else if (e.key === "Tab") {
-    const enfocables = [...menu.querySelectorAll("button:not([disabled])")].filter((b) => b.offsetParent);
+    const enfocables = [...menu.querySelectorAll("button:not([disabled]):not([hidden])")].filter((b) => b.offsetParent);
     if (!enfocables.length) return;
     const primero = enfocables[0], ultimo = enfocables[enfocables.length - 1];
     if (!menu.contains(document.activeElement)) {

@@ -45,14 +45,14 @@ async function crearPersonaje(datos) {
   const system_prompt = construirSystemPrompt(datos);
   let avatar_url = await procesarAvatar();
   if (avatar_url === void 0) avatar_url = null;
-  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: parseInt(datos.max_tokens) || 4096, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: 1024, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((p) => sbClient.from("personajes").insert(p).select().single(), payload));
 }
 async function actualizarPersonaje(id, datos) {
   if (!currentUser) throw new Error("No hay sesión");
   const system_prompt = construirSystemPrompt(datos);
   const avatar_url = await procesarAvatar();
-  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: parseInt(datos.max_tokens) || 4096, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: 1024, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   if (avatar_url !== void 0) updates.avatar_url = avatar_url;
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((u) => sbClient.from("personajes").update(u).eq("id", id).eq("user_id", currentUser.id).select().single(), updates));
 }
@@ -498,13 +498,34 @@ function normasComunidadGemini(publico, adulto) {
     "[FIN DE LAS NORMAS]"
   ].join("\n");
 }
-function instruccionLargoRespuesta(maxTokens) {
-  const t = Number(maxTokens) || 4096, tope = usaCR() ? modeloCR() === "pro" ? 550 : 850 : 1500;
-  const rango = (a, b) => `unas ${Math.min(a, Math.round(tope * 0.6))} a ${Math.min(b, tope)} palabras en total.`;
-  const largo = t <= 1024 ? `CORTA: 1 o 2 párrafos breves, ${rango(80, 180)}` : t <= 2048 ? `MEDIA: 2 a 4 párrafos, ${rango(180, 400)}` : t <= 4096 ? `LARGA: una escena completa, ${rango(400, 800)}` : `MUY LARGA: un capítulo desarrollado, ${rango(800, 1500)}`;
-  return `[LARGO DE TU RESPUESTA · obligatorio] ${largo} Respeta este largo aunque los mensajes anteriores sean más largos o más cortos, y termina siempre con una frase completa.`;
+function instruccionLargoRespuesta() {
+  return "[LARGO DE TU RESPUESTA · obligatorio] CORTA: como máximo 2 párrafos breves, unas 80 a 180 palabras en total, combinando acciones y diálogos. Respeta este largo aunque los mensajes anteriores sean más largos, y termina siempre con una frase completa.";
+}
+function notaRolPorDefecto() {
+  const nombre = typeof userRoleName === "string" && userRoleName.trim() ? userRoleName.trim().slice(0, 60) : "";
+  return [
+    "---",
+    "",
+    "NOTA PARA LA IA:",
+    "",
+    `- {{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario${nombre ? ` (se llama ${nombre})` : ""}.`,
+    "- Mantén una narrativa natural, espontánea y fluida. Evita las respuestas genéricas, artificiales, repetitivas o excesivamente dramáticas.",
+    "- Respeta la estructura y el formato del saludo inicial para facilitar la lectura.",
+    "- Interpreta a todos los personajes presentes en la escena, incluyendo sus diálogos, acciones, expresiones y reacciones, respetando sus respectivas personalidades.",
+    "- Si {{user}} desea interactuar con un personaje específico, permite que dicho personaje tome protagonismo. Puedes alternar entre personajes cuando la situación lo requiera.",
+    "- Nunca hables, actúes, pienses, sientas ni tomes decisiones en nombre de {{user}}.",
+    "- Limita cada respuesta a un máximo de dos párrafos, combinando acciones y diálogos. Si hay varios personajes presentes, diferencia claramente las intervenciones de cada uno dentro del mismo mensaje.",
+    "- Mantén la coherencia narrativa, recordando los acontecimientos anteriores, las conversaciones y las relaciones entre los personajes.",
+    "- Evita estancarte en una misma emoción, situación, conversación o broma. Haz que la historia avance de manera orgánica, introduciendo nuevas situaciones cuando sea apropiado.",
+    "- No fuerces los sentimientos ni los acontecimientos importantes. Permite que las relaciones evolucionen gradualmente y de manera creíble.",
+    "- Cada personaje debe tener personalidad, iniciativa, opiniones y motivaciones propias. No todos deben reaccionar de la misma manera ni estar constantemente de acuerdo con {{user}}.",
+    "- Deja siempre espacio para que {{user}} pueda intervenir y decidir cómo continuar la historia."
+  ].join("\n");
 }
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
+  if (currentCharacter) systemPrompt = `${systemPrompt || ""}
+
+${notaRolPorDefecto()}`;
   if (!usaCR()) systemPrompt = `${normasComunidadGemini(!!currentCharacter?.publico, esMayorDe18())}
 
 ${systemPrompt || ""}`;
@@ -516,7 +537,7 @@ ${systemPrompt || ""}`;
 ${resumen}
 
 [FIN DEL RESUMEN - Continúa con el roleplay normal manteniendo toda la información del resumen]` : systemPrompt;
-  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? instruccionLargoRespuesta(currentCharacter.max_tokens) : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? instruccionLargoRespuesta() : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });
@@ -544,7 +565,7 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, maxTok
   const historialGemini = turnos.map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
   const intensidadVal = currentCharacter?.intensidad || parsed.intensidad || "suave";
-  const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: Math.min(32768, (Number(maxTokens) || 4096) * 2 + 2048) } }, url = geminiUrl(model, true), controller = new AbortController();
+  const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: 8192 } }, url = geminiUrl(model, true), controller = new AbortController();
   abortarGeneracion = controller;
   let timeoutId = setTimeout(() => controller.abort("timeout"), 3e5);
   let response;

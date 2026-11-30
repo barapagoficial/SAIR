@@ -2200,7 +2200,7 @@ body[data-theme=light] .ajustes-seg .theme-option.active {
   pointer-events: none;
   transform: translateX(calc(100% + 2rem));
   transition: transform .35s cubic-bezier(.16, 1, .3, 1), opacity .25s ease;
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -2398,7 +2398,7 @@ body[data-theme=light] .toast {
   box-shadow: 0 22px 55px -20px rgba(0, 0, 0, .8);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   font-weight: 400;
@@ -6099,4 +6099,21 @@ html,
 *::before,
 *::after {
   -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .toast,
+  .toast.success,
+  .toast.error,
+  .toast.info,
+  .update-banner,
+  #pwa-install-banner {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg-1);
+  }
+}
+.toast.swiping,
+.update-banner.swiping,
+#pwa-install-banner.swiping {
+  will-change: transform, translate, opacity;
 }

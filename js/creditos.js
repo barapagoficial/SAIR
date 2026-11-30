@@ -36,11 +36,31 @@ function fijarMotorIA(motor, modelo) {
 function iaDisponible() {
   return usaCR() || !!getGeminiKey();
 }
-const CR_AVISO_SIN_IA = "Configura tu API Key de Gemini o activa tus Créditos de Rol en Ajustes de Rol (🎭)";
+const CR_AVISO_SIN_IA = "Elige quién le da vida a tus personajes: pon tu API Key de Gemini (gratis) o usa Créditos de Rol, en Ajustes de Rol.";
+function abrirAjustesRol() {
+  document.querySelectorAll(".modal-overlay.visible").forEach((m) => {
+    if (m.id !== "politicas-modal" && m.id !== "role-modal") closeModal(m.id);
+  });
+  if (typeof cerrarMenuPrincipal === "function") cerrarMenuPrincipal(false);
+  if (typeof prepararModalRol === "function") prepararModalRol();
+  openModal("role-modal");
+}
+let avisoSinIAAbierto = false;
+async function ofrecerConfigurarIA() {
+  if (avisoSinIAAbierto) return;
+  avisoSinIAAbierto = true;
+  try {
+    const tieneCR = crSaldo.cargado && ((crSaldo.flash || 0) > 0 || (crSaldo.pro || 0) > 0);
+    if (await confirmarSAIR("Falta elegir quién responde", tieneCR ? "Tienes Créditos de Rol sin usar: actívalos o pon tu API Key de Gemini." : "Para chatear necesitas tu API Key de Gemini (es gratis) o Créditos de Rol.", { aceptar: "Abrir Ajustes de Rol", cancelar: "Ahora no" })) abrirAjustesRol();
+  } finally {
+    avisoSinIAAbierto = false;
+  }
+}
 function exigirIA(mostrarError) {
   if (iaDisponible()) return true;
   if (typeof mostrarError === "function") mostrarError(CR_AVISO_SIN_IA);
   else showToast("⚠️ " + CR_AVISO_SIN_IA, "error");
+  ofrecerConfigurarIA();
   return false;
 }
 function prepararAccionCR(accion) {
@@ -326,7 +346,15 @@ function proximoVencimientoCR(modelo) {
   const l = crLotes.find((x) => x.modelo === modelo);
   return l ? l.vence_en : null;
 }
+function pintarSaldoMenuCR() {
+  const btn = document.getElementById("menu-cr-saldo"), txt = document.getElementById("menu-cr-saldo-texto");
+  if (!btn || !txt) return;
+  const total = (crSaldo.flash || 0) + (crSaldo.pro || 0);
+  btn.hidden = !currentUser;
+  txt.textContent = !crSaldo.cargado ? "Tus Créditos de Rol" : total > 0 ? `${total.toLocaleString("es")} Créditos de Rol${usaCR() ? "" : " · sin usar"}` : "Comprar Créditos de Rol";
+}
 function pintarSaldoCR() {
+  pintarSaldoMenuCR();
   const chip = document.getElementById("cr-saldo-chip");
   if (!chip) return;
   const activo = usaCR();
@@ -402,7 +430,8 @@ document.getElementById("cr-saldo-chip")?.addEventListener("click", () => {
 });
 const CR_ICONO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>';
 const CR_PAQUETE_INFO = {
-  flash_pequeno: { lema: "Para probar y rolear tranquilo", ico: "✨" },
+  flash_mini: { lema: "Para probar sin compromiso", ico: "🌱" },
+  flash_pequeno: { lema: "Para rolear tranquilo", ico: "✨" },
   flash_grande: { lema: "El favorito para rolear todos los días", ico: "🔥", destacado: true },
   pro_pequeno: { lema: "Respuestas más profundas y elaboradas", ico: "💎" }
 };
@@ -753,6 +782,7 @@ async function iniciarCreditosRol() {
   pintarSaldoCR();
   try {
     await cargarLotesCR();
+    if (!crLeer(CR_LS.MOTOR) && !getGeminiKey() && crSaldo.flash > 0) fijarMotorIA("cr", "flash");
   } catch {
   }
   const verificando = await verificarPagoPendienteCR();
