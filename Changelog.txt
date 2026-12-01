@@ -1,5 +1,10 @@
 SAIR — Changelog
 
+[5.8.1] — 2026-12-01
+
+🔧 Arreglos
+- En computador, los botones que salen al pasar el mouse por un mensaje corto ya no se ven aplastados ni tapan el texto.
+
 [5.8] — 2026-12-01
 
 ✨ Novedades

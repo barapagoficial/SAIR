@@ -7418,3 +7418,15 @@ body.performance-light .message-bubble.fijado-destello {
     display: block;
   }
 }
+@media (hover: hover) and (pointer: fine) {
+  .message-bubble .message-actions {
+    width: max-content;
+    max-width: none;
+    top: calc(100% - .55rem);
+    bottom: auto;
+  }
+  .message-bubble .message-actions .btn-message {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}
