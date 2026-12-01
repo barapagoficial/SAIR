@@ -119,6 +119,7 @@ function actualizarBubbleVariante(bubble, mensaje) {
   agregarBotones(bubble, "assistant");
   aplicarAvisoRespuestaIncompleta(bubble);
   aplicarVariantesUI(bubble, mensaje);
+  pintarFijados(true);
 }
 async function persistirVariantes(mensaje) {
   if (!variantesEnNube || !mensaje || !mensaje.id) return;
@@ -200,6 +201,7 @@ function actualizarEstadoBotonEnviar() {
   chatSendBtn.disabled = !chatInput.value.trim() || !currentChatId || isStreaming;
 }
 function finalizarGeneracionUI() {
+  fijadosExcluidos = new Set();
   terminarGeneracion();
   actualizarEstadoBotonEnviar();
 }
@@ -303,6 +305,7 @@ async function enviarMensaje() {
   try {
     const mensajeUser = await guardarMensaje(currentChatId, "user", texto);
     userBubble.dataset.mensajeId = mensajeUser.id;
+    agregarBotones(userBubble, "user");
     borrarBorrador(currentChatId);
     if (!historialCompleto.some((m) => m.id === mensajeUser.id)) historialCompleto.push(mensajeUser);
     historialTotalMensajes = Math.max(historialTotalMensajes + 1, contarMensajesVisibles());
@@ -359,12 +362,20 @@ function cancelarEdicionMensaje(bubble) {
   delete bubble.dataset.backupHTML;
 }
 document.getElementById("chat-messages").addEventListener("click", async (e) => {
+  const btnPin = e.target.closest(".btn-pin");
+  if (btnPin) {
+    const bubble = btnPin.closest(".message-bubble");
+    if (bubble && !isStreaming) alternarFijado(bubble);
+    return;
+  }
   const btnDelMensaje = e.target.closest(".btn-delete-msg");
   if (btnDelMensaje) {
     const bubble = btnDelMensaje.closest(".message-bubble"), id = bubble && bubble.dataset ? bubble.dataset.mensajeId : "";
-    if (id && !isStreaming && await confirmarSAIR("¿Eliminar este mensaje?", "Se borra de este chat y no se puede deshacer.", { aceptar: "Eliminar", peligro: true })) {
+    const avisoFijado = estaFijado(id) ? " También se quita de los mensajes fijados." : "";
+    if (id && !isStreaming && await confirmarSAIR("¿Eliminar este mensaje?", `Se borra de este chat y no se puede deshacer.${avisoFijado}`, { aceptar: "Eliminar", peligro: true })) {
       try {
         await eliminarMensajeDeChat(currentChatId, id);
+        ajustarFijadosTrasCorte([id]);
         refrescarMedidorContexto();
         showToast("🗑️ Mensaje eliminado");
         const { mensajes } = await cargarHistorialCompleto(currentChatId);
@@ -459,6 +470,8 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       return;
     }
     historialOriginal = copiarHistorial(mensajes);
+    const cortados = mensajes.slice(idx).map((m) => String(m.id));
+    fijadosExcluidos = new Set(modoVariante ? [String(mensajeId)] : cortados);
     if (!modoVariante) {
       establecerHistorialChat(historialBase);
       await actualizarHistorialChat(currentChatId, historialBase);
@@ -491,11 +504,13 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       const historialFinal = [...historialProcesado, nuevoMensaje];
       await actualizarHistorialChat(currentChatId, historialFinal);
       establecerHistorialChat(historialFinal);
+      ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMensaje.id, texto: textoCompleto.trim() } });
       marcarRespuestaIncompleta(nuevoMensaje.id);
       leerRespuestaNueva(nuevoMensaje.id, textoCompleto);
       showToast("✅ Respuesta regenerada");
     }
   } catch (err) {
+    fijadosExcluidos = new Set();
     if (await restaurarTrasFallo(err, historialOriginal, "regenerar")) return;
     if (esErrorRateLimit(err)) mostrarErrorRateLimit(null, err.message, "regenerate", { mensajeId, bubbleElement: document.querySelector(`[data-mensaje-id="${mensajeId}"]`) });
     else showToast(`❌ ${err.message}`, "error");
@@ -520,6 +535,7 @@ async function guardarEdicionMensaje(bubble) {
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "user") throw new Error("Mensaje no encontrado o inválido");
     historialOriginal = copiarHistorial(mensajes);
+    fijadosExcluidos = new Set(mensajes.slice(idx).map((m) => String(m.id)));
     const nuevoMsg = { id: nuevoIdMensaje(), rol: "user", contenido: nuevoTexto };
     const historialBase = [...mensajes.slice(0, idx), nuevoMsg];
     establecerHistorialChat(historialBase);
@@ -537,10 +553,12 @@ async function guardarEdicionMensaje(bubble) {
     const historialFinal = [...historialProcesado, mensajeAssistant];
     await actualizarHistorialChat(currentChatId, historialFinal);
     establecerHistorialChat(historialFinal);
+    ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } });
     marcarRespuestaIncompleta(mensajeAssistant.id);
     leerRespuestaNueva(mensajeAssistant.id, textoCompleto);
     showToast("✅ Mensaje editado y respuesta regenerada");
   } catch (err) {
+    fijadosExcluidos = new Set();
     if (await restaurarTrasFallo(err, historialOriginal, "editar")) return;
     showToast(`❌ ${err.message}`, "error");
   } finally {
@@ -550,4 +568,200 @@ async function guardarEdicionMensaje(bubble) {
 const authScreen = document.getElementById("auth-screen"), dashboard = document.getElementById("dashboard");
 window.addEventListener("DOMContentLoaded", () => {
   initApp();
+});
+const MAX_FIJADOS = 5, MAX_TEXTO_FIJADO = 3000;
+let fijadosCache = { chatId: null, lista: [] }, fijadosEnNube = true, fijadosExcluidos = new Set();
+function claveFijados(chatId) {
+  return `sair1_fijados_${chatId}`;
+}
+function normalizarFijados(valor) {
+  return (Array.isArray(valor) ? valor : []).filter((f) => f && typeof f.id === "string" && f.id && typeof f.texto === "string" && f.texto.trim() && (f.rol === "user" || f.rol === "assistant")).slice(0, MAX_FIJADOS).map((f) => ({ id: f.id, rol: f.rol, texto: f.texto.slice(0, MAX_TEXTO_FIJADO), creado_en: typeof f.creado_en === "string" ? f.creado_en : null, fijado_en: typeof f.fijado_en === "string" ? f.fijado_en : null }));
+}
+function leerFijadosLocal(chatId) {
+  try {
+    return normalizarFijados(JSON.parse(localStorage.getItem(claveFijados(chatId)) || "[]"));
+  } catch {
+    return [];
+  }
+}
+function guardarFijadosLocal(chatId, lista) {
+  try {
+    if (lista.length) localStorage.setItem(claveFijados(chatId), JSON.stringify(lista));
+    else localStorage.removeItem(claveFijados(chatId));
+  } catch {
+  }
+}
+function fijadosActuales() {
+  return currentChatId && fijadosCache.chatId === currentChatId ? fijadosCache.lista : [];
+}
+function estaFijado(id) {
+  return !!id && fijadosActuales().some((f) => f.id === String(id));
+}
+function ordenarFijados(lista) {
+  return lista.slice().sort((a, b) => String(a.creado_en || a.fijado_en || "").localeCompare(String(b.creado_en || b.fijado_en || "")));
+}
+async function subirFijados(chatId, lista) {
+  if (!fijadosEnNube || !chatId || !currentUser) return false;
+  const { error } = await sbClient.from("chats").update({ fijados: lista }).eq("id", chatId).eq("user_id", currentUser.id);
+  if (!error) return true;
+  if (esErrorColumnaInexistente(error)) fijadosEnNube = false;
+  console.warn("📌 Fijados guardados solo en este dispositivo:", error.message);
+  return false;
+}
+async function cargarFijados(chatId) {
+  fijadosExcluidos = new Set();
+  const local = chatId ? leerFijadosLocal(chatId) : [];
+  fijadosCache = { chatId, lista: local };
+  pintarFijados();
+  if (!chatId || !fijadosEnNube || !currentUser) return;
+  try {
+    const { data, error } = await sbClient.from("chats").select("fijados").eq("id", chatId).eq("user_id", currentUser.id).single();
+    if (error) throw error;
+    if (fijadosCache.chatId !== chatId) return;
+    const nube = normalizarFijados(data?.fijados);
+    if (nube.length || !local.length) {
+      fijadosCache = { chatId, lista: nube };
+      guardarFijadosLocal(chatId, nube);
+    } else await subirFijados(chatId, local);
+  } catch (err) {
+    if (esErrorColumnaInexistente(err)) fijadosEnNube = false;
+    console.warn("📌 Fijados sin sincronización en la nube:", err.message);
+  }
+  pintarFijados();
+}
+async function guardarFijados(lista, chatId = currentChatId) {
+  if (!chatId) return;
+  const limpio = ordenarFijados(normalizarFijados(lista));
+  guardarFijadosLocal(chatId, limpio);
+  if (fijadosCache.chatId === chatId) fijadosCache = { chatId, lista: limpio };
+  pintarFijados();
+  await subirFijados(chatId, limpio);
+}
+function textoActualFijado(f) {
+  const m = historialCompleto.find((x) => String(x.id) === f.id);
+  const texto = m ? String(contenidoVariante(m) || "").trim() : "";
+  return texto && texto.length <= MAX_TEXTO_FIJADO ? texto : f.texto;
+}
+function pintarFijados(sincronizar = false) {
+  const lista = fijadosActuales(), ids = new Set(lista.map((f) => f.id));
+  document.querySelectorAll("#chat-messages .message-bubble[data-mensaje-id]").forEach((b) => {
+    const fijado = ids.has(b.dataset.mensajeId);
+    b.classList.toggle("fijado", fijado);
+    const btn = b.querySelector(".btn-pin");
+    if (btn) {
+      btn.setAttribute("aria-pressed", fijado ? "true" : "false");
+      btn.title = fijado ? "Quitar de los mensajes fijados" : "Fijar: la IA lo recordará siempre, tal cual";
+      const t = btn.querySelector(".btn-pin-texto");
+      if (t) t.textContent = fijado ? "Fijado" : "Fijar";
+    }
+  });
+  const n = lista.length, boton = document.getElementById("chat-fijados-btn");
+  if (boton) {
+    boton.classList.toggle("fijados-activo", n > 0);
+    const c = boton.querySelector(".fijados-cuenta");
+    if (c) c.textContent = n ? String(n) : "";
+  }
+  const sub = document.getElementById("chat-extra-fijados-sub");
+  if (sub) sub.textContent = n ? `${n} de ${MAX_FIJADOS} · la IA los recuerda siempre` : "Mensajes que la IA nunca olvida";
+  if (document.getElementById("fijados-modal")?.classList.contains("visible")) pintarListaFijados();
+  if (sincronizar && n) {
+    let cambio = false;
+    const nueva = lista.map((f) => {
+      const texto = textoActualFijado(f);
+      if (texto === f.texto) return f;
+      cambio = true;
+      return { ...f, texto };
+    });
+    if (cambio) guardarFijados(nueva);
+  }
+}
+async function alternarFijado(bubble) {
+  const id = bubble?.dataset?.mensajeId;
+  if (!id || !currentChatId) return;
+  const lista = fijadosActuales().slice(), i = lista.findIndex((f) => f.id === id);
+  if (i >= 0) {
+    lista.splice(i, 1);
+    await guardarFijados(lista);
+    showToast("📌 Mensaje desfijado");
+    return;
+  }
+  const texto = String(bubble.dataset.originalText || "").trim();
+  if (!texto) return;
+  if (texto.length > MAX_TEXTO_FIJADO) {
+    showToast(`Ese mensaje es muy largo para fijarlo (máximo ${MAX_TEXTO_FIJADO.toLocaleString("es")} caracteres)`, "error");
+    return;
+  }
+  if (lista.length >= MAX_FIJADOS) {
+    showToast(`Ya tienes ${MAX_FIJADOS} mensajes fijados. Quita uno para fijar otro`, "error");
+    abrirFijados();
+    return;
+  }
+  const m = historialCompleto.find((x) => String(x.id) === id);
+  lista.push({ id, rol: bubble.classList.contains("user") ? "user" : "assistant", texto, creado_en: m?.creado_en || new Date().toISOString(), fijado_en: new Date().toISOString() });
+  await guardarFijados(lista);
+  showToast("📌 Mensaje fijado: la IA lo recordará siempre");
+}
+function ajustarFijadosTrasCorte(cortados, reemplazos = {}) {
+  const lista = fijadosActuales();
+  if (!lista.length || !cortados.length) return;
+  const fuera = new Set(cortados.map(String));
+  const nueva = [];
+  for (const f of lista) {
+    if (!fuera.has(f.id)) nueva.push(f);
+    else if (reemplazos[f.id]) {
+      const r = reemplazos[f.id];
+      if (r.texto && r.texto.length <= MAX_TEXTO_FIJADO) nueva.push({ ...f, id: r.id, texto: r.texto });
+    }
+  }
+  if (nueva.length !== lista.length || nueva.some((f, i) => f !== lista[i])) guardarFijados(nueva);
+}
+function bloqueFijadosParaIA(nombre) {
+  const lista = fijadosActuales().filter((f) => !fijadosExcluidos.has(f.id));
+  if (!lista.length) return "";
+  return `[MENSAJES FIJADOS · {{user}} los fijó para que nunca los olvides. Pasaron así, palabra por palabra, y siguen siendo parte de la historia aunque ya no aparezcan en la conversación]
+${lista.map((f) => `— ${f.rol === "user" ? "{{user}}" : nombre}:\n${textoActualFijado(f)}`).join("\n\n")}
+[FIN DE LOS MENSAJES FIJADOS]`;
+}
+function pintarListaFijados() {
+  const cont = document.getElementById("fijados-lista"), lista = fijadosActuales();
+  if (!cont) return;
+  document.getElementById("fijados-cuenta").textContent = `${lista.length}/${MAX_FIJADOS}`;
+  if (!lista.length) {
+    cont.innerHTML = `<div class="fijados-vacio"><span aria-hidden="true">📌</span><p>Todavía no fijaste ningún mensaje.</p><small>Toca <strong>Fijar</strong> debajo de un mensaje tuyo o del personaje. La IA lo recordará tal cual durante todo el chat, incluso después de los resúmenes.</small></div>`;
+    return;
+  }
+  const nombre = escapeHtml(currentCharacter?.nombre || "Personaje");
+  cont.innerHTML = lista.map((f) => {
+    const texto = textoActualFijado(f), enPantalla = !!document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(f.id)}"]`);
+    return `<article class="fijado-item ${f.rol}" data-id="${escapeHtml(f.id)}"><header><span class="fijado-autor">${f.rol === "user" ? "Tú" : nombre}</span>${enPantalla ? '<button type="button" class="btn-message fijado-ir">Ver</button>' : '<span class="fijado-resumido" title="Ya salió de la conversación visible, pero la IA lo sigue recordando">en memoria</span>'}<button type="button" class="btn-message fijado-quitar">Quitar</button></header><div class="fijado-texto">${f.rol === "assistant" ? renderMarkdown(texto) : escapeHtml(texto)}</div></article>`;
+  }).join("");
+}
+function abrirFijados() {
+  if (!currentChatId) {
+    showToast("Abre un chat primero", "error");
+    return;
+  }
+  pintarListaFijados();
+  openModal("fijados-modal");
+}
+document.getElementById("chat-fijados-btn")?.addEventListener("click", abrirFijados);
+document.getElementById("fijados-lista")?.addEventListener("click", async (e) => {
+  const item = e.target.closest(".fijado-item");
+  if (!item) return;
+  const id = item.dataset.id;
+  if (e.target.closest(".fijado-quitar")) {
+    await guardarFijados(fijadosActuales().filter((f) => f.id !== id));
+    showToast("📌 Mensaje desfijado");
+    return;
+  }
+  if (e.target.closest(".fijado-ir")) {
+    const b = document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(id)}"]`);
+    closeModal("fijados-modal");
+    if (b) {
+      b.scrollIntoView({ block: "center", behavior: "smooth" });
+      b.classList.remove("fijado-destello");
+      void b.offsetWidth;
+      b.classList.add("fijado-destello");
+    }
+  }
 });

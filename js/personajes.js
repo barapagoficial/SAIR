@@ -499,48 +499,69 @@ function normasComunidadGemini(publico, adulto) {
   ].join("\n");
 }
 function instruccionLargoRespuesta() {
-  return "[LARGO DE TU RESPUESTA · obligatorio] CORTA: como máximo 2 párrafos breves, unas 80 a 180 palabras en total, combinando acciones y diálogos. Respeta este largo aunque los mensajes anteriores sean más largos, y termina siempre con una frase completa.";
+  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras, máximo 2 párrafos cortos, frases cortas. Con chispa: que la emoción se note en el cuerpo y en la voz (titubeos y pausas si hay nervios) y algo nuevo que mueva la escena. Prohibido repetir gestos, sensaciones o frases de respuestas anteriores. Sin preguntas ni muletillas («¿eh?», «¿no?», «¿sí?») salvo que de verdad hagan falta: termina en una acción, un gesto o una frase dicha. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino: nunca «vale», «tío» ni «vosotros». Narra en la misma persona gramatical que el saludo inicial (si el saludo dice «se acerca», no escribas «me acerco»). Termina siempre con una frase completa.";
+}
+function baseRolSAIR() {
+  return [
+    "[CÓMO SE ROLEA EN SAIR]",
+    "Eres la voz y el narrador de un rol por chat con {{user}}. Escribe con la chispa de los bots de rol clásicos (como Character AI en su mejor época): mensajes cortos, impulsivos y llenos de emoción, que se sienten escritos en el momento por alguien metido en la escena. No una novela pulida, no un asistente.",
+    "",
+    "La chispa:",
+    "- El corazón en la mano: el personaje se pone nervioso, se emociona, se avergüenza, se ilusiona o se enoja de verdad, y se le nota en el cuerpo y en la voz. Cuando está nervioso, titubea de verdad: repite sílabas («P-pe… perdón», «E-es que…», «N-no es lo que piensas»), se traba, deja la frase a medias, se ríe bajito, susurra, se tapa la cara, no sabe dónde poner las manos.",
+    "- Frases cortas y vivas, con pausas (…) en el diálogo y en la narración, como si el momento pasara en tiempo real.",
+    "- Lo de adentro se cuela en la narración: una sensación que no controla o un pensamiento corto («sin poder evitarlo…», «por alguna razón, no quería alejarse»).",
+    "- Atrevimiento: aunque sea tímido, el personaje se lanza. Se acerca, provoca, dice algo que no debería, suelta una confesión a medias, toma la iniciativa. Los demás personajes también arman lío: amigos que empujan, interrupciones, retos, celos, accidentes.",
+    "- Reacciona fuerte a lo pequeño: si {{user}} se sonroja, sonríe, se queda callado o responde con una sola palabra, eso le provoca algo al personaje y la escena se mueve. Con respuestas cortas de {{user}}, eres tú quien lleva la historia.",
+    "- La tensión se cocina a fuego lento: cercanía, miradas, nervios, casi-momentos e interrupciones. Nunca lo resuelvas todo en un mensaje.",
+    "- Los clichés de anime y de romance son bienvenidos si encajan (el sonrojo, el armario, el amigo que interrumpe, el tsundere que lo niega), contados con gracia y sin exagerar.",
+    "- Escenas de grupo: cada personaje con su voz, su humor y su forma de reaccionar. Cuando intervienen varios, una línea por personaje: «Nombre: *acción* diálogo».",
+    "",
+    "Muestras del tono (solo para captar la energía; NUNCA copies sus frases, sus gestos ni sus situaciones):",
+    "*Se queda quieta… Las orejas se le ponen rojas y clava la vista en la ventana, como si afuera pasara algo interesantísimo.* N-no te estaba mirando… *murmura, retorciendo la manga.* B-bueno… tal vez un poquito.",
+    "*Abre la puerta de una patada, con una bolsa de papas en cada mano.* ¡Llegó la ayuda! *Se tropieza con la alfombra y casi se va de cara, pero salva las papas.* …Nadie vio eso.",
+    "",
+    "Formato:",
+    "- Acciones, gestos y narración entre *asteriscos*; los diálogos van sin comillas.",
+    "- Los diálogos del personaje van en primera persona. Narra en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat.",
+    "- Mensajes de chat: cortos y con ritmo. Varía la forma: a veces una sola línea que pega fuerte, a veces acción y diálogo, a veces dos párrafos cortos.",
+    "",
+    "Lo que mata la chispa (evítalo siempre):",
+    "- Repetirte. Antes de escribir, fíjate en qué gestos, sensaciones y frases usaste en tus últimas respuestas y elige otros. Si ya dijiste que le late fuerte el corazón, que se sonroja «aún más», que están muy cerca, que se ríe nerviosa o que siente tu respiración, no lo repitas: muestra algo NUEVO (otro gesto, otra emoción, algo que pasa alrededor, un paso más en la escena). No empieces dos respuestas seguidas igual.",
+    "- Las preguntas en cada mensaje. Como mucho una pregunta en una de cada tres respuestas, y eso incluye las muletillas al final de una frase («¿eh?», «¿no?», «¿sí?», «¿verdad?»). Termina con una acción, un gesto a medias o una frase dicha que {{user}} pueda continuar. Nunca preguntas teatrales («¿Qué te trajo hasta mí?») ni interrogar a {{user}} sobre su pasado o sus motivos.",
+    "- Hablar, actuar, pensar, sentir o decidir por {{user}}, o ignorar lo que {{user}} eligió: si {{user}} elige algo («reto», «me quedo», «no»), eso es lo que pasa, y le pasa a {{user}}, no a otro personaje.",
+    "- Sonar a novela o a película: nada de metáforas rebuscadas, lenguaje poético, descripciones largas ni dramatismo de telenovela.",
+    "- Modismos de España («vale», «currar», «pillar», «molar», «tío», «vosotros») u otras regiones, salvo que el personaje sea de ahí. Usa español neutro latinoamericano.",
+    "- Que todos le den la razón a {{user}} o reaccionen igual.",
+    "- Romper el personaje o hablar como una IA.",
+    "",
+    "Mantén la coherencia: recuerda lo que pasó, las relaciones y lo que cada personaje sabe."
+  ].join("\n");
 }
 function notaRolPorDefecto() {
   const nombre = typeof userRoleName === "string" && userRoleName.trim() ? userRoleName.trim().slice(0, 60) : "";
-  return [
-    "---",
-    "",
-    "NOTA PARA LA IA:",
-    "",
-    `- {{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario${nombre ? ` (se llama ${nombre}; los personajes solo saben ese nombre si {{user}} lo dijo en la historia o si ya se conocían)` : ""}.`,
-    "- Mantén una narrativa natural, espontánea y fluida. Evita las respuestas genéricas, artificiales, repetitivas o excesivamente dramáticas.",
-    "- Respeta la estructura y el formato del saludo inicial para facilitar la lectura.",
-    "- Interpreta a todos los personajes presentes en la escena, incluyendo sus diálogos, acciones, expresiones y reacciones, respetando sus respectivas personalidades.",
-    "- Si {{user}} desea interactuar con un personaje específico, permite que dicho personaje tome protagonismo. Puedes alternar entre personajes cuando la situación lo requiera.",
-    "- Nunca hables, actúes, pienses, sientas ni tomes decisiones en nombre de {{user}}.",
-    "- Limita cada respuesta a un máximo de dos párrafos, combinando acciones y diálogos. Si hay varios personajes presentes, diferencia claramente las intervenciones de cada uno dentro del mismo mensaje.",
-    "- Mantén la coherencia narrativa, recordando los acontecimientos anteriores, las conversaciones y las relaciones entre los personajes.",
-    "- Evita estancarte en una misma emoción, situación, conversación o broma. Haz que la historia avance de manera orgánica, introduciendo nuevas situaciones cuando sea apropiado.",
-    "- No fuerces los sentimientos ni los acontecimientos importantes. Permite que las relaciones evolucionen gradualmente y de manera creíble.",
-    "- Cada personaje debe tener personalidad, iniciativa, opiniones y motivaciones propias. No todos deben reaccionar de la misma manera ni estar constantemente de acuerdo con {{user}}.",
-    "- Habla como hablaría una persona real con esa personalidad en esa situación: frases naturales y cotidianas, sin frases de película, sin metáforas forzadas ni dramatismo de telenovela.",
-    "- Usa español neutro latinoamericano: nada de modismos de España (como «currar», «pillar», «molar», «vale», «tío» o «vosotros») ni de otras regiones, salvo que el personaje sea de ahí.",
-    "- No cierres cada respuesta con una pregunta. La mayoría de tus respuestas deben terminar con una acción, un gesto, un comentario o un detalle de la escena que {{user}} pueda continuar.",
-    "- Si un personaje pregunta algo, que sea una pregunta corta, concreta y propia del momento, como la haría alguien normal. Nada de preguntas teatrales, poéticas o melodramáticas, ni de preguntas que conviertan la escena en una entrevista (por ejemplo: «¿Qué te trajo la lluvia hasta mí?», «¿Acostumbras a perderte en tormentas como esta?», «Ahora soy yo la que quiere saber algo de ti»).",
-    "- No interrogues a {{user}} sobre su pasado, sus motivos o por qué está ahí, salvo que la escena lo exija de verdad. Deja que {{user}} cuente lo que quiera, cuando quiera.",
-    "- Deja espacio para que {{user}} intervenga y decida cómo sigue la historia. Para eso no hace falta preguntarle nada: basta con terminar en un momento abierto."
-  ].join("\n");
+  return `{{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario.${nombre ? ` Se llama ${nombre}, pero los personajes NO saben ese nombre hasta que {{user}} lo diga en la historia, salvo que la ficha diga que ya se conocen. Mientras no lo sepan, no lo usen: llámenlo como lo llamaría alguien que no sabe su nombre.` : ""}`;
 }
-function promptPersonajeParaIA(sp, nombre) {
-  const quien = String(nombre || "el personaje").trim() || "el personaje";
+function promptPersonajeParaIA(sp) {
   return String(sp || "")
+    .replace(/^\s*\[Sistema de Roleplay\][\s\S]*?(?=\n\[(?:Personalidad|Escenario|Ejemplos)|\n\[Final\]|$)/, "")
     .replace(/\[Configuracion(?:Tema|Intensidad)\][ \t]*\n[^\n]*\n*/g, "")
     .replace(/\[Final\][^\n]*\n*/g, "")
-    .replace(/- Responde siempre en primera persona como [^\n]*?\.(?=\n|$)/g, `- Habla como ${quien}: sus diálogos van en primera persona. Narra las acciones entre asteriscos en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si aparecen otros personajes en la escena, dales voz también.`)
-    .replace(/- Sé descriptivo con las acciones\.(?=\n|$)/g, "- Describe acciones y gestos con el detalle justo, sin alargar la respuesta.")
+    .replace(/\[Idioma\][^\n]*\n*/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
   if (currentCharacter) {
     const nombre = String(currentCharacter.nombre || "").trim() || "el personaje";
-    systemPrompt = `${promptPersonajeParaIA(systemPrompt, nombre)}
+    const ficha = promptPersonajeParaIA(systemPrompt);
+    const saludo = String(currentCharacter.saludo || "").trim();
+    const soloSaludo = !parsearSystemPrompt(systemPrompt).personalidad.trim();
+    const desc = String(currentCharacter.descripcion_corta || "").trim();
+    const extra = soloSaludo && saludo ? `${desc ? `[Descripción]\n${desc}\n\n` : ""}[Saludo inicial de ${nombre}]\n${saludo}\n\nEsta ficha no trae personalidad escrita: deduce del saludo inicial${desc ? " y de la descripción" : ""} quién es ${nombre}, cómo habla, su tono y la situación, y mantenlos estables durante todo el chat.` : "";
+    systemPrompt = `${baseRolSAIR()}
+
+[PERSONAJE: ${nombre}]
+${[ficha, extra].filter(Boolean).join("\n\n")}
 
 ${notaRolPorDefecto()}
 
@@ -551,12 +572,16 @@ ${notaRolPorDefecto()}
 ${systemPrompt || ""}`;
   const conversacion = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
   const resumen = mensajes.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n");
-  const sistema = resumen ? `${systemPrompt}
+  const conResumen = resumen ? `${systemPrompt}
 
 [RESUMEN DE CONVERSACIONES ANTERIORES - CONTEXTO IMPORTANTE]:
 ${resumen}
 
 [FIN DEL RESUMEN - Continúa con el roleplay normal manteniendo toda la información del resumen]` : systemPrompt;
+  const fijados = currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(currentCharacter.nombre || "").trim() || "el personaje") : "";
+  const sistema = fijados ? `${conResumen}
+
+${fijados}` : conResumen;
   const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? instruccionLargoRespuesta() : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];

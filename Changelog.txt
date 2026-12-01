@@ -1,5 +1,23 @@
 SAIR — Changelog
 
+[5.8] — 2026-12-01
+
+✨ Novedades
+- 🎭 Los personajes tienen más chispa: se emocionan y se ponen nerviosos de verdad, toman la iniciativa, hacen que pasen cosas en la escena y se repiten mucho menos. Cada uno conserva su propia forma de ser.
+- 📌 Mensajes fijados: fija hasta 5 mensajes tuyos o del personaje y la IA los recordará palabra por palabra durante todo el chat, incluso después de los resúmenes. Los ves y los quitas desde «Mensajes fijados», en las herramientas del chat.
+- 🪄 Crear un personaje es mucho más fácil: solo necesitas una foto, un nombre y el saludo inicial. Con el saludo, la IA ya entiende quién es tu personaje, cómo habla y dónde empieza la historia.
+- 🧩 La personalidad, el escenario, los ejemplos de diálogo, las etiquetas, el color de aura y la intensidad ahora están juntos en «Detalles avanzados», un panel opcional que abres solo si los quieres.
+- ✨ Nuevo botón «Completar con IA desde el saludo»: escribe la personalidad, el escenario, los ejemplos y las etiquetas a partir de tu saludo, sin tocar lo que ya escribiste.
+- 🤖 «Generar personaje con IA» ahora crea personajes con más personalidad y saludos con gancho, listos para rolear.
+- 📌 La parte de arriba de la pantalla principal se queda fija al bajar, para que siempre tengas a mano el menú, tu perfil y el botón de crear personaje.
+
+🔧 Arreglos
+- Los personajes casi ya no cierran sus mensajes con preguntas ni con muletillas como «¿eh?» o «¿no?».
+- Si eliges algo en la historia, como «reto», eso es lo que pasa, y te pasa a ti.
+- La IA ya no se pasa al voseo ni a modismos de otras regiones.
+- Los personajes ya no cambian a narrar en primera persona a mitad del chat.
+- Al crear tu cuenta o cambiar tu contraseña, ahora se indica bien el mínimo de 8 caracteres.
+
 [5.7 Fix 1] — 2026-11-30
 
 🔧 Arreglos

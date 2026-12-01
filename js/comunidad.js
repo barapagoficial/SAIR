@@ -450,6 +450,9 @@ async function abrirEditorPersonaje(id = null) {
   const form = document.getElementById("form-personaje");
   form.reset();
   irAPasoCharacter(1, false);
+  document.getElementById("char-avanzado").open = false;
+  document.getElementById("ai-completar-status").textContent = "";
+  document.getElementById("avatar-preview-container").classList.remove("falta");
   document.getElementById("avatar-remove").click();
   document.getElementById("char-id").value = "";
   marcarEtiquetasEditor([]);
@@ -553,6 +556,7 @@ document.querySelectorAll(".aura-color-option").forEach((opt) => {
 });
 document.getElementById("form-personaje").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!avisarFaltaFotoPersonaje()) return;
   const invalido = document.querySelector("#form-personaje [required]:invalid");
   if (invalido) {
     const paso = invalido.closest(".char-step");
@@ -602,10 +606,22 @@ document.getElementById("form-personaje").addEventListener("submit", async (e) =
   }
 });
 let currentCharStep = 1;
+const CHAR_PASOS = 2;
+function avisarFaltaFotoPersonaje() {
+  if (avatarData.original) return true;
+  if (currentCharStep !== 1) irAPasoCharacter(1, false);
+  const cont = document.getElementById("avatar-preview-container");
+  cont.classList.remove("falta");
+  void cont.offsetWidth;
+  cont.classList.add("falta");
+  showToast("Elige una foto para tu personaje", "error");
+  return false;
+}
 function irAPasoCharacter(n, validar = true) {
   if (n === currentCharStep) return;
   if (validar && n > currentCharStep) {
     for (let s = currentCharStep; s < n; s++) {
+      if (s === 1 && !avisarFaltaFotoPersonaje()) return;
       const paso = document.querySelector(`.char-step[data-step="${s}"]`);
       const invalido = paso && paso.querySelector("[required]:invalid");
       if (invalido) {
@@ -622,8 +638,8 @@ function irAPasoCharacter(n, validar = true) {
     s.classList.toggle("done", step < n);
   });
   document.getElementById("btn-step-back").textContent = n === 1 ? "Cancelar" : "← Atrás";
-  document.getElementById("btn-step-next").classList.toggle("hidden", n === 3);
-  document.getElementById("btn-crear-personaje").classList.toggle("hidden", n !== 3);
+  document.getElementById("btn-step-next").classList.toggle("hidden", n === CHAR_PASOS);
+  document.getElementById("btn-crear-personaje").classList.toggle("hidden", n !== CHAR_PASOS);
   const modal = document.querySelector("#character-modal .modal");
   if (modal) modal.scrollTop = 0;
   const overlay = document.getElementById("character-modal");
@@ -638,15 +654,36 @@ document.getElementById("btn-step-back").addEventListener("click", () => {
   }
   irAPasoCharacter(currentCharStep - 1, false);
 });
+function repararJSONDeIA(s) {
+  let out = "", enTexto = false, escape = false;
+  for (const ch of s) {
+    if (enTexto) {
+      if (escape) escape = false;
+      else if (ch === "\\") escape = true;
+      else if (ch === '"') enTexto = false;
+      else if (ch === "\n") {
+        out += "\\n";
+        continue;
+      } else if (ch === "\r") continue;
+      else if (ch === "\t") {
+        out += "\\t";
+        continue;
+      }
+    } else if (ch === '"') enTexto = true;
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, "$1");
+}
 function extraerJSONDeTexto(texto) {
   const limpiado = String(texto || "").trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  try {
-    return JSON.parse(limpiado);
-  } catch {
+  const bloque = (limpiado.match(/\{[\s\S]*\}/) || [limpiado])[0];
+  for (const candidato of [limpiado, bloque, repararJSONDeIA(bloque)]) {
+    try {
+      return JSON.parse(candidato);
+    } catch {
+    }
   }
-  const m = limpiado.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("La IA no devolvió un JSON válido. Prueba de nuevo.");
-  return JSON.parse(m[0]);
+  throw new Error("La IA devolvió una respuesta incompleta. Prueba de nuevo.");
 }
 function setAuraColorUI(color) {
   const validos = ["#ff4d8f", "#4d79ff", "#a855f7", "#10b981", "#f97316", "#eab308"];
@@ -658,6 +695,63 @@ function setAuraColorUI(color) {
     o.style.borderColor = activo ? "#fff" : "transparent";
     o.style.boxShadow = activo ? `0 0 12px ${hexToRgba(color, 0.6)}` : "none";
   });
+}
+function guiaCamposPersonajeIA() {
+  return `Cómo se escribe cada campo. La app ya le da a la IA del chat las reglas generales del rol, así que NO escribas reglas ni instrucciones para la IA dentro de los campos (nada de «Responde en primera persona», «Nunca rompas el personaje» ni parecido):
+- "descripcion_corta": una frase atractiva para la tarjeta, de 200 caracteres como máximo, que deje claro el gancho.
+- "personalidad": en prosa, de 2 a 5 párrafos cortos y nunca más de 2900 caracteres. Incluye: edad (si hay romance o coqueteo, tiene 18 años o más), apariencia en una o dos frases, carácter con matices y alguna contradicción, qué quiere y qué le da miedo, su relación con {{user}} y, sobre todo, CÓMO HABLA: tono, muletillas, si titubea cuando se pone nervioso («E-eh…»), si es sarcástico, tímido o mandón, con un par de frases suyas de ejemplo.
+- "escenario": un párrafo corto, de 900 caracteres como máximo: dónde y cuándo empieza, qué está pasando y qué relación hay con {{user}}.
+- "ejemplos": 2 o 3 intercambios cortos que muestren su voz, una intervención por línea, en este formato exacto: {{user}}: … y en la línea siguiente {{char}}: *acción* diálogo. Las respuestas de {{char}} terminan en una acción o en una frase dicha, no en una pregunta.
+- "etiquetas": de 1 a 3 claves de esta lista, tal cual: ${Object.keys(ETIQUETAS_PERSONAJE).join(", ")}.
+- "color": uno de estos hex exactos: ${COLORES_AURA.join(", ")}.
+Escribe en español neutro latinoamericano, sin voseo ni modismos de España. Nada de contenido sexual explícito.`;
+}
+const COLORES_AURA = ["#ff4d8f", "#4d79ff", "#a855f7", "#10b981", "#f97316", "#eab308"];
+async function pedirPersonajeIA(systemPrompt, contenido) {
+  let texto;
+  if (usaCR()) {
+    ({ texto } = await peticionCRTexto({ systemPrompt, contenido, accion: "generar_personaje" }));
+  } else {
+    const body = { system_instruction: { parts: [{ text: systemPrompt }] }, contents: [{ role: "user", parts: [{ text: contenido }] }], safetySettings: getSafetySettings("mediana"), generationConfig: { temperature: 1, topP: 0.95, topK: 40, maxOutputTokens: 8192 } };
+    const response = await fetch(geminiUrl(getSummaryModel(), false), { method: "POST", headers: geminiHeaders(getGeminiKey()), body: JSON.stringify(body) });
+    if (!response.ok) {
+      const errText = await response.text();
+      let msg = `Error al generar (${response.status})`;
+      try {
+        const errJson = JSON.parse(errText);
+        if (errJson.error?.message) msg = errJson.error.message;
+      } catch {
+      }
+      throw new Error(msg);
+    }
+    const data = await response.json();
+    anotarUsoUnico(data.usageMetadata);
+    texto = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!texto && data.promptFeedback?.blockReason) throw new Error(`Generación bloqueada (${data.promptFeedback.blockReason}). Prueba con otra idea.`);
+  }
+  if (!texto) throw new Error("No se pudo generar el personaje");
+  return extraerJSONDeTexto(texto);
+}
+function aplicarCamposPersonajeIA(res, soloVacios) {
+  let cambios = 0;
+  const poner = (id, valor, max) => {
+    const el = document.getElementById(id), v = String(valor || "").trim().slice(0, max);
+    if (!el || !v || soloVacios && el.value.trim()) return;
+    el.value = v;
+    cambios++;
+  };
+  poner("char-desc", res.descripcion_corta, 200);
+  poner("char-personalidad", res.personalidad, 3e3);
+  poner("char-escenario", res.escenario, 2e3);
+  poner("char-ejemplos", res.ejemplos, 4e3);
+  const etiquetas = normalizarEtiquetas(res.etiquetas);
+  if (etiquetas.length && (!soloVacios || !etiquetasSeleccionadas().length)) {
+    marcarEtiquetasEditor(etiquetas);
+    cambios++;
+  }
+  const color = String(res.color || "").toLowerCase();
+  if (COLORES_AURA.includes(color) && (!soloVacios || document.getElementById("char-color").value === COLORES_AURA[0])) setAuraColorUI(color);
+  return cambios;
 }
 async function generarPersonajeConIA() {
   const idea = document.getElementById("ai-idea").value.trim();
@@ -672,50 +766,20 @@ async function generarPersonajeConIA() {
   genBtn.textContent = "Generando...";
   statusEl.textContent = "⏳ Pensando tu personaje...";
   try {
-    const systemPrompt = `Eres un diseñador experto de personajes para una app de roleplay narrativo con IA. A partir de la idea del usuario, crea un personaje completo, coherente e inmersivo.
-Devuelve EXCLUSIVAMENTE un objeto JSON válido, sin markdown, sin explicaciones ni texto adicional, con EXACTAMENTE estas claves:
-{"nombre":"Nombre corto y atractivo (máx 60 caracteres)","descripcion_corta":"Descripción en 1 frase para una tarjeta (máx 200 caracteres)","personalidad":"Rasgos de personalidad detallados y forma de hablar (2-4 párrafos breves)","saludo":"*acción entre asteriscos* + diálogo de presentación del personaje (1-2 frases)","escenario":"Descripción del lugar y la situación donde empieza la historia (1-2 párrafos)","ejemplos":"2 ejemplos de diálogo en este formato exacto con salto de línea: {{user}}: ...
-{{char}}: ...","color":"uno de estos hex exactos: #ff4d8f, #4d79ff, #a855f7, #10b981, #f97316, #eab308"}
-El tono debe ser consistente con la idea del usuario.
-La idea puede ser muy detallada: RESPETA y conserva TODOS los datos que dé el usuario (nombre, apariencia, edad, historia, relaciones, forma de hablar, escenario, gustos, etc.) e intégralos en los campos correspondientes sin contradecirlos; solo inventa lo que falte. Si la idea es larga, la personalidad puede tener hasta 6 párrafos, pero nunca más de 2900 caracteres; el escenario, máx 1900 caracteres.`;
-    let texto;
-    if (usaCR()) {
-      ({ texto } = await peticionCRTexto({ systemPrompt, contenido: `Idea: ${idea}`, accion: "generar_personaje" }));
-      if (!texto) throw new Error("No se pudo generar el personaje");
-    } else {
-      const apiKey = getGeminiKey();
-      const body = { system_instruction: { parts: [{ text: systemPrompt }] }, contents: [{ role: "user", parts: [{ text: `Idea: ${idea}` }] }], safetySettings: getSafetySettings("mediana"), generationConfig: { temperature: 1, topP: 0.95, topK: 40, maxOutputTokens: 8192 } };
-      const response = await fetch(geminiUrl(getSummaryModel(), false), { method: "POST", headers: geminiHeaders(apiKey), body: JSON.stringify(body) });
-      if (!response.ok) {
-        const errText = await response.text();
-        let msg = `Error al generar (${response.status})`;
-        try {
-          const errJson = JSON.parse(errText);
-          if (errJson.error?.message) msg = errJson.error.message;
-        } catch {
-        }
-        throw new Error(msg);
-      }
-      const data = await response.json();
-      anotarUsoUnico(data.usageMetadata);
-      texto = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!texto) {
-        if (data.promptFeedback && data.promptFeedback.blockReason) throw new Error(`Generación bloqueada (${data.promptFeedback.blockReason}). Probá con otra idea.`);
-        throw new Error("No se pudo generar el personaje");
-      }
-    }
-    const res = extraerJSONDeTexto(texto);
+    const systemPrompt = `Eres un diseñador experto de personajes para una app de roleplay por chat con IA, al estilo de los mejores bots de Character AI: personajes con chispa, emoción y una voz propia. A partir de la idea del usuario, crea un personaje completo y coherente.
+Devuelve EXCLUSIVAMENTE un objeto JSON válido, sin markdown ni texto adicional, con EXACTAMENTE estas claves: {"nombre":"…","descripcion_corta":"…","personalidad":"…","saludo":"…","escenario":"…","ejemplos":"…","etiquetas":["…"],"color":"…"}
+- "nombre": corto y con personalidad, de 60 caracteres como máximo.
+- "saludo": es lo más importante, porque es el primer mensaje de cada chat. De 50 a 130 palabras: la primera escena, con la narración entre *asteriscos* en tercera persona que le habla a {{user}} de «tú» (por ejemplo: *Se sonroja y te mira de reojo*), los diálogos sin comillas, una emoción que se note (nervios, picardía, arrogancia, miedo…) y un gancho al final: un gesto a medias, algo que pasa o una frase que pida respuesta. Si termina en pregunta, que sea corta y natural, nunca teatral. No hables ni decidas por {{user}}.
+${guiaCamposPersonajeIA()}
+RESPETA y conserva TODOS los datos que dé el usuario (nombre, apariencia, edad, historia, relaciones, forma de hablar, escenario, gustos…) e intégralos sin contradecirlos; solo inventa lo que falte.`;
+    const res = await pedirPersonajeIA(systemPrompt, `Idea: ${idea}`);
     const nombre = (res.nombre || "").trim().slice(0, 60);
     if (!nombre) throw new Error("La IA no generó un nombre válido. Prueba de nuevo.");
     document.getElementById("char-nombre").value = nombre;
-    document.getElementById("char-desc").value = (res.descripcion_corta || "").trim().slice(0, 200);
-    document.getElementById("char-personalidad").value = (res.personalidad || "").trim().slice(0, 3e3);
-    document.getElementById("char-escenario").value = (res.escenario || "").trim().slice(0, 2e3);
     document.getElementById("char-saludo").value = (res.saludo || "").trim().slice(0, 2e3);
-    document.getElementById("char-ejemplos").value = (res.ejemplos || "").trim().slice(0, 4e3);
-    setAuraColorUI(String(res.color || "").toLowerCase());
+    aplicarCamposPersonajeIA(res, false);
     actualizarVistaPersonaje();
-    statusEl.textContent = "✅ Personaje generado. Revisa los campos y ajusta lo que quieras.";
+    statusEl.textContent = avatarData.original ? "✅ Personaje generado. Revisa los campos y ajusta lo que quieras." : "✅ Personaje generado. Elige una foto y revisa los campos.";
     showToast("✅ Personaje generado con IA");
     irAPasoCharacter(1, false);
   } catch (err) {
@@ -726,18 +790,55 @@ La idea puede ser muy detallada: RESPETA y conserva TODOS los datos que dé el u
     actualizarBotonGenerarIA();
   }
 }
+async function completarPersonajeDesdeSaludo() {
+  const nombre = valorCampoPersonaje("char-nombre"), saludo = valorCampoPersonaje("char-saludo");
+  const statusEl = document.getElementById("ai-completar-status"), btn = document.getElementById("btn-ai-completar");
+  if (!nombre || !saludo) {
+    showToast("Primero escribe el nombre y el saludo inicial", "error");
+    if (!nombre) irAPasoCharacter(1, false);
+    return;
+  }
+  const campos = ["char-desc", "char-personalidad", "char-escenario", "char-ejemplos"];
+  let soloVacios = true;
+  if (campos.every((id) => valorCampoPersonaje(id)) && etiquetasSeleccionadas().length) {
+    const ok = await confirmarSAIR("¿Reescribir los detalles?", "Ya llenaste todos los detalles avanzados. La IA va a reemplazar la descripción, la personalidad, el escenario, los ejemplos y las etiquetas.", { aceptar: "Reescribir" });
+    if (!ok) return;
+    soloVacios = false;
+  }
+  if (!exigirIA()) return;
+  btn.disabled = true;
+  btn.textContent = "Completando...";
+  statusEl.textContent = "⏳ Leyendo tu saludo...";
+  try {
+    const systemPrompt = `Eres un diseñador experto de personajes para una app de roleplay por chat con IA, al estilo de los mejores bots de Character AI. Te paso el nombre, el saludo inicial y lo que el usuario ya escribió de un personaje. Deduce del saludo quién es: su personalidad, su forma de hablar, el lugar, la situación y su relación con {{user}}. Todo tiene que ser coherente con el saludo (tono, época, lugar y forma de narrar) y con lo que ya está escrito: no lo contradigas ni copies el saludo palabra por palabra.
+Devuelve EXCLUSIVAMENTE un objeto JSON válido, sin markdown ni texto adicional, con EXACTAMENTE estas claves: {"descripcion_corta":"…","personalidad":"…","escenario":"…","ejemplos":"…","etiquetas":["…"],"color":"…"}
+${guiaCamposPersonajeIA()}`;
+    const yaEscrito = [["Descripción corta", "char-desc"], ["Personalidad", "char-personalidad"], ["Escenario", "char-escenario"], ["Ejemplos de diálogo", "char-ejemplos"]].filter(([, id]) => soloVacios && valorCampoPersonaje(id)).map(([t, id]) => `${t}:\n${valorCampoPersonaje(id)}`);
+    const contenido = [`Nombre: ${nombre}`, `Saludo inicial:\n${saludo}`, yaEscrito.length ? `Lo que el usuario ya escribió (respétalo):\n${yaEscrito.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
+    const res = await pedirPersonajeIA(systemPrompt, contenido);
+    const cambios = aplicarCamposPersonajeIA(res, soloVacios);
+    actualizarVistaPersonaje();
+    statusEl.textContent = cambios ? "✅ Listo. Revisa los detalles y ajusta lo que quieras." : "No había nada vacío para completar.";
+    if (cambios) showToast("✅ Detalles completados con IA");
+  } catch (err) {
+    statusEl.textContent = "";
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+    actualizarBotonGenerarIA();
+  }
+}
 function actualizarBotonGenerarIA() {
-  const btn = document.getElementById("btn-ai-generar");
-  if (!btn || btn.disabled) return;
-  if (usaCR()) {
-    btn.textContent = `⚡ Generar · ${CR_COSTOS.generar_personaje} CR`;
-    btn.title = `Usa ${CR_COSTOS.generar_personaje} Créditos de Rol (${CR_MODELOS[modeloCR()]})`;
-  } else if (getGeminiKey()) {
-    btn.textContent = "⚡ Generar con Gemini";
-    btn.title = "Usa tu API Key de Gemini, no gasta Créditos de Rol";
-  } else {
-    btn.textContent = "⚡ Generar";
-    btn.title = "";
+  const btn = document.getElementById("btn-ai-generar"), completar = document.getElementById("btn-ai-completar");
+  const cr = usaCR(), gemini = !cr && !!getGeminiKey();
+  const titulo = cr ? `Usa ${CR_COSTOS.generar_personaje} Créditos de Rol (${CR_MODELOS[modeloCR()]})` : gemini ? "Usa tu API Key de Gemini, no gasta Créditos de Rol" : "";
+  if (btn && !btn.disabled) {
+    btn.textContent = cr ? `⚡ Generar · ${CR_COSTOS.generar_personaje} CR` : gemini ? "⚡ Generar con Gemini" : "⚡ Generar";
+    btn.title = titulo;
+  }
+  if (completar && !completar.disabled) {
+    completar.textContent = cr ? `Completar · ${CR_COSTOS.generar_personaje} CR` : "Completar";
+    completar.title = titulo;
   }
 }
 document.getElementById("btn-ai-crear").addEventListener("click", () => {
@@ -747,6 +848,8 @@ document.getElementById("btn-ai-crear").addEventListener("click", () => {
   if (!panel.classList.contains("hidden")) document.getElementById("ai-idea").focus();
 });
 document.getElementById("btn-ai-generar").addEventListener("click", generarPersonajeConIA);
+document.getElementById("btn-ai-completar").addEventListener("click", completarPersonajeDesdeSaludo);
+document.getElementById("char-avanzado").addEventListener("toggle", actualizarBotonGenerarIA);
 document.getElementById("btn-ai-cancel").addEventListener("click", () => {
   document.getElementById("ai-assistant").classList.add("hidden");
   document.getElementById("ai-status").textContent = "";
@@ -758,7 +861,9 @@ function actualizarContadorIdeaIA() {
   if (el && c) c.textContent = `${el.value.length} / ${el.maxLength}`;
 }
 document.getElementById("ai-idea").addEventListener("input", actualizarContadorIdeaIA);
-const CHAR_ESENCIALES = { foto: () => !!avatarData.original, nombre: () => !!valorCampoPersonaje("char-nombre"), desc: () => !!valorCampoPersonaje("char-desc"), personalidad: () => !!valorCampoPersonaje("char-personalidad"), saludo: () => !!valorCampoPersonaje("char-saludo") };
+const CHAR_DETALLES = [() => !!valorCampoPersonaje("char-personalidad"), () => !!valorCampoPersonaje("char-escenario"), () => !!valorCampoPersonaje("char-ejemplos"), () => etiquetasSeleccionadas().length > 0];
+const detallesPersonajeLlenos = () => CHAR_DETALLES.filter((f) => f()).length;
+const CHAR_ESENCIALES = { foto: () => !!avatarData.original, nombre: () => !!valorCampoPersonaje("char-nombre"), saludo: () => !!valorCampoPersonaje("char-saludo"), desc: () => !!valorCampoPersonaje("char-desc"), detalles: () => detallesPersonajeLlenos() > 0 };
 let vistaPersonajeFrame = 0;
 function valorCampoPersonaje(id) {
   return (document.getElementById(id)?.value || "").trim();
@@ -784,13 +889,21 @@ function pintarVistaPersonaje() {
   badge.textContent = publico ? "Público" : "Privado";
   badge.classList.toggle("publico", publico);
   const items = document.querySelectorAll("#cv-lista li");
-  let hechos = 0;
+  let hechos = 0, obligatorios = 0;
   items.forEach((li) => {
     const ok = !!CHAR_ESENCIALES[li.dataset.item]?.();
     li.classList.toggle("hecho", ok);
+    if (li.classList.contains("opcional")) return;
+    obligatorios++;
     if (ok) hechos++;
   });
-  document.getElementById("cv-progreso").style.width = `${Math.round(hechos / (items.length || 1) * 100)}%`;
+  document.getElementById("cv-progreso").style.width = `${Math.round(hechos / (obligatorios || 1) * 100)}%`;
+  const llenos = detallesPersonajeLlenos(), cuenta = document.getElementById("char-avanzado-cuenta");
+  cuenta.textContent = `${llenos}/${CHAR_DETALLES.length}`;
+  cuenta.classList.toggle("lleno", llenos > 0);
+  const tieneFoto = !!avatarData.original;
+  document.getElementById("char-foto-aviso").hidden = tieneFoto;
+  if (tieneFoto) document.getElementById("avatar-preview-container").classList.remove("falta");
   document.querySelectorAll("#form-personaje .char-contador").forEach((c) => {
     const campo = document.getElementById(c.dataset.para);
     if (!campo) return;
@@ -1227,6 +1340,7 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
   actualizarIndicadorUso();
   cargarNotasRol(chatId);
   prepararDiarioLocal(chatId);
+  cargarFijados(chatId);
   document.querySelectorAll(".chat-list-item").forEach((i) => {
     i.classList.toggle("active", i.dataset.id === chatId);
   });
@@ -1499,6 +1613,7 @@ function renderizarChatPaginado(opciones = {}) {
   }
   mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
   messages.appendChild(fragment);
+  pintarFijados(true);
   if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
     messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
   }));
@@ -1529,6 +1644,10 @@ function agregarBotones(bubble, rol) {
   buttonsHTML += `<button type="button" class="btn-message btn-copy" title="Copiar mensaje"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copiar</button>`;
   buttonsHTML += `<button type="button" class="btn-message btn-delete-msg" title="Eliminar mensaje" aria-label="Eliminar este mensaje"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Eliminar</button>`;
   const esAvisoNormas = rol === "assistant" && razonAvisoNormas(bubble.dataset.originalText) !== null;
+  if (!esAvisoNormas && bubble.dataset.mensajeId) {
+    const fijado = estaFijado(bubble.dataset.mensajeId);
+    buttonsHTML += `<button type="button" class="btn-message btn-pin" aria-pressed="${fijado}" title="${fijado ? "Quitar de los mensajes fijados" : "Fijar: la IA lo recordará siempre, tal cual"}"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"></path><line x1="12" y1="14" x2="12" y2="21"></line></svg><span class="btn-pin-texto">${fijado ? "Fijado" : "Fijar"}</span></button>`;
+  }
   if (rol === "user") {
     buttonsHTML += `<button type="button" class="btn-message btn-edit-msg" title="Editar mensaje"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>Editar</button>`;
   } else if (rol === "assistant" && !esAvisoNormas) {
@@ -1616,3 +1735,38 @@ function mostrarErrorRateLimit(bubble, errorMessage, actionType, actionData) {
   document.addEventListener("click", retryHandler);
 }
 let ultimoMensajeEnviado = "";
+(function prepararBarraFijaDashboard() {
+  const cabecera = document.querySelector("#dashboard .dashboard-header"), barra = document.getElementById("dash-barra"), dashboard = document.getElementById("dashboard");
+  if (!cabecera || !barra || !dashboard || !("IntersectionObserver" in window)) return;
+  const sincronizar = () => {
+    document.getElementById("dash-barra-titulo").textContent = document.getElementById("dashboard-title")?.textContent.trim() || "SAIR";
+    const avatar = document.getElementById("user-badge-avatar");
+    if (avatar) document.getElementById("dash-barra-avatar").innerHTML = avatar.innerHTML;
+    const crear = document.getElementById("btn-nuevo-personaje");
+    document.getElementById("dash-barra-crear").hidden = !crear || crear.hidden || getComputedStyle(crear).display === "none";
+  };
+  let visible = false;
+  const mostrar = (v) => {
+    if (v) sincronizar();
+    if (v === visible) return;
+    visible = v;
+    barra.classList.toggle("visible", v);
+    barra.toggleAttribute("inert", !v);
+    barra.setAttribute("aria-hidden", v ? "false" : "true");
+  };
+  new IntersectionObserver(([entrada]) => mostrar(!entrada.isIntersecting && dashboard.classList.contains("visible") && entrada.boundingClientRect.bottom < 0), { threshold: 0 }).observe(cabecera);
+  new MutationObserver(() => {
+    if (!dashboard.classList.contains("visible")) mostrar(false);
+  }).observe(dashboard, { attributes: true, attributeFilter: ["class"] });
+  const espejo = new MutationObserver(() => {
+    if (visible) sincronizar();
+  });
+  ["dashboard-title", "user-badge-avatar"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) espejo.observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  barra.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dash-clic]");
+    if (b) document.getElementById(b.dataset.dashClic)?.click();
+  });
+})();
