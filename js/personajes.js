@@ -499,7 +499,7 @@ function normasComunidadGemini(publico, adulto) {
   ].join("\n");
 }
 function instruccionLargoRespuesta() {
-  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras, máximo 2 párrafos cortos, frases cortas. Con chispa: que la emoción se note en el cuerpo y en la voz (titubeos y pausas si hay nervios) y algo nuevo que mueva la escena. Prohibido repetir gestos, sensaciones o frases de respuestas anteriores. Sin preguntas ni muletillas («¿eh?», «¿no?», «¿sí?») salvo que de verdad hagan falta: termina en una acción, un gesto o una frase dicha. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino: nunca «vale», «tío» ni «vosotros». Narra en la misma persona gramatical que el saludo inicial (si el saludo dice «se acerca», no escribas «me acerco»). Termina siempre con una frase completa.";
+  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras, máximo 2 párrafos cortos, frases cortas. Con chispa: que la emoción se note en el cuerpo y en la voz (titubeos y pausas si hay nervios) y algo nuevo que mueva la escena. Prohibido repetir gestos, sensaciones o frases de respuestas anteriores. Sin preguntas ni muletillas («¿eh?», «¿no?», «¿sí?») salvo que de verdad hagan falta: termina en una acción, un gesto o una frase dicha. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino de tú: nunca «vale», «tío», «vosotros» ni voseo («vos», «pasá», «tenés», «sabés»). Narra en la misma persona gramatical que el saludo inicial (si el saludo dice «se acerca», no escribas «me acerco»). Termina siempre con una frase completa.";
 }
 function baseRolSAIR() {
   return [
@@ -534,8 +534,62 @@ function baseRolSAIR() {
     "- Que todos le den la razón a {{user}} o reaccionen igual.",
     "- Romper el personaje o hablar como una IA.",
     "",
-    "Mantén la coherencia: recuerda lo que pasó, las relaciones y lo que cada personaje sabe."
+    "Mantén la coherencia:",
+    "- Recuerda lo que pasó, las relaciones, lo que cada personaje sabe y lo que NO sabe, dónde están, qué día es y qué hora del día.",
+    "- No cambies datos ya dichos (cuántas cosas hay, quién tiene qué, dónde vive cada uno, quién se enteró de qué) y no vuelvas a preguntar algo que ya se respondió.",
+    "- No adelantes el tiempo ni cambies de lugar por tu cuenta: eso lo decide {{user}}.",
+    "- Lo que la ficha dice que un personaje oculta se nota en gestos y casi-confesiones, pero no lo confiesa de golpe.",
+    "- Los detalles que vayas fijando en tus respuestas (nombres, edades, gustos, historias) pasan a ser parte del personaje: no los cambies después."
   ].join("\n");
+}
+const PALABRAS_VACIAS_GESTOS = new Set("a al algo como con de del el ella ellas ellos en es esa ese eso esta este esto la las le les lo los me mi mas muy no nos o para pero por que se sin si su sus te tu un una uno unos unas y ya hasta desde entre otra otro todo toda cada vez".split(" "));
+function normalizarGesto(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zñ\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+function gestosRepetidosIA(conversacion, ventana = 6) {
+  const recientes = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => String(m.contenido || ""));
+  if (recientes.length < 2) return [];
+  const nombres = new Set();
+  for (const txt of recientes) for (const m of txt.matchAll(/[a-záéíóúñ,]\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)|(?:^|\n)\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?:/g)) nombres.add(normalizarGesto(m[1] || m[2]));
+  for (const n of [currentCharacter?.nombre, typeof userRoleName === "string" ? userRoleName : ""]) for (const p of normalizarGesto(n).split(" ")) if (p) nombres.add(p);
+  const vistos = new Map();
+  recientes.forEach((txt, idx) => {
+    const propios = new Set();
+    for (const frag of txt.match(/\*[^*\n]+\*/g) || []) {
+      const pal = normalizarGesto(frag).split(" ").filter((w) => w && w !== "user");
+      for (let n = 3; n >= 2; n--) {
+        for (let i = 0; i + n <= pal.length; i++) {
+          const g = pal.slice(i, i + n);
+          if (PALABRAS_VACIAS_GESTOS.has(g[0]) || PALABRAS_VACIAS_GESTOS.has(g[n - 1]) || g.some((w) => nombres.has(w))) continue;
+          if (g.filter((w) => !PALABRAS_VACIAS_GESTOS.has(w)).length < 2) continue;
+          propios.add(g.join(" "));
+        }
+      }
+    }
+    for (const g of propios) {
+      if (!vistos.has(g)) vistos.set(g, new Set());
+      vistos.get(g).add(idx);
+    }
+  });
+  const repetidos = [...vistos.entries()].filter(([, s]) => s.size >= 2).sort((a, b) => b[1].size - a[1].size || b[0].length - a[0].length).map(([g]) => g);
+  const lista = [];
+  for (const g of repetidos) if (!lista.some((o) => o.includes(g) || g.includes(o))) lista.push(g);
+  return lista.slice(0, 6);
+}
+function personaNarracionSaludo(saludo) {
+  const narrado = (String(saludo || "").match(/\*[^*]+\*/g) || []).join(" ");
+  if (/\{\{user\}\}/i.test(narrado)) return "tercera";
+  if (/(^|[^a-záéíóúñ])(te|tú|ti|contigo|tus)([^a-záéíóúñ]|$)/i.test(narrado)) return "segunda";
+  return "";
+}
+function recordatorioDinamicoRol(conversacion) {
+  const partes = [];
+  const persona = personaNarracionSaludo(currentCharacter?.saludo);
+  if (persona === "tercera") partes.push("En la narración, a {{user}} se le nombra en tercera persona, como en el saludo («{{user}} se sienta», «junto a {{user}}»): fuera de los diálogos nunca «tú», «contigo» ni «a tu lado».");
+  else if (persona === "segunda") partes.push("En la narración, a {{user}} se le habla de «tú», como en el saludo («te mira», «a tu lado»).");
+  const gestos = gestosRepetidosIA(conversacion);
+  if (gestos.length) partes.push(`Ya usaste esto en tus últimas respuestas, así que esta vez NO lo repitas (busca gestos y reacciones distintos): ${gestos.map((g) => `«${g}»`).join(", ")}.`);
+  return partes.join(" ");
 }
 function notaRolPorDefecto() {
   const nombre = typeof userRoleName === "string" && userRoleName.trim() ? userRoleName.trim().slice(0, 60) : "";
@@ -572,17 +626,18 @@ ${notaRolPorDefecto()}
 ${systemPrompt || ""}`;
   const conversacion = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
   const resumen = mensajes.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n");
+  const sinFicha = !!currentCharacter && !parsearSystemPrompt(currentCharacter.system_prompt).personalidad.trim();
   const conResumen = resumen ? `${systemPrompt}
 
-[RESUMEN DE CONVERSACIONES ANTERIORES - CONTEXTO IMPORTANTE]:
+[MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:
 ${resumen}
 
-[FIN DEL RESUMEN - Continúa con el roleplay normal manteniendo toda la información del resumen]` : systemPrompt;
+[FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: personajes, hechos, objetos, lugar y momento.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : ""}]` : systemPrompt;
   const fijados = currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(currentCharacter.nombre || "").trim() || "el personaje") : "";
   const sistema = fijados ? `${conResumen}
 
 ${fijados}` : conResumen;
-  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? instruccionLargoRespuesta() : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(), recordatorioDinamicoRol(conversacion)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });

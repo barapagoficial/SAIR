@@ -1,5 +1,23 @@
 SAIR — Changelog
 
+[5.9] — 2026-12-03
+
+✨ Novedades
+- 🧠 Memoria del chat mucho mejor: cuando un chat largo se resume, ahora SAIR guarda quién es cada personaje (cómo es, cómo habla, qué sabe y qué esconde), todo lo que pasó en la historia y en qué momento están: dónde, qué día y a qué hora. Los personajes ya no se olvidan de lo que pasó al principio.
+- 🪄 Los personajes creados solo con el saludo se mantienen iguales durante todo el chat, aunque la conversación sea muy larga.
+- 🎭 Los personajes se repiten menos: si en las últimas respuestas ya usaron un gesto, como aclararse la garganta o morderse el labio, buscan otro.
+- ⏩ Botón «Seguir»: con la caja de texto vacía, el botón de enviar se convierte en «Seguir» y el personaje continúa la escena sin que tengas que escribir nada, ni siquiera un punto.
+- 🖼️ Nuevo botón «Ver fondo» en Ajustes, para ver tu fondo del chat como se ve detrás de los mensajes y cambiarlo desde ahí.
+- ⚡ «Mis chats» carga mucho más rápido, y al volver a entrar aparece al instante.
+
+🔧 Arreglos
+- Regenerar o editar un mensaje en un chat largo ya no borra los mensajes más antiguos de la conversación.
+- Los personajes respetan mejor lo que ya pasó: no vuelven a preguntar lo que ya respondiste, no cambian datos que ya se dijeron y no adelantan el tiempo por su cuenta.
+- La narración se mantiene siempre igual que en el saludo: si el saludo te habla de «tú», el personaje sigue haciéndolo.
+- Los secretos de un personaje se notan poco a poco, en gestos y casi-confesiones, en lugar de soltarlos de golpe.
+- La IA ya no se pasa al voseo.
+- «Completar con IA» ya no les pone a los personajes muletillas como «¿eh?» o «¿no?».
+
 [5.8.1] — 2026-12-01
 
 🔧 Arreglos

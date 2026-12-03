@@ -864,7 +864,7 @@ construirSystemPrompt = function(datos) {
 const NOTAS_ROL_PREFIX = "sair1_notas_rol_";
 const NOTAS_ROL_MAX = 8e3;
 let notasRolCache = { chatId: null, texto: "" };
-let notasRolEnNube = true;
+let notasRolEnNube = true, notasRolSinColumna = false;
 function leerNotasRolLocal(chatId) {
   try {
     return String(localStorage.getItem(NOTAS_ROL_PREFIX + chatId) || "").trim();
@@ -920,6 +920,10 @@ async function cargarNotasRol(chatId) {
   const local = leerNotasRolLocal(chatId);
   notasRolCache = { chatId, texto: local };
   actualizarIndicadorNotasRol();
+  if (notasRolSinColumna) {
+    notasRolEnNube = false;
+    return local;
+  }
   try {
     const { data, error } = await sbClient.from("chats").select("notas_rol").eq("id", chatId).eq("user_id", currentUser.id).single();
     if (error) throw new Error(error.message);
@@ -934,6 +938,7 @@ async function cargarNotasRol(chatId) {
     }
   } catch (err) {
     notasRolEnNube = false;
+    if (/notas_rol/.test(err.message) && /does not exist|42703|schema cache/i.test(err.message)) notasRolSinColumna = true;
     console.warn("📝 Notas para Rol sin sincronización en la nube:", err.message);
     notasRolCache = { chatId, texto: local };
   }
@@ -946,6 +951,7 @@ async function guardarNotasRol(chatId, texto) {
   guardarNotasRolLocal(chatId, limpio);
   notasRolCache = { chatId, texto: limpio };
   actualizarIndicadorNotasRol();
+  if (notasRolSinColumna) return false;
   try {
     const { error } = await sbClient.from("chats").update({ notas_rol: limpio || null }).eq("id", chatId).eq("user_id", currentUser.id);
     if (error) throw new Error(error.message);
@@ -958,6 +964,7 @@ async function guardarNotasRol(chatId, texto) {
   }
 }
 async function heredarNotasRol(personajeId, nuevoChatId) {
+  if (notasRolSinColumna) return false;
   try {
     const { data, error } = await sbClient.from("chats").select("id,notas_rol,actualizado_en").eq("user_id", currentUser.id).eq("personaje_id", personajeId).order("actualizado_en", { ascending: false }).limit(12);
     if (error) throw new Error(error.message);
@@ -1152,7 +1159,7 @@ async function continuarRespuesta(bubble) {
     showToast(`❌ ${err.message}`, "error");
   } finally {
     terminarGeneracion();
-    chatSendBtn.disabled = !chatInput.value.trim() || !currentChatId;
+    actualizarEstadoBotonEnviar();
   }
 }
 const enviarAGeminiStreamOriginal = enviarAGeminiStream;

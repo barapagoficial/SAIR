@@ -699,7 +699,7 @@ function setAuraColorUI(color) {
 function guiaCamposPersonajeIA() {
   return `Cómo se escribe cada campo. La app ya le da a la IA del chat las reglas generales del rol, así que NO escribas reglas ni instrucciones para la IA dentro de los campos (nada de «Responde en primera persona», «Nunca rompas el personaje» ni parecido):
 - "descripcion_corta": una frase atractiva para la tarjeta, de 200 caracteres como máximo, que deje claro el gancho.
-- "personalidad": en prosa, de 2 a 5 párrafos cortos y nunca más de 2900 caracteres. Incluye: edad (si hay romance o coqueteo, tiene 18 años o más), apariencia en una o dos frases, carácter con matices y alguna contradicción, qué quiere y qué le da miedo, su relación con {{user}} y, sobre todo, CÓMO HABLA: tono, muletillas, si titubea cuando se pone nervioso («E-eh…»), si es sarcástico, tímido o mandón, con un par de frases suyas de ejemplo.
+- "personalidad": en prosa, de 2 a 5 párrafos cortos y nunca más de 2900 caracteres. Incluye: edad (si hay romance o coqueteo, tiene 18 años o más), apariencia en una o dos frases, carácter con matices y alguna contradicción, qué quiere y qué le da miedo, su relación con {{user}} y, sobre todo, CÓMO HABLA: tono, muletillas (como «o sea», «bueno», «oye»; nunca coletillas en pregunta como «¿eh?», «¿no?» o «¿sí?», que vuelven repetitivo el chat), si titubea cuando se pone nervioso («E-eh…»), si es sarcástico, tímido o mandón, con un par de frases suyas de ejemplo.
 - "escenario": un párrafo corto, de 900 caracteres como máximo: dónde y cuándo empieza, qué está pasando y qué relación hay con {{user}}.
 - "ejemplos": 2 o 3 intercambios cortos que muestren su voz, una intervención por línea, en este formato exacto: {{user}}: … y en la línea siguiente {{char}}: *acción* diálogo. Las respuestas de {{char}} terminan en una acción o en una frase dicha, no en una pregunta.
 - "etiquetas": de 1 a 3 claves de esta lista, tal cual: ${Object.keys(ETIQUETAS_PERSONAJE).join(", ")}.
@@ -1027,14 +1027,14 @@ document.getElementById("characters-container").addEventListener("click", (e) =>
   const card = e.target.closest(".persona-card[data-username]");
   if (card) abrirPerfilBuscado(card.dataset.username);
 });
-const misChatsEstado = { q: "", lista: [], peticion: 0 };
+const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), previas: new Map(), autores: new Map(), usuario: null };
 function textoPreviaMisChats(texto, personaje) {
   const limpio = String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, userRoleName || userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas").replace(/[*_~`>#]+/g, "").replace(/\s+/g, " ").trim();
   return limpio.length > 110 ? limpio.slice(0, 110).trimEnd() + "…" : limpio;
 }
 function renderMisChats() {
   const container = document.getElementById("characters-container");
-  container.innerHTML = `<div class="mischats-vista"><div class="personas-buscador mischats-buscador">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" class="form-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats" value="${escapeHtml(misChatsEstado.q)}"></div><div class="mischats-lista" id="mischats-lista" aria-live="polite">${Array(4).fill('<div class="mischat mischat-esqueleto" aria-hidden="true"><span class="mischat-avatar"></span><span class="mischat-cuerpo"><span class="skeleton-line short"></span><span class="skeleton-line"></span></span></div>').join("")}</div></div>`;
+  container.innerHTML = `<div class="mischats-vista"><div class="personas-buscador mischats-buscador">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" class="form-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats" value="${escapeHtml(misChatsEstado.q)}"></div><div class="mischats-lista" id="mischats-lista" aria-live="polite">${misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length ? "" : Array(4).fill('<div class="mischat mischat-esqueleto" aria-hidden="true"><span class="mischat-avatar"></span><span class="mischat-cuerpo"><span class="skeleton-line short"></span><span class="skeleton-line"></span></span></div>').join("")}</div></div>`;
   let timer = null;
   document.getElementById("mischats-input").addEventListener("input", (e) => {
     clearTimeout(timer);
@@ -1043,6 +1043,7 @@ function renderMisChats() {
       pintarMisChats();
     }, 200);
   });
+  if (misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length) pintarMisChats();
   cargarMisChats();
 }
 async function cargarMisChats() {
@@ -1058,26 +1059,41 @@ async function cargarMisChats() {
       if (g) g.n++;
       else grupos.set(c.personaje_id, { personajeId: c.personaje_id, n: 1, ultimo: c });
     }
-    const ids = [...grupos.keys()];
-    let personajes = [];
-    if (ids.length) {
-      const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico").in("id", ids);
-      if (r.error) throw r.error;
-      personajes = r.data || [];
+    if (misChatsEstado.usuario !== currentUser.id) {
+      misChatsEstado.usuario = currentUser.id;
+      misChatsEstado.personajes.clear();
+      misChatsEstado.previas.clear();
+      misChatsEstado.autores.clear();
     }
-    const porId = new Map(personajes.map((p) => [p.id, p]));
-    const lista = [...grupos.values()].map((g) => ({ ...g, personaje: porId.get(g.personajeId) || null }));
-    const autores = [...new Set(personajes.filter((p) => p.user_id !== currentUser.id).map((p) => p.user_id))];
+    const conocidos = misChatsEstado.personajes;
+    for (const p of CACHE.personajes || []) if (p?.id) conocidos.set(p.id, p);
+    const faltan = [...grupos.keys()].filter((id) => !conocidos.has(id));
+    if (faltan.length) {
+      const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico").in("id", faltan);
+      if (r.error) throw r.error;
+      for (const p of r.data || []) conocidos.set(p.id, p);
+    }
+    if (peticion !== misChatsEstado.peticion) return;
+    const claveP = (g) => `${g.ultimo.id}|${g.ultimo.actualizado_en || ""}`;
+    const armar = () => [...grupos.values()].map((g) => {
+      const personaje = conocidos.get(g.personajeId) || null;
+      return { ...g, personaje, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: personaje && personaje.user_id !== currentUser.id ? misChatsEstado.autores.get(personaje.user_id) || "" : "" };
+    });
+    misChatsEstado.lista = armar();
+    pintarMisChats();
+    const sinPrevia = misChatsEstado.lista.slice(0, 30).filter((g) => !misChatsEstado.previas.has(claveP(g)));
+    const autores = [...new Set(misChatsEstado.lista.map((g) => g.personaje).filter((p) => p && p.user_id !== currentUser.id && !misChatsEstado.autores.has(p.user_id)).map((p) => p.user_id))];
+    if (!sinPrevia.length && !autores.length) return;
     const [nombres, previas] = await Promise.all([
       autores.length ? obtenerUsernamesBatch(autores).catch(() => ({})) : {},
-      Promise.all(lista.slice(0, 30).map((g) => sbClient.from("mensajes").select("rol,contenido").eq("chat_id", g.ultimo.id).order("creado_en", { ascending: false }).limit(1).maybeSingle().then((r) => r.data || null, () => null)))
+      Promise.all(sinPrevia.map((g) => sbClient.from("mensajes").select("rol,contenido").eq("chat_id", g.ultimo.id).order("creado_en", { ascending: false }).limit(1).maybeSingle().then((r) => r.data || null, () => null)))
     ]);
     if (peticion !== misChatsEstado.peticion) return;
-    lista.forEach((g, i) => {
-      g.previa = previas[i] || null;
-      g.autor = g.personaje && g.personaje.user_id !== currentUser.id ? nombres[g.personaje.user_id] || "" : "";
+    for (const id of autores) misChatsEstado.autores.set(id, nombres[id] || "");
+    sinPrevia.forEach((g, i) => {
+      if (previas[i]) misChatsEstado.previas.set(claveP(g), previas[i]);
     });
-    misChatsEstado.lista = lista;
+    misChatsEstado.lista = armar();
     pintarMisChats();
   } catch (err) {
     if (peticion !== misChatsEstado.peticion) return;
@@ -1479,15 +1495,18 @@ const chatInput = document.getElementById("chat-input"), chatSendBtn = document.
 chatInput.addEventListener("input", () => {
   chatInput.style.height = "auto";
   chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
-  chatSendBtn.disabled = !chatInput.value.trim() || isStreaming || !currentChatId;
+  actualizarEstadoBotonEnviar();
 });
 chatInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    if (!chatSendBtn.disabled) enviarMensaje();
+    if (!chatSendBtn.disabled && chatInput.value.trim()) enviarMensaje();
   }
 });
-chatSendBtn.addEventListener("click", () => enviarMensaje());
+chatSendBtn.addEventListener("click", () => {
+  if (!chatInput.value.trim() && chatSendBtn.classList.contains("modo-seguir")) seguirEscena();
+  else enviarMensaje();
+});
 document.getElementById("chat-import-btn").addEventListener("click", () => {
   document.getElementById("chat-import-file").click();
 });
@@ -1614,6 +1633,7 @@ function renderizarChatPaginado(opciones = {}) {
   mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
   messages.appendChild(fragment);
   pintarFijados(true);
+  actualizarEstadoBotonEnviar();
   if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
     messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
   }));

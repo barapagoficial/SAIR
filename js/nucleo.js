@@ -29,6 +29,7 @@ let filtroChats = "";
 const MAX_CONTINUACIONES_AUTO = 3;
 const LIMITE_CARACTERES_AUTO = 4e4;
 const PREFIJO_BUFFER_CONTINUACION = 400;
+const INSTRUCCION_SEGUIR = "[SISTEMA · LA ESCENA SIGUE] {{user}} no escribió nada esta vez: deja que la historia avance sola. Escribe una respuesta NUEVA que continúe desde donde quedó tu último mensaje, con algo que mueva la escena (una reacción, una acción, otro personaje que interviene o algo que pasa alrededor). {{user}} se queda como estaba: no des por hecho que aceptó, respondió, se movió o hizo algo, y no lo lleves a otro lugar. Si la escena espera una decisión de {{user}}, haz que el personaje o el entorno insistan, sin decidir por {{user}}. No repitas ni resumas lo anterior y no le preguntes qué va a hacer.";
 const INSTRUCCION_CONTINUACION = "[SISTEMA · CONTINUACIÓN OBLIGATORIA] Tu mensaje anterior quedó cortado a la mitad. Continúa EXACTAMENTE desde el punto donde se interrumpió: no repitas nada de lo ya escrito, no saludes, no resumas, no añadas preámbulos ni aclaraciones y no cierres la escena si todavía queda desarrollo. Mantén el mismo estilo, formato y narración.";
 let motivoIncompletaUltimaGeneracion = null;
 const respuestasIncompletas = /* @__PURE__ */ new Map();
@@ -96,6 +97,15 @@ function limpiarCacheUsuario() {
   CACHE.cacheTime.personajes = 0;
   CACHE.cacheTime.personajesComunidad = 0;
   CACHE.cacheTime.anuncios = 0;
+  if (typeof misChatsEstado !== "undefined") {
+    misChatsEstado.peticion++;
+    misChatsEstado.usuario = null;
+    misChatsEstado.lista = [];
+    misChatsEstado.q = "";
+    misChatsEstado.personajes.clear();
+    misChatsEstado.previas.clear();
+    misChatsEstado.autores.clear();
+  }
 }
 function isCacheValid(k) {
   return CACHE[k] && Date.now() - CACHE.cacheTime[k] < CACHE.TTL;
@@ -944,26 +954,25 @@ ${tramos[i]}`,
   }
   return { partes, omitidos, total: tramos.length, texto };
 }
-const RESUMEN_PROMPT_SISTEMA = `Eres un asistente experto en resumir conversaciones de ficción (turnos "user" y "model").
-Tu tarea es crear un resumen objetivo, claro y útil para que la historia pueda continuar sin perder contexto. Debe incluir:
-- Puntos clave de la trama y eventos importantes
-- Promesas, compromisos o acuerdos hechos por los personajes
-- Acciones importantes realizadas
-- Decisiones tomadas y sus consecuencias
-- Detalles relevantes del entorno, contexto o escenario
-- Relaciones entre personajes que se hayan establecido
-- Objetivos o metas mencionadas
+const RESUMEN_PROMPT_SISTEMA = `Eres la memoria de un chat de rol (los turnos "user" son de {{user}}; los de "model" o "assistant" son de los personajes y el narrador). Escribe la memoria que leerá la IA del rol para seguir la historia sin olvidar ni contradecir nada. Usa EXACTAMENTE estas tres secciones, con estos títulos:
+
+## Personajes
+Una entrada corta por cada personaje que haya aparecido, también los secundarios que llegaron después, y una para {{user}}. Para cada uno: nombre; edad o aspecto si se dijo; personalidad; CÓMO HABLA (tono, muletillas y una frase corta típica suya entre comillas); su relación con {{user}} y con los demás; qué sabe, qué oculta y qué siente sin decirlo. Di si los personajes ya conocen el nombre de {{user}}.
+
+## Historia
+Lo que pasó, en orden y condensado: hechos, decisiones, promesas, acuerdos, secretos revelados, lugares, y objetos importantes (quién tiene qué y cuántos). Lo más antiguo, más resumido; lo más reciente, con más detalle. Máximo unas 600 palabras.
+
+## Ahora mismo
+Dónde están, qué día es y qué momento del día, quiénes están presentes, qué estaban haciendo y qué quedó pendiente.
 
 REGLAS:
-- NO inventes nada que no esté en el texto
-- NO agregues opiniones personales ni interpretaciones
-- NO copies diálogos completos: describe acciones, decisiones y emociones
-- Responde ÚNICAMENTE con el resumen, sin introducciones ni explicaciones
-- El resumen debe ser conciso pero sin perder información crítica`;
+- NO inventes nada que no esté en el texto: si algo no se dijo (una edad, un apellido), no lo pongas
+- NO copies diálogos largos: solo la frase típica de cada personaje
+- Responde ÚNICAMENTE con las tres secciones, sin introducciones ni explicaciones`;
 const RESUMEN_PROMPT_TRAMO = `${RESUMEN_PROMPT_SISTEMA}
 
 IMPORTANTE: este texto es solo un tramo de una conversación más larga. Resume lo que ocurre en este tramo manteniendo nombres, decisiones y emociones, con lenguaje descriptivo y neutro.`;
-const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UN ÚNICO resumen coherente y cronológico: elimina repeticiones, conserva todos los hechos, nombres, decisiones, promesas y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con el resumen final.`;
+const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con tres secciones (## Personajes, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él y cómo habla; en «Historia», todo en orden cronológico y sin repeticiones; en «Ahora mismo», el estado del último tramo. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
 async function resumirPorTramos(texto, nivel, avisoOmitidos = "") {
   const tramos = dividirTextoEnTramos(texto, RESUMEN_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (tramos.length <= 1) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon el resumen de esta conversación.", null, { tipo: "bloqueo" });
@@ -1016,8 +1025,8 @@ async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = 
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
   const nivelBase = normalizarIntensidad(intensidad || currentCharacter?.intensidad || parsed.intensidad || "suave");
   if (usaCR() && limpio.length > 6e4) return await resumirPorTramos(limpio, nivelBase);
-  const contextoPrevio = String(resumenPrevio || "").trim() ? `CONTEXTO · Resumen anterior de la misma conversación (incorpóralo sin repetirlo textualmente):
-${String(resumenPrevio).trim().slice(0, 6e3)}
+  const contextoPrevio = String(resumenPrevio || "").trim() ? `CONTEXTO · Memoria anterior de este mismo chat. Actualízala con los mensajes nuevos: corrige en «Personajes» lo que haya cambiado y suma a quien apareció, añade lo nuevo a «Historia» (condensando lo más viejo para no pasar del máximo) y reescribe «Ahora mismo». No pierdas nada importante de la memoria anterior:
+${String(resumenPrevio).trim().slice(0, 9e3)}
 
 ` : "";
   try {
@@ -1029,7 +1038,7 @@ ${String(resumenPrevio).trim().slice(0, 6e3)}
       contenido: lista.length ? void 0 : `Conversación de ficción a resumir:
 
 ${limpio}`,
-      instruccion: lista.length ? "Resume la conversación completa de forma objetiva: hechos, decisiones, promesas y relaciones, sin inventar nada." : void 0,
+      instruccion: lista.length ? "Escribe la memoria de toda la conversación con las tres secciones (## Personajes, ## Historia, ## Ahora mismo), sin inventar nada." : void 0,
       instruccionNeutra: lista.length ? "Resume de forma objetiva la conversación anterior: hechos, decisiones, promesas y relaciones." : void 0,
       maxOutputTokens: 4096,
       temperature: 0.3,
@@ -1854,15 +1863,14 @@ function aplicarFondoChat() {
       bgImg.src = bg;
       bgImg.alt = "Fondo del chat";
     }
-    if (btnPreview) btnPreview.style.display = "inline-flex";
   } else {
     if (chatMain) chatMain.classList.remove("has-background");
     if (bgImg) {
       bgImg.removeAttribute("src");
       bgImg.alt = "";
     }
-    if (btnPreview) btnPreview.style.display = "none";
   }
+  if (btnPreview) btnPreview.classList.toggle("sin-fondo", !bg);
 }
 const observer = new MutationObserver(() => {
   if (document.getElementById("chat-view").classList.contains("visible")) aplicarFondoChat();
@@ -1924,16 +1932,53 @@ document.getElementById("chat-bg-file").addEventListener("change", (e) => {
   reader.readAsDataURL(file);
   e.target.value = "";
 });
-document.getElementById("btn-bg-preview")?.addEventListener("click", () => {
-  const bg = sanitizeImageUrl(localStorage.getItem(BG_STORAGE_KEY));
-  if (bg) {
-    const win = window.open("", "_blank", "noopener,noreferrer");
-    if (win) {
-      win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Vista previa</title></head><body style="margin:0;background:#111;display:flex;justify-content:center;align-items:center;min-height:100vh"><img src="' + bg.replace(/"/g, "&quot;") + '" style="max-width:100%;height:auto" alt="Fondo"></body></html>');
-      win.document.close();
-    }
+function cerrarVistaFondo() {
+  const el = document.getElementById("fondo-vista");
+  if (!el) return;
+  el.classList.remove("visible");
+  document.removeEventListener("keydown", teclaVistaFondo);
+  setTimeout(() => el.remove(), 200);
+  el._foco?.focus?.({ preventScroll: true });
+}
+function teclaVistaFondo(e) {
+  if (e.key === "Escape") cerrarVistaFondo();
+}
+function abrirVistaFondo() {
+  let bg = null;
+  try {
+    bg = sanitizeImageUrl(localStorage.getItem(BG_STORAGE_KEY));
+  } catch {
   }
-});
+  if (!bg) {
+    showToast("Todavía no tienes fondo del chat. Toca «Subir imagen» para poner uno");
+    return;
+  }
+  document.getElementById("fondo-vista")?.remove();
+  const el = document.createElement("div");
+  el.id = "fondo-vista";
+  el.className = "fondo-vista";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-label", "Tu fondo del chat");
+  el.innerHTML = `<div class="fondo-vista-caja"><div class="fondo-vista-marco"><img alt="Tu fondo del chat"><div class="fondo-vista-burbujas" aria-hidden="true"><span class="fondo-vista-burbuja ia"><em>Te mira y sonríe.</em> Así se ve tu chat.</span><span class="fondo-vista-burbuja tu">¡Me gusta!</span></div></div><div class="fondo-vista-acciones"><button type="button" class="btn btn-ghost btn-small" data-fondo="cambiar">Cambiar imagen</button><button type="button" class="btn btn-primary btn-small" data-fondo="cerrar">Cerrar</button></div></div>`;
+  el.querySelector("img").src = bg;
+  el._foco = document.activeElement;
+  el.addEventListener("click", (e) => {
+    const accion = e.target.closest("[data-fondo]")?.dataset.fondo;
+    if (accion === "cambiar") {
+      cerrarVistaFondo();
+      document.getElementById("chat-bg-file").click();
+    } else if (accion === "cerrar" || e.target === el) cerrarVistaFondo();
+  });
+  document.body.appendChild(el);
+  document.addEventListener("keydown", teclaVistaFondo);
+  requestAnimationFrame(() => {
+    el.classList.add("visible");
+    el.querySelector('[data-fondo="cerrar"]').focus({ preventScroll: true });
+  });
+}
+document.getElementById("btn-bg-preview")?.addEventListener("click", abrirVistaFondo);
+aplicarFondoChat();
 const bgImgEl = document.getElementById("chat-bg-img");
 if (bgImgEl) bgImgEl.addEventListener("error", () => {
   if (localStorage.getItem(BG_STORAGE_KEY)) {

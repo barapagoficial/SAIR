@@ -197,8 +197,45 @@ function esErrorRateLimit(err) {
 function contarMensajesVisibles() {
   return historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
 }
+function puedeSeguirEscena() {
+  for (let i = historialCompleto.length - 1; i >= 0; i--) {
+    const m = historialCompleto[i];
+    if (m?.rol === "user") return false;
+    if (m?.rol === "assistant") return !!String(m.contenido || "").trim() && !razonAvisoNormas(m.contenido);
+  }
+  return false;
+}
 function actualizarEstadoBotonEnviar() {
-  chatSendBtn.disabled = !chatInput.value.trim() || !currentChatId || isStreaming;
+  const hayTexto = !!chatInput.value.trim();
+  const seguir = !hayTexto && !!currentChatId && !!currentCharacter && !isStreaming && puedeSeguirEscena();
+  chatSendBtn.disabled = !currentChatId || isStreaming || !hayTexto && !seguir;
+  chatSendBtn.classList.toggle("modo-seguir", seguir);
+  chatSendBtn.setAttribute("aria-label", seguir ? "Seguir la historia sin escribir nada" : "Enviar mensaje");
+  chatSendBtn.title = seguir ? "Seguir: el personaje continúa la escena sin que escribas nada" : "";
+}
+async function seguirEscena() {
+  if (!currentChatId || isStreaming || !currentCharacter || chatInput.value.trim() || !puedeSeguirEscena()) return;
+  if (!exigirIA()) return;
+  detenerDictado();
+  await fijarVariantesElegidas();
+  empezarGeneracion();
+  actualizarEstadoBotonEnviar();
+  const bubbleIA = agregarBubble("", "assistant", true);
+  try {
+    const mensajeAssistant = await responderAlUltimoMensaje(bubbleIA, INSTRUCCION_SEGUIR);
+    if (!historialCompleto.some((m) => m.id === mensajeAssistant.id)) historialCompleto.push(mensajeAssistant);
+    cerrarRespuestaEnChat(mensajeAssistant, bubbleIA);
+  } catch (err) {
+    if (generacionCancelada) {
+      generacionCancelada = false;
+      await guardarRespuestaParcial(bubbleIA);
+      return;
+    }
+    bubbleIA.remove();
+    showToast(`❌ ${esErrorRateLimit(err) ? "Vas muy rápido. Espera unos segundos e inténtalo de nuevo." : err.message}`, "error");
+  } finally {
+    finalizarGeneracionUI();
+  }
 }
 function finalizarGeneracionUI() {
   fijadosExcluidos = new Set();
@@ -477,9 +514,10 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       await actualizarHistorialChat(currentChatId, historialBase);
     }
     const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(historialBase);
-    if (necesitaActualizacion && !modoVariante) {
-      await actualizarHistorialChat(currentChatId, historialGuardar || historialProcesado);
-      establecerHistorialChat(historialGuardar || historialProcesado);
+    if (necesitaActualizacion) {
+      const conResumen = [...historialGuardar || historialProcesado, ...modoVariante ? [objetivo] : []];
+      await actualizarHistorialChat(currentChatId, conResumen);
+      if (!modoVariante) establecerHistorialChat(conResumen);
     }
     const bubbleIA = modoVariante ? bubbleElement || document.querySelector(`.message-bubble[data-mensaje-id="${mensajeId}"]`) : agregarBubble("", "assistant", true);
     if (!bubbleIA) throw new Error("No se encontró la respuesta en pantalla");
@@ -501,7 +539,7 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       showToast(`✅ Versión ${lista.length} generada · usa ‹ › para comparar`);
     } else {
       const nuevoMensaje = { id: nuevoIdMensaje(), rol: "assistant", contenido: textoCompleto };
-      const historialFinal = [...historialProcesado, nuevoMensaje];
+      const historialFinal = [...necesitaActualizacion ? historialGuardar || historialProcesado : historialBase, nuevoMensaje];
       await actualizarHistorialChat(currentChatId, historialFinal);
       establecerHistorialChat(historialFinal);
       ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMensaje.id, texto: textoCompleto.trim() } });
@@ -550,7 +588,7 @@ async function guardarEdicionMensaje(bubble) {
     const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, nuevoTexto);
     if (!textoCompleto.trim()) throw new Error("La IA no generó ninguna respuesta");
     const mensajeAssistant = { id: nuevoIdMensaje(), rol: "assistant", contenido: textoCompleto };
-    const historialFinal = [...historialProcesado, mensajeAssistant];
+    const historialFinal = [...necesitaActualizacion ? historialGuardar || historialProcesado : historialBase, mensajeAssistant];
     await actualizarHistorialChat(currentChatId, historialFinal);
     establecerHistorialChat(historialFinal);
     ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } });
