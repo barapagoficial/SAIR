@@ -1,6 +1,6 @@
 SAIR — Changelog
 
-[6.0] — 2026-12-03
+[6.0] — 2026-12-04
 
 ✨ Novedades
 - 👥 Llegan los Grupos, exclusivos de Créditos de Rol: junta de 2 a 5 personajes en la misma historia. Cada uno piensa por su cuenta, decide si habla y le responde a quien quiera, sea a ti o a los demás.
@@ -18,6 +18,7 @@ SAIR — Changelog
 - 🖼️ Cada mensaje muestra la foto y el nombre de quien habla: la del personaje en sus mensajes y la tuya en los tuyos, también en los grupos.
 - 💬 Tus chats de grupo aparecen en «Mis chats» para retomarlos de un toque.
 - 💸 En un grupo, si nombras a todos los que quieres que respondan, el turno cuesta 1 CR menos.
+- 🗑️ Ahora puedes eliminar tu cuenta desde Ajustes → Cuenta. Se borran tu perfil, tus personajes, tus chats y tus grupos.
 
 🔧 Arreglos
 - Algunos errores aparecían como «Error de permisos» aunque el problema fuera otro. Ahora ves el error real.
