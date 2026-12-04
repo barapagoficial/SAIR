@@ -784,7 +784,10 @@ async function iniciarCreditosRol() {
   pintarSaldoCR();
   try {
     await cargarLotesCR();
-    if (!crLeer(CR_LS.MOTOR) && !getGeminiKey() && crSaldo.flash > 0) fijarMotorIA("cr", "flash");
+    if (!getGeminiKey() && (crSaldo.flash > 0 || crSaldo.pro > 0)) {
+      const modelo = crSaldo.flash > 0 && (modeloCR() === "flash" || crSaldo.pro <= 0) ? "flash" : "pro";
+      if (!usaCR() || modeloCR() !== modelo) fijarMotorIA("cr", modelo);
+    }
   } catch {
   }
   const verificando = await verificarPagoPendienteCR();

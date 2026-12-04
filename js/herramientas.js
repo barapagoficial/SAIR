@@ -956,6 +956,15 @@ El usuario dejó estas notas canónicas para este chat. Son hechos verdaderos de
 ${recorte}
 [FIN DE LAS NOTAS PARA ROL]`;
 }
+function bloqueNotasRolTrasfondo() {
+  const notas = obtenerNotasRolActual();
+  if (!notas) return "";
+  const recorte = notas.length > NOTAS_ROL_MAX ? notas.slice(0, NOTAS_ROL_MAX) : notas;
+  return `[TRASFONDO DE ESTE CHAT · hechos verdaderos que dejó el usuario]
+${recorte}
+[FIN DEL TRASFONDO]
+Esto es verdad en esta historia y manda sobre lo que improvises: no lo contradigas. Pero es trasfondo, no un guion: no hace falta usarlo en cada respuesta ni sacarlo pronto. Cada cosa aparece cuando la escena la pida de forma natural; mientras tanto, sigue lo que está pasando ahora. Si nombra a alguien que no está en la escena, no lo hagas aparecer sin un motivo en lo que está pasando. Lo que un personaje siente u oculta en secreto sigue oculto: apenas se nota en detalles pequeños dentro de su forma de ser, nunca de golpe ni con nervios evidentes, salvo que la escena lo empuje de verdad. No menciones que existe este trasfondo.`;
+}
 function actualizarIndicadorNotasRol() {
   const btn = document.getElementById("chat-notas-btn");
   if (!btn) return;

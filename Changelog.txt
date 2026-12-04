@@ -1,5 +1,15 @@
 SAIR — Changelog
 
+[6.0 Fix 2] — 2026-12-04
+
+🔧 Arreglos
+- Los personajes hablan más claro: frases completas que se entienden a la primera, sin repetir como eco lo que acabas de decir y sin comentarios que no vienen al tema.
+- Tus Notas para Rol ya no se meten a la fuerza en cada respuesta: lo que anotas aparece cuando la historia lo pide, y lo que un personaje guarda en secreto se queda en secreto.
+- Las respuestas te dejan más seguido algo con qué participar: algo que te ofrecen, te piden o que te toca decidir.
+- Si pides algo que va contra las Normas de la comunidad, el aviso ya no culpa al personaje.
+- Si entras sin API Key de Gemini pero tienes Créditos de Rol, la app pasa a usarlos sola.
+- El tutorial de la API Key ya no dice que la clave empieza por «AIza»: Google ahora entrega claves con otro formato.
+
 [6.0 Fix 1] — 2026-12-04
 
 🔧 Arreglos

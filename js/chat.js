@@ -176,7 +176,7 @@ async function transmitirStream(bubble, generator, prefijo = "") {
   }
   if (bubble) bubble.innerHTML = renderMarkdown(prefijo + texto);
   const razonNormas = razonAvisoNormas(texto);
-  if (razonNormas !== null) registrarAvisoNormas(razonNormas);
+  if (razonNormas !== null && !avisoNormasEsDelPedido(texto)) registrarAvisoNormas(razonNormas);
   anunciarEstado("Respuesta lista");
   return texto;
 }

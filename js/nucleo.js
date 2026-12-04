@@ -441,14 +441,19 @@ function sanitizeImageUrl(url) {
   }
   return "";
 }
-const AVISO_NORMAS_RE = /^\s*\[\[\s*NORMAS\s*:?\s*([^\]\n]*)\]?\]?/i;
+const AVISO_NORMAS_RE = /^\s*\[\[\s*NORMAS([ _-]*PEDIDO)?\s*:?\s*([^\]\n]*)\]?\]?/i;
 function razonAvisoNormas(texto) {
   const m = AVISO_NORMAS_RE.exec(String(texto || ""));
   if (!m) return null;
-  return m[1].trim().replace(/\s+/g, " ").slice(0, 160) || "contenido no permitido";
+  return m[2].trim().replace(/\s+/g, " ").slice(0, 160) || "contenido no permitido";
 }
-function htmlAvisoNormas(razon) {
-  return `<div class="aviso-normas" role="note"><span class="aviso-normas-ico" aria-hidden="true">🚫</span><div class="aviso-normas-texto"><strong>No puedo continuar.</strong> Este personaje infringe las Normas de la comunidad.<span class="aviso-normas-razon">Razón: ${escapeHtml(razon)}</span></div></div>`;
+function avisoNormasEsDelPedido(texto) {
+  const m = AVISO_NORMAS_RE.exec(String(texto || ""));
+  return !!(m && m[1]);
+}
+function htmlAvisoNormas(razon, delPedido) {
+  const titulo = delPedido ? "<strong>No puedo seguir con eso.</strong> Lo que se pidió va contra las Normas de la comunidad; el personaje no tiene nada que ver." : "<strong>No puedo continuar.</strong> Este personaje infringe las Normas de la comunidad.";
+  return `<div class="aviso-normas" role="note"><span class="aviso-normas-ico" aria-hidden="true">🚫</span><div class="aviso-normas-texto">${titulo}<span class="aviso-normas-razon">Razón: ${escapeHtml(razon)}</span></div></div>`;
 }
 function registrarAvisoNormas(razon) {
   if (!sbClient || !currentUser || !currentCharacter?.id || currentCharacter.publico === false) return;
@@ -459,7 +464,7 @@ function registrarAvisoNormas(razon) {
 function renderMarkdown(texto) {
   if (!texto) return "";
   const razonNormas = razonAvisoNormas(texto);
-  if (razonNormas !== null) return htmlAvisoNormas(razonNormas);
+  if (razonNormas !== null) return htmlAvisoNormas(razonNormas, avisoNormasEsDelPedido(texto));
   let textoProcesado = reemplazarUserEnTexto(texto);
   const escaped = textoProcesado.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const lineas = escaped.replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<strong>$1</strong>").split("\n");

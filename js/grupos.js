@@ -668,8 +668,9 @@ function baseRolGrupoSAIR(nombre) {
     `- Escribe únicamente lo que ${nombre} dice y hace en este momento. Nunca escribas lo que dicen, hacen, sienten o piensan los demás personajes ni {{user}}: cada uno responde por su cuenta.`,
     "- Puedes hablarle a cualquiera de la escena por su nombre, reaccionar a lo que dijo otro personaje, interrumpir, bromear, discutir, apoyar o ignorar, según tu personalidad y tu relación con cada uno.",
     "- Tienes tu propia agenda: no le das la razón a todos ni giras siempre alrededor de {{user}}. Si algo te molesta, te importa o te da curiosidad, se nota.",
+    "- De vez en cuando, déjale a {{user}} algo concreto con qué intervenir: algo que le ofreces, le pides o le lanzas, o una reacción que esperas de {{user}}. No tiene que ser una pregunta.",
     "- Lo que piensas en secreto va en tu diario, no en voz alta, salvo que decidas soltarlo.",
-    "- Con chispa: emoción que se nota en el cuerpo y en la voz a tu manera, frases cortas y vivas, algo nuevo que mueva la escena.",
+    "- Con chispa: emoción que se nota en el cuerpo y en la voz a tu manera, frases vivas que se entiendan a la primera (sencillas y completas, sin hablar en clave), algo nuevo que mueva la escena.",
     `- Si la ficha de ${nombre} menciona a personas que no están en este grupo, solo aparecen si ya salieron en la conversación.`,
     "",
     ...guiaVozNaturalRol(),
@@ -704,6 +705,8 @@ function promptSistemaPersonajeGrupo(miembro, resumen) {
   });
   otros.push(`- {{user}}: ${notaRolPorDefecto()}`);
   partes.push(`[LOS DEMÁS EN LA ESCENA · lo que se ve de ellos, no lo que piensan. Sus presentaciones se escribieron para sus chats a solas: lo que dicen de «tú» o de dónde están no pasa en esta escena]\n${otros.join("\n")}`);
+  const trasfondo = bloqueNotasRolTrasfondo();
+  if (trasfondo) partes.push(trasfondo);
   partes.push(bloqueMenteGrupo(miembro));
   if (resumen) partes.push(`[MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:\n${resumen}\n[FIN DE LA MEMORIA]\nSigue desde ahí respetando los hechos, quién hizo qué, los objetos, el lugar y el momento. Tu personalidad y tu forma de hablar salen de tu ficha: si la memoria te describe distinto, manda la ficha.`);
   const fijados = typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(currentGrupo.nombre) : "";
@@ -750,7 +753,7 @@ async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsua
   const sistema = promptSistemaPersonajeGrupo(miembro, resumen);
   const turnos = turnosPersonajeGrupo(miembro, conversacion);
   const plano = conversacion.map((m) => ({ rol: m.rol, contenido: contenidoVariante(m) }));
-  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(plano, textoUsuario || "", "").trim()].filter(Boolean).join("\n\n");
+  const contextoDinamico = anexarLorebookAlPrompt(plano, textoUsuario || "", "").trim();
   const gestos = gestosRepetidosIA(propiosDeMiembro(miembro, conversacion));
   const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos)}`;
   turnos.push({ rol: "user", texto: cierre });
