@@ -1,0 +1,1079 @@
+const GRUPO_COSTO_DIRECTOR = 1, GRUPO_COSTO_PERSONAJE = 2, GRUPO_MAX_MIEMBROS = 5, GRUPO_MIN_MIEMBROS = 2;
+const GRUPO_PROTAGONISMOS = { mucho: "Habla mucho", normal: "Normal", poco: "Habla poco", callado: "Solo si le hablan" };
+const GRUPO_PROTAGONISMOS_CORTO = { mucho: "Mucho", normal: "Normal", poco: "Poco", callado: "Si le hablan" };
+const GRUPO_RELACIONES = { normal: "Sin definir", amigos: "Amigos", pareja: "Pareja", familia: "Familia", companeros: "Compañeros", rivales: "Rivales", se_odian: "Se odian", no_se_conocen: "No se conocen", no_se_hablan: "No se hablan" };
+const GRUPO_RELACION_TEXTO = {
+  amigos: "son amigos",
+  pareja: "son pareja",
+  familia: "son familia",
+  companeros: "son compañeros",
+  rivales: "son rivales",
+  se_odian: "se odian",
+  no_se_conocen: "todavía no se conocen: no sabes su nombre ni nada de su vida hasta que lo veas o te lo diga",
+  no_se_hablan: "no se hablan: nunca le diriges la palabra directamente; si te habla, lo ignoras o le respondes a otro"
+};
+const GRUPO_PROTAGONISMO_TEXTO = {
+  mucho: "Eres de los que más hablan en el grupo: tomas la iniciativa y te metes en todo.",
+  poco: "Hablas poco: frases cortas y solo cuando de verdad tienes algo que decir.",
+  callado: "Prefieres observar: solo hablas cuando alguien te habla o te nombra directamente."
+};
+const COLS_PJ_GRUPO = "id,nombre,avatar_url,descripcion_corta,system_prompt,saludo,theme_color,color_aura,publico,user_id";
+const MARCA_MENTE = /\[\[\s*MENTE\s*\]\]/i;
+const MARCA_DICE = /\[\[\s*DICE\s*\]\]/i;
+let gruposCache = { usuario: null, lista: [], personajes: new Map() };
+let mentesGrupo = { chatId: null, datos: {} };
+let editorGrupo = null;
+let turnoGrupoCancelado = false;
+function miembrosGrupo(g = currentGrupo) {
+  if (!g) return [];
+  return (g.miembros || []).map((m, i) => ({ ...m, indice: i, pj: g.personajes?.get(m.id) })).filter((m) => m.pj);
+}
+function nombreMiembro(m) {
+  return String(m?.pj?.nombre || "").trim() || "Personaje";
+}
+function colorMiembro(pj) {
+  return sanitizeThemeColor(pj?.theme_color || pj?.color_aura || "#a855f7");
+}
+function htmlAvatarPersonajeGrupo(pj, clase = "grupo-av") {
+  const img = sanitizeImageUrl(pj?.avatar_url);
+  const inicial = escapeHtml(String(pj?.nombre || "?").charAt(0).toUpperCase());
+  return `<span class="${clase}" style="--c:${colorMiembro(pj)}" aria-hidden="true">${img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : inicial}</span>`;
+}
+function htmlMosaicoGrupo(pjs) {
+  const lista = (pjs || []).filter(Boolean).slice(0, 4);
+  return `<span class="grupo-mosaico" data-n="${lista.length}" aria-hidden="true">${lista.map((pj) => {
+    const img = sanitizeImageUrl(pj.avatar_url);
+    return img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : `<span style="--c:${colorMiembro(pj)}">${escapeHtml(String(pj.nombre || "?").charAt(0).toUpperCase())}</span>`;
+  }).join("")}</span>`;
+}
+function traducirErrorGrupo(err) {
+  const msg = String(err?.message || err || "");
+  if (/GRUPO_PERSONAJE_NO_DISPONIBLE/.test(msg)) return "Uno de los personajes ya no está disponible (lo borraron o lo hicieron privado). Quítalo del grupo.";
+  if (/GRUPO_INVALIDO|grupos_/.test(msg)) return "Revisa el grupo: necesita un nombre y de 2 a 5 personajes distintos.";
+  if (/grupos|grupo_id|mentes/.test(msg) && /does not exist|schema cache|could not find/i.test(msg)) return "Los grupos todavía no están disponibles. Inténtalo más tarde.";
+  return msg || "Algo salió mal con el grupo";
+}
+async function listarGrupos() {
+  const { data, error } = await sbClient.from("grupos").select("id,nombre,escenario,miembros,relaciones,por_turno,actualizado_en").eq("user_id", currentUser.id).order("actualizado_en", { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+async function cargarPersonajesGrupo(ids, refrescar = false) {
+  if (gruposCache.usuario !== currentUser?.id) {
+    gruposCache = { usuario: currentUser?.id || null, lista: [], personajes: new Map() };
+  }
+  const faltan = [...new Set(ids)].filter((id) => id && (refrescar || !gruposCache.personajes.get(id)?.system_prompt));
+  if (refrescar) for (const id of faltan) gruposCache.personajes.delete(id);
+  if (faltan.length) {
+    const { data, error } = await sbClient.from("personajes").select(COLS_PJ_GRUPO).in("id", faltan);
+    if (error) throw new Error(error.message);
+    for (const p of data || []) gruposCache.personajes.set(p.id, p);
+  }
+  return gruposCache.personajes;
+}
+function luzReparto(pjs) {
+  const lista = (pjs || []).filter(Boolean);
+  if (!lista.length) return "";
+  const n = lista.length;
+  const capas = lista.map((p, i) => `radial-gradient(55% 140% at ${Math.round((i + 0.5) / n * 100)}% 100%, ${hexToRgba(colorMiembro(p), 0.42)}, transparent 72%)`);
+  return `--luz:${capas.join(",")}`;
+}
+function htmlRepartoGrupo(pjs, clase = "grupo-reparto") {
+  return `<div class="${clase}" style="${luzReparto(pjs)}"><div class="grupo-reparto-avs">${pjs.map((p) => htmlAvatarPersonajeGrupo(p)).join("")}</div></div>`;
+}
+const ICONO_MAS_GRUPO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+function htmlIntroGrupos() {
+  return `<section class="grupos-intro"><div class="grupos-intro-texto"><span class="grupos-insignia"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>Exclusivo de Créditos de Rol</span><p>Junta de 2 a 5 personajes en la misma escena. Cada uno piensa por su cuenta, decide si habla y escribe su propio diario secreto.</p><p class="grupos-costo">Cada turno cuesta ${GRUPO_COSTO_DIRECTOR} CR, más ${GRUPO_COSTO_PERSONAJE} CR por cada personaje que responde.</p></div><button type="button" class="btn btn-primary" id="btn-crear-grupo">${ICONO_MAS_GRUPO}Crear grupo</button></section>`;
+}
+async function renderGrupos() {
+  const container = document.getElementById("characters-container");
+  if (!container || !currentUser) return;
+  container.innerHTML = `<div class="grupos-vista">${htmlIntroGrupos()}<div class="grupos-lista" id="grupos-lista" aria-live="polite">${gruposCache.usuario === currentUser.id && gruposCache.lista.length ? "" : Array(2).fill('<div class="grupo-card grupo-card-esqueleto" aria-hidden="true"><span class="skeleton-line short"></span><span class="skeleton-line"></span></div>').join("")}</div></div>`;
+  document.getElementById("btn-crear-grupo")?.addEventListener("click", () => abrirEditorGrupo());
+  if (gruposCache.usuario === currentUser.id && gruposCache.lista.length) pintarGrupos();
+  try {
+    const lista = await listarGrupos();
+    await cargarPersonajesGrupo(lista.flatMap((g) => (g.miembros || []).map((m) => m.id)));
+    gruposCache.lista = lista;
+    if (currentView === "grupos") pintarGrupos();
+  } catch (err) {
+    const el = document.getElementById("grupos-lista");
+    if (el && currentView === "grupos") el.innerHTML = `<p class="grupos-vacio">⚠️ ${escapeHtml(traducirErrorGrupo(err))}</p>`;
+  }
+}
+function escenaVisibleGrupo(texto) {
+  return reemplazarUserEnTexto(String(texto || "")).replace(/\{\{user\}\}/gi, "tú");
+}
+function textoListaNombres(nombres) {
+  if (nombres.length <= 1) return nombres.join("");
+  return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+}
+function pintarGrupos() {
+  const el = document.getElementById("grupos-lista");
+  if (!el) return;
+  const lista = gruposCache.lista;
+  if (!lista.length) {
+    el.innerHTML = `<div class="grupos-vacio"><div class="grupos-vacio-sillas" aria-hidden="true"><span></span><span></span><span></span></div><h3>La escena está vacía</h3><p>Elige de 2 a 5 personajes, tuyos o de la Comunidad, y cuéntales dónde están. Ellos se encargan del resto.</p><button type="button" class="btn btn-primary" data-grupo-accion="crear">${ICONO_MAS_GRUPO}Crear mi primer grupo</button></div>`;
+    return;
+  }
+  el.innerHTML = lista.map((g) => {
+    const pjs = (g.miembros || []).map((m) => gruposCache.personajes.get(m.id)).filter(Boolean);
+    const faltan = (g.miembros || []).length - pjs.length;
+    const nombres = pjs.map((p) => escapeHtml(p.nombre));
+    const id = escapeHtml(g.id), nombre = escapeHtml(g.nombre);
+    return `<article class="grupo-card" data-id="${id}">${htmlRepartoGrupo(pjs)}<div class="grupo-card-cuerpo"><h3 class="grupo-card-nombre">${nombre}</h3><p class="grupo-card-miembros">${textoListaNombres(nombres)}${faltan ? `<span class="grupo-card-falta">${faltan === 1 ? "Uno ya no está disponible" : `${faltan} ya no están disponibles`}</span>` : ""}</p>${g.escenario ? `<p class="grupo-card-escena">${escapeHtml(escenaVisibleGrupo(g.escenario))}</p>` : ""}</div><div class="grupo-card-acciones"><button type="button" class="btn btn-primary btn-small grupo-card-entrar" data-grupo-accion="chatear" data-id="${id}">${ICONOS.chat}<span>Entrar a la escena</span></button><button type="button" class="grupo-card-icono" data-grupo-accion="editar" data-id="${id}" title="Editar" aria-label="Editar ${nombre}">${ICONOS.editar}</button><button type="button" class="grupo-card-icono peligro" data-grupo-accion="borrar" data-id="${id}" title="Eliminar" aria-label="Eliminar ${nombre}">${ICONOS.borrar}</button></div></article>`;
+  }).join("");
+}
+document.getElementById("characters-container")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-grupo-accion]");
+  if (!btn || currentView !== "grupos") return;
+  const id = btn.dataset.id, accion = btn.dataset.grupoAccion;
+  if (accion === "crear") abrirEditorGrupo();
+  else if (accion === "chatear") abrirChatGrupo(id);
+  else if (accion === "editar") abrirEditorGrupo(gruposCache.lista.find((g) => g.id === id) || null);
+  else if (accion === "borrar") borrarGrupo(id);
+});
+async function borrarGrupo(id) {
+  const g = gruposCache.lista.find((x) => x.id === id);
+  if (!g) return;
+  if (!await confirmarSAIR(`¿Eliminar «${g.nombre}»?`, "Se borran el grupo, sus chats y los diarios secretos de sus personajes. Los personajes no se borran. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) return;
+  try {
+    const { data: chats } = await sbClient.from("chats").select("id").eq("user_id", currentUser.id).eq("grupo_id", id);
+    const { error } = await sbClient.from("grupos").delete().eq("id", id).eq("user_id", currentUser.id);
+    if (error) throw new Error(error.message);
+    for (const c of chats || []) borrarDatosLocalesChat(c.id);
+    try {
+      localStorage.removeItem(`sair1_lorebook_${id}`);
+    } catch {
+    }
+    gruposCache.lista = gruposCache.lista.filter((x) => x.id !== id);
+    pintarGrupos();
+    showToast("Grupo eliminado");
+  } catch (err) {
+    showToast(traducirErrorGrupo(err), "error");
+  }
+}
+function claveParGrupo(a, b) {
+  return [a, b].sort().join("|");
+}
+function abrirEditorGrupo(grupo = null) {
+  const relaciones = /* @__PURE__ */ new Map();
+  for (const r of grupo?.relaciones || []) if (r?.a && r?.b) relaciones.set(claveParGrupo(r.a, r.b), { tipo: GRUPO_RELACIONES[r.tipo] ? r.tipo : "normal", nota: String(r.nota || "") });
+  editorGrupo = {
+    id: grupo?.id || null,
+    nombre: grupo?.nombre || "",
+    escenario: grupo?.escenario || "",
+    porTurno: Math.min(Math.max(Number(grupo?.por_turno) || 2, 1), 3),
+    miembros: (grupo?.miembros || []).filter((m) => gruposCache.personajes.has(m.id)).map((m) => ({ id: m.id, papel: String(m.papel || ""), protagonismo: GRUPO_PROTAGONISMOS[m.protagonismo] ? m.protagonismo : "normal" })),
+    relaciones,
+    buscando: false,
+    q: ""
+  };
+  document.getElementById("grupo-titulo").textContent = grupo ? "Editar grupo" : "Nuevo grupo";
+  document.getElementById("grupo-nombre").value = editorGrupo.nombre;
+  document.getElementById("grupo-escenario").value = editorGrupo.escenario;
+  document.getElementById("grupo-buscar").value = "";
+  pintarEditorGrupo();
+  openModal("grupo-modal");
+  if (!editorGrupo.miembros.length) mostrarBuscadorGrupo(true);
+}
+function pintarEditorGrupo() {
+  if (!editorGrupo) return;
+  const miembros = editorGrupo.miembros;
+  document.getElementById("grupo-miembros-cuenta").textContent = `${miembros.length}/${GRUPO_MAX_MIEMBROS}`;
+  const btnAgregar = document.getElementById("grupo-agregar");
+  btnAgregar.disabled = miembros.length >= GRUPO_MAX_MIEMBROS;
+  document.getElementById("grupo-miembros").innerHTML = miembros.length ? miembros.map((m, i) => {
+    const pj = gruposCache.personajes.get(m.id);
+    const id = escapeHtml(m.id), nom = escapeHtml(pj?.nombre || "Personaje");
+    const pills = Object.entries(GRUPO_PROTAGONISMOS_CORTO).map(([k, v]) => `<label><input type="radio" name="grupo-prota-${i}" value="${k}"${k === m.protagonismo ? " checked" : ""}><span>${v}</span></label>`).join("");
+    return `<div class="grupo-miembro" data-id="${id}" style="--c:${colorMiembro(pj)}">${htmlAvatarPersonajeGrupo(pj)}<div class="grupo-miembro-datos"><div class="grupo-miembro-cab"><strong>${nom}</strong><button type="button" class="grupo-quitar" data-id="${id}" aria-label="Quitar a ${nom} del grupo" title="Quitar del grupo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><fieldset class="grupo-prota"><legend>Cuánto habla</legend>${pills}</fieldset><input type="text" class="form-input grupo-papel" maxlength="160" placeholder="Su papel en la historia (opcional)" aria-label="Papel de ${nom} en la historia" value="${escapeHtml(m.papel)}"></div></div>`;
+  }).join("") : `<div class="grupo-miembros-vacio">${Array(3).fill('<span class="grupo-silla" aria-hidden="true"></span>').join("")}<p>Agrega al menos 2 personajes: tuyos o de la Comunidad.</p></div>`;
+  const pares = [];
+  for (let i = 0; i < miembros.length; i++) for (let j = i + 1; j < miembros.length; j++) pares.push([miembros[i].id, miembros[j].id]);
+  const sec = document.getElementById("grupo-relaciones-sec");
+  sec.hidden = pares.length === 0;
+  document.getElementById("grupo-relaciones").innerHTML = pares.map(([a, b]) => {
+    const clave = claveParGrupo(a, b), r = editorGrupo.relaciones.get(clave) || { tipo: "normal", nota: "" };
+    const pa = gruposCache.personajes.get(a), pb = gruposCache.personajes.get(b);
+    const na = escapeHtml(pa?.nombre || "?"), nb = escapeHtml(pb?.nombre || "?");
+    return `<div class="grupo-relacion" data-par="${escapeHtml(clave)}" data-tipo="${escapeHtml(r.tipo)}"><span class="grupo-relacion-par"><span class="grupo-relacion-avs">${htmlAvatarPersonajeGrupo(pa, "grupo-av grupo-av-mini")}${htmlAvatarPersonajeGrupo(pb, "grupo-av grupo-av-mini")}</span><span class="grupo-relacion-nombres">${na} y ${nb}</span></span><select class="form-input grupo-relacion-tipo" aria-label="Relación entre ${na} y ${nb}">${Object.entries(GRUPO_RELACIONES).map(([k, v]) => `<option value="${k}"${k === r.tipo ? " selected" : ""}>${v}</option>`).join("")}</select><input type="text" class="form-input grupo-relacion-nota" maxlength="120" placeholder="Detalle (opcional)" aria-label="Detalle de la relación entre ${na} y ${nb}" value="${escapeHtml(r.nota)}"></div>`;
+  }).join("");
+  document.querySelectorAll("#grupo-por-turno [data-n]").forEach((b) => {
+    const n = Number(b.dataset.n);
+    b.setAttribute("aria-pressed", String(n === editorGrupo.porTurno));
+    b.innerHTML = `<strong>${n}</strong><small>hasta ${GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE * n} CR</small>`;
+  });
+  const maximo = GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE * editorGrupo.porTurno;
+  document.getElementById("grupo-costo-turno").textContent = editorGrupo.porTurno === 1 ? `Cada turno responde un personaje y cuesta ${maximo} CR.` : `Si en un turno solo responde uno, pagas ${GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE} CR. Como máximo, ${maximo} CR.`;
+  if (editorGrupo.buscando) pintarResultadosGrupo();
+}
+function mostrarBuscadorGrupo(v) {
+  if (!editorGrupo) return;
+  editorGrupo.buscando = v;
+  const caja = document.getElementById("grupo-buscador");
+  caja.hidden = !v;
+  document.getElementById("grupo-agregar").setAttribute("aria-expanded", String(v));
+  if (v) {
+    pintarResultadosGrupo();
+    setTimeout(() => document.getElementById("grupo-buscar")?.focus({ preventScroll: true }), 40);
+  }
+}
+let buscarGrupoTimer = 0, buscarGrupoTurno = 0;
+async function pintarResultadosGrupo() {
+  const cont = document.getElementById("grupo-resultados");
+  if (!cont || !editorGrupo) return;
+  const q = normalizarParaBuscar(editorGrupo.q);
+  if (!CACHE.personajes) {
+    try {
+      CACHE.personajes = await listarPersonajes();
+      CACHE.cacheTime.personajes = Date.now();
+    } catch {
+      CACHE.personajes = [];
+    }
+  }
+  const propios = (CACHE.personajes || []).filter((p) => !q || normalizarParaBuscar(p.nombre).includes(q));
+  const turno = ++buscarGrupoTurno;
+  const pintar = (comunidad) => {
+    if (turno !== buscarGrupoTurno || !editorGrupo) return;
+    const elegidos = new Set(editorGrupo.miembros.map((m) => m.id)), lleno = editorGrupo.miembros.length >= GRUPO_MAX_MIEMBROS;
+    const fila = (p, etiqueta) => `<button type="button" class="grupo-resultado" data-id="${escapeHtml(p.id)}"${elegidos.has(p.id) || lleno ? " disabled" : ""}>${htmlAvatarPersonajeGrupo(p)}<span class="grupo-resultado-nombre">${escapeHtml(p.nombre)}</span><span class="grupo-resultado-tag">${elegidos.has(p.id) ? "En el grupo" : etiqueta}</span></button>`;
+    const vistos = new Set(propios.map((p) => p.id));
+    const externos = (comunidad || []).filter((p) => !vistos.has(p.id));
+    for (const p of [...propios, ...externos]) if (!gruposCache.personajes.has(p.id)) gruposCache.personajes.set(p.id, p);
+    const partes = [];
+    if (propios.length) partes.push(`<p class="grupo-resultados-titulo">Tus personajes</p>${propios.slice(0, 30).map((p) => fila(p, "Tuyo")).join("")}`);
+    if (externos.length) partes.push(`<p class="grupo-resultados-titulo">Comunidad</p>${externos.slice(0, 20).map((p) => fila(p, "Comunidad")).join("")}`);
+    if (comunidad === null && q.length >= 2) partes.push('<p class="grupo-ayuda">Buscando en la Comunidad…</p>');
+    if (!partes.length) partes.push(`<p class="grupo-ayuda">${q.length >= 2 ? "No hay personajes con ese nombre." : "Escribe un nombre para buscar también en la Comunidad."}</p>`);
+    else if (q.length < 2) partes.push('<p class="grupo-ayuda">Escribe un nombre para buscar también en la Comunidad.</p>');
+    cont.innerHTML = partes.join("");
+  };
+  pintar(q.length >= 2 ? null : []);
+  if (q.length < 2) return;
+  clearTimeout(buscarGrupoTimer);
+  buscarGrupoTimer = setTimeout(async () => {
+    try {
+      const { filas } = await listarPersonajesComunidad({ q: editorGrupo?.q || "" });
+      pintar(filas || []);
+    } catch {
+      pintar([]);
+    }
+  }, 300);
+}
+function leerFormularioGrupo() {
+  if (!editorGrupo) return;
+  editorGrupo.nombre = document.getElementById("grupo-nombre").value;
+  editorGrupo.escenario = document.getElementById("grupo-escenario").value;
+  document.querySelectorAll("#grupo-miembros .grupo-miembro").forEach((fila) => {
+    const m = editorGrupo.miembros.find((x) => x.id === fila.dataset.id);
+    if (!m) return;
+    m.papel = fila.querySelector(".grupo-papel").value;
+    m.protagonismo = fila.querySelector(".grupo-prota input:checked")?.value || m.protagonismo;
+  });
+  document.querySelectorAll("#grupo-relaciones .grupo-relacion").forEach((fila) => {
+    editorGrupo.relaciones.set(fila.dataset.par, { tipo: fila.querySelector(".grupo-relacion-tipo").value, nota: fila.querySelector(".grupo-relacion-nota").value });
+  });
+}
+document.getElementById("grupo-agregar")?.addEventListener("click", () => {
+  leerFormularioGrupo();
+  mostrarBuscadorGrupo(!editorGrupo?.buscando);
+});
+document.getElementById("grupo-buscar")?.addEventListener("input", (e) => {
+  if (!editorGrupo) return;
+  editorGrupo.q = e.target.value.trim().slice(0, 60);
+  pintarResultadosGrupo();
+});
+document.getElementById("grupo-resultados")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".grupo-resultado");
+  if (!btn || btn.disabled || !editorGrupo) return;
+  leerFormularioGrupo();
+  if (editorGrupo.miembros.length >= GRUPO_MAX_MIEMBROS || editorGrupo.miembros.some((m) => m.id === btn.dataset.id)) return;
+  editorGrupo.miembros.push({ id: btn.dataset.id, papel: "", protagonismo: "normal" });
+  if (editorGrupo.miembros.length >= GRUPO_MAX_MIEMBROS) mostrarBuscadorGrupo(false);
+  pintarEditorGrupo();
+});
+document.getElementById("grupo-miembros")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".grupo-quitar");
+  if (!btn || !editorGrupo) return;
+  leerFormularioGrupo();
+  editorGrupo.miembros = editorGrupo.miembros.filter((m) => m.id !== btn.dataset.id);
+  pintarEditorGrupo();
+});
+document.getElementById("grupo-relaciones")?.addEventListener("change", (e) => {
+  const sel = e.target.closest(".grupo-relacion-tipo");
+  if (sel) sel.closest(".grupo-relacion").dataset.tipo = sel.value;
+});
+document.getElementById("grupo-por-turno")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-n]");
+  if (!btn || !editorGrupo) return;
+  leerFormularioGrupo();
+  editorGrupo.porTurno = Number(btn.dataset.n) || 2;
+  pintarEditorGrupo();
+});
+document.getElementById("grupo-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!editorGrupo) return;
+  leerFormularioGrupo();
+  const nombre = editorGrupo.nombre.trim().slice(0, 60);
+  if (!nombre) {
+    showToast("Ponle un nombre al grupo", "error");
+    document.getElementById("grupo-nombre").focus();
+    return;
+  }
+  if (editorGrupo.miembros.length < GRUPO_MIN_MIEMBROS) {
+    showToast("Agrega al menos 2 personajes", "error");
+    return;
+  }
+  const nombres = editorGrupo.miembros.map((m) => normalizarParaBuscar(gruposCache.personajes.get(m.id)?.nombre || ""));
+  if (new Set(nombres).size !== nombres.length) {
+    showToast("Hay dos personajes con el mismo nombre. Cambia uno para que se sepa quién habla.", "error");
+    return;
+  }
+  const ids = new Set(editorGrupo.miembros.map((m) => m.id));
+  const relaciones = [...editorGrupo.relaciones.entries()].map(([clave, r]) => {
+    const [a, b] = clave.split("|");
+    return { a, b, tipo: GRUPO_RELACIONES[r.tipo] ? r.tipo : "normal", nota: String(r.nota || "").trim().slice(0, 120) };
+  }).filter((r) => ids.has(r.a) && ids.has(r.b) && (r.tipo !== "normal" || r.nota));
+  const payload = {
+    nombre,
+    escenario: editorGrupo.escenario.trim().slice(0, 2e3),
+    miembros: editorGrupo.miembros.map((m) => ({ id: m.id, papel: String(m.papel || "").trim().slice(0, 160), protagonismo: m.protagonismo })),
+    relaciones,
+    por_turno: editorGrupo.porTurno
+  };
+  const btn = document.getElementById("grupo-guardar");
+  btn.disabled = true;
+  try {
+    const consulta = editorGrupo.id ? sbClient.from("grupos").update(payload).eq("id", editorGrupo.id).eq("user_id", currentUser.id) : sbClient.from("grupos").insert({ ...payload, user_id: currentUser.id });
+    const { data, error } = await consulta.select("id,nombre,escenario,miembros,relaciones,por_turno,actualizado_en").single();
+    if (error) throw new Error(error.message);
+    gruposCache.lista = [data, ...gruposCache.lista.filter((g) => g.id !== data.id)];
+    if (currentGrupo && currentGrupo.id === data.id) Object.assign(currentGrupo, data);
+    closeModal("grupo-modal");
+    editorGrupo = null;
+    if (currentView === "grupos") pintarGrupos();
+    showToast("Grupo guardado");
+  } catch (err) {
+    showToast(traducirErrorGrupo(err), "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+async function asegurarCRGrupo() {
+  if (usaCR()) return true;
+  const total = (crSaldo.flash || 0) + (crSaldo.pro || 0);
+  if (crSaldo.cargado && total > 0) {
+    if (await confirmarSAIR("Los grupos usan Créditos de Rol", "En un grupo cada personaje piensa con su propia IA, así que solo funcionan con Créditos de Rol. ¿Cambiar a Créditos de Rol?", { aceptar: "Usar Créditos de Rol" })) {
+      fijarMotorIA("cr", (crSaldo.flash || 0) > 0 ? "flash" : "pro");
+      return true;
+    }
+    return false;
+  }
+  if (await confirmarSAIR("Exclusivo de Créditos de Rol", "En un grupo cada personaje piensa con su propia IA, así que los grupos solo funcionan con Créditos de Rol. Consigue un paquete para empezar.", { aceptar: "Ver paquetes" })) {
+    if (document.getElementById("chat-view")?.classList.contains("visible")) document.getElementById("chat-back-btn")?.click();
+    irATiendaCR();
+  }
+  return false;
+}
+function exigirCRGrupo() {
+  if (usaCR()) return true;
+  asegurarCRGrupo();
+  return false;
+}
+function salirModoGrupo() {
+  currentGrupo = null;
+  mentesGrupo = { chatId: null, datos: {} };
+  document.getElementById("chat-view")?.classList.remove("es-grupo");
+  document.getElementById("grupo-estilos")?.remove();
+}
+function aplicarEstilosGrupo() {
+  let st = document.getElementById("grupo-estilos");
+  if (!st) {
+    st = document.createElement("style");
+    st.id = "grupo-estilos";
+    document.head.appendChild(st);
+  }
+  st.textContent = miembrosGrupo().map((m) => {
+    const img = sanitizeImageUrl(m.pj.avatar_url);
+    return `.grupo-c-${m.indice}{--autor-color:${colorMiembro(m.pj)}}${img ? `.grupo-c-${m.indice} .grupo-autor-av{background-image:url("${img.replace(/["\\\n]/g, "")}");color:transparent}` : ""}`;
+  }).join("");
+}
+async function abrirChatGrupo(grupoId) {
+  if (!await asegurarCRGrupo()) return;
+  guardarBorradorAhora();
+  try {
+    const { data: g, error } = await sbClient.from("grupos").select("id,nombre,escenario,miembros,relaciones,por_turno,actualizado_en").eq("id", grupoId).eq("user_id", currentUser.id).single();
+    if (error) throw new Error(error.message);
+    const mapa = await cargarPersonajesGrupo((g.miembros || []).map((m) => m.id), true);
+    const personajes = /* @__PURE__ */ new Map();
+    for (const m of g.miembros || []) if (mapa.get(m.id)?.system_prompt !== undefined) personajes.set(m.id, mapa.get(m.id));
+    if (personajes.size < GRUPO_MIN_MIEMBROS) throw new Error("Este grupo necesita al menos 2 personajes disponibles. Edítalo y agrega otro.");
+    salirModoGrupo();
+    currentGrupo = { ...g, personajes };
+    const primero = miembrosGrupo()[0].pj;
+    currentCharacter = { id: g.id, nombre: g.nombre, avatar_url: primero.avatar_url, saludo: "", system_prompt: "", descripcion_corta: g.escenario || "", publico: false, theme_color: "#a855f7", intensidad: "suave", esGrupo: true };
+    cargarLorebook(g.id).catch((err) => console.warn("⚠️ Lorebook:", err));
+    currentChatId = null;
+    await verificarYMostrarModalRol();
+    aplicarEstilosGrupo();
+    const avatarEl = document.getElementById("chat-char-avatar");
+    avatarEl.innerHTML = htmlMosaicoGrupo(miembrosGrupo().map((m) => m.pj));
+    document.getElementById("chat-char-name").textContent = g.nombre;
+    const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
+    if (mAv) mAv.innerHTML = avatarEl.innerHTML;
+    if (mNom) mNom.textContent = g.nombre;
+    document.getElementById("chat-char-sub").textContent = "Chats";
+    const chatViewEl = document.getElementById("chat-view");
+    chatViewEl.classList.add("visible", "es-grupo");
+    document.getElementById("dashboard").style.display = "none";
+    document.body.style.overflow = "hidden";
+    const color = "#a855f7";
+    chatViewEl.style.setProperty("--pink", color);
+    chatViewEl.style.setProperty("--pink-glow", hexToRgba(color, 0.35));
+    chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${color} 0%, var(--purple) 50%, var(--blue) 100%)`);
+    chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${lightenColor(color, 15)} 0%, var(--purple) 50%, var(--blue) 100%)`);
+    aplicarAvataresMensajes();
+    aplicarFondoChat();
+    await renderChatList();
+    if (chatsCache.length) await seleccionarChat(chatsCache[0].id);
+    else document.getElementById("chat-new-btn")?.click();
+  } catch (err) {
+    salirModoGrupo();
+    showToast(traducirErrorGrupo(err), "error");
+  }
+}
+function autorMensajeGrupo(texto) {
+  const t = String(texto || "");
+  const miembros = miembrosGrupo().sort((a, b) => nombreMiembro(b).length - nombreMiembro(a).length);
+  for (const m of miembros) {
+    const n = nombreMiembro(m);
+    if (t.startsWith(`${n}:`)) return { miembro: m, texto: t.slice(n.length + 1).replace(/^[ \t]+/, "") };
+  }
+  return { miembro: null, texto: t };
+}
+function htmlAutorGrupo(miembro) {
+  if (!miembro) return "";
+  return `<div class="grupo-autor"><span class="grupo-autor-av" aria-hidden="true">${escapeHtml(nombreMiembro(miembro).charAt(0).toUpperCase())}</span><span class="grupo-autor-nombre">${escapeHtml(nombreMiembro(miembro))}</span></div>`;
+}
+function marcarBurbujaGrupo(bubble, miembro) {
+  bubble.classList.add("grupo-msg");
+  [...bubble.classList].filter((c) => /^grupo-c-\d+$/.test(c)).forEach((c) => bubble.classList.remove(c));
+  if (miembro) bubble.classList.add(`grupo-c-${miembro.indice}`);
+}
+function htmlBurbujaGrupo(bubble, texto) {
+  const { miembro, texto: visible } = autorMensajeGrupo(texto);
+  marcarBurbujaGrupo(bubble, miembro);
+  return htmlAutorGrupo(miembro) + renderMarkdown(visible);
+}
+function tarjetaInicioGrupo() {
+  const div = document.createElement("div");
+  div.className = "grupo-inicio";
+  const miembros = miembrosGrupo();
+  div.innerHTML = `${htmlRepartoGrupo(miembros.map((m) => m.pj), "grupo-reparto grupo-inicio-reparto")}<h3>${escapeHtml(currentGrupo?.nombre || "Grupo")}</h3><p class="grupo-inicio-miembros">${escapeHtml(textoListaNombres(miembros.map(nombreMiembro)))}</p>${currentGrupo?.escenario ? `<p class="grupo-inicio-escena">${escapeHtml(escenaVisibleGrupo(currentGrupo.escenario))}</p>` : ""}<p class="grupo-inicio-ayuda">Escribe para entrar en la escena, o toca <strong>Seguir</strong> con la caja vacía para que empiecen ellos.</p>`;
+  return div;
+}
+function claveMentes(chatId) {
+  return `sair1_mentes_${chatId}`;
+}
+function normalizarMentes(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+function fusionarMentes(a, b, cortados) {
+  const fuera = cortados || /* @__PURE__ */ new Set();
+  const salida = {};
+  for (const id of /* @__PURE__ */ new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+    const da = a?.[id] && typeof a[id] === "object" ? a[id] : null;
+    const db = b?.[id] && typeof b[id] === "object" ? b[id] : null;
+    const [base, otro] = !da ? [db, null] : !db ? [da, null] : String(db.t || "") > String(da.t || "") ? [db, da] : [da, db];
+    const entradas = /* @__PURE__ */ new Map();
+    for (const e of [...Array.isArray(otro?.diario) ? otro.diario : [], ...Array.isArray(base.diario) ? base.diario : []]) {
+      if (!e || typeof e !== "object" || fuera.has(String(e.msg))) continue;
+      entradas.set(e.msg ? `m:${e.msg}` : `t:${e.t}|${e.texto}`, e);
+    }
+    const diario = [...entradas.values()].sort((x, y) => String(x.t || "").localeCompare(String(y.t || ""))).slice(-40);
+    salida[id] = { ...otro || {}, ...base, diario, opina: { ...otro?.opina || {}, ...base.opina || {} } };
+  }
+  return salida;
+}
+async function cargarMentesGrupo(chatId) {
+  let local = {};
+  try {
+    local = normalizarMentes(JSON.parse(localStorage.getItem(claveMentes(chatId)) || "{}"));
+  } catch {
+  }
+  mentesGrupo = { chatId, datos: local, cortados: /* @__PURE__ */ new Set() };
+  try {
+    const { data, error } = await sbClient.from("chats").select("mentes").eq("id", chatId).eq("user_id", currentUser.id).single();
+    if (error) throw error;
+    const nube = normalizarMentes(data?.mentes);
+    if (mentesGrupo.chatId === chatId && Object.keys(nube).length) {
+      mentesGrupo.datos = fusionarMentes(nube, mentesGrupo.datos, mentesGrupo.cortados);
+      try {
+        localStorage.setItem(claveMentes(chatId), JSON.stringify(mentesGrupo.datos));
+      } catch {
+      }
+    }
+  } catch (err) {
+    console.warn("⚠️ Mentes del grupo:", err?.message || err);
+  }
+}
+async function guardarMentesGrupo(chatId = currentChatId) {
+  if (!chatId || mentesGrupo.chatId !== chatId) return;
+  let datos = mentesGrupo.datos;
+  try {
+    const { data } = await sbClient.from("chats").select("mentes").eq("id", chatId).eq("user_id", currentUser.id).single();
+    const nube = normalizarMentes(data?.mentes);
+    if (Object.keys(nube).length && mentesGrupo.chatId === chatId) datos = mentesGrupo.datos = fusionarMentes(nube, mentesGrupo.datos, mentesGrupo.cortados);
+  } catch {
+  }
+  try {
+    localStorage.setItem(claveMentes(chatId), JSON.stringify(datos));
+  } catch {
+  }
+  try {
+    const { error } = await sbClient.from("chats").update({ mentes: datos }).eq("id", chatId).eq("user_id", currentUser.id);
+    if (error) throw error;
+  } catch (err) {
+    console.warn("⚠️ No se pudieron guardar los diarios del grupo:", err?.message || err);
+  }
+}
+function recortarTexto(t, max) {
+  return String(t || "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function claveOpinionGrupo(nombre) {
+  const n = normalizarParaBuscar(nombre);
+  if (!n) return null;
+  const usuario = normalizarParaBuscar(userRoleName || "");
+  if (/\{\{user\}\}|^user$|^usuario$/.test(n) || usuario && n === usuario) return "user";
+  const m = miembrosGrupo().find((x) => normalizarParaBuscar(nombreMiembro(x)) === n || normalizarParaBuscar(nombreMiembro(x)).split(" ")[0] === n.split(" ")[0]);
+  return m ? m.id : null;
+}
+function aplicarMenteGrupo(miembro, mente, mensajeId) {
+  if (!miembro || !mente || typeof mente !== "object") return;
+  const datos = mentesGrupo.datos;
+  const d = datos[miembro.id] && typeof datos[miembro.id] === "object" ? datos[miembro.id] : { diario: [], animo: "", quiere: "", opina: {} };
+  if (!Array.isArray(d.diario)) d.diario = [];
+  if (!d.opina || typeof d.opina !== "object") d.opina = {};
+  const diario = recortarTexto(mente.diario, 500);
+  d.t = (/* @__PURE__ */ new Date()).toISOString();
+  if (diario) {
+    d.diario = d.diario.filter((e) => e?.msg !== mensajeId);
+    d.diario.push({ t: (/* @__PURE__ */ new Date()).toISOString(), texto: diario, msg: mensajeId || null });
+    d.diario = d.diario.slice(-40);
+  }
+  if (mente.animo) d.animo = recortarTexto(mente.animo, 60);
+  if (mente.quiere) d.quiere = recortarTexto(mente.quiere, 200);
+  if (mente.opina && typeof mente.opina === "object") {
+    for (const [k, v] of Object.entries(mente.opina).slice(0, 8)) {
+      const clave = claveOpinionGrupo(k);
+      if (clave && clave !== miembro.id && v) d.opina[clave] = recortarTexto(v, 240);
+    }
+  }
+  datos[miembro.id] = d;
+}
+function podarMentesGrupo(idsCortados) {
+  const ids = new Set((idsCortados || []).map(String));
+  if (!ids.size) return;
+  if (!(mentesGrupo.cortados instanceof Set)) mentesGrupo.cortados = /* @__PURE__ */ new Set();
+  for (const id of ids) mentesGrupo.cortados.add(id);
+  for (const d of Object.values(mentesGrupo.datos)) if (d && Array.isArray(d.diario)) d.diario = d.diario.filter((e) => !ids.has(String(e?.msg)));
+}
+function finObjetoJSON(t) {
+  const inicio = t.search(/\S/);
+  if (inicio < 0 || t[inicio] !== "{") return -1;
+  let nivel = 0, enTexto = false, escape = false;
+  for (let i = inicio; i < t.length; i++) {
+    const c = t[i];
+    if (enTexto) {
+      if (escape) escape = false;
+      else if (c === "\\") escape = true;
+      else if (c === '"') enTexto = false;
+    } else if (c === '"') enTexto = true;
+    else if (c === "{") nivel++;
+    else if (c === "}" && --nivel === 0) return i + 1;
+  }
+  return -1;
+}
+function separarMenteGrupo(texto) {
+  const t = String(texto || "");
+  const m = t.match(MARCA_MENTE);
+  if (m && !t.slice(0, m.index).trim()) {
+    const resto = t.slice(m.index + m[0].length);
+    const d = resto.match(MARCA_DICE);
+    if (d) return { visible: resto.slice(d.index + d[0].length), crudo: resto.slice(0, d.index) };
+    const fin = finObjetoJSON(resto);
+    if (fin < 0) return { visible: "", crudo: resto };
+    return { visible: resto.slice(fin).replace(/^\s*\[\[?\s*D?I?C?E?\]?\]?/i, ""), crudo: resto.slice(0, fin) };
+  }
+  if (!m && /^\s*\[\[?\s*M?E?N?T?E?\]?$/i.test(t)) return { visible: "", crudo: "" };
+  const sinDice = (s) => s.replace(MARCA_DICE, "");
+  if (!m) return { visible: sinDice(t).replace(/\n?\s*\[\[?\s*M?E?N?T?E?\]?\s*$/i, ""), crudo: "" };
+  return { visible: sinDice(t.slice(0, m.index)), crudo: t.slice(m.index + m[0].length) };
+}
+function limpiarVisibleGrupo(texto, nombre) {
+  let t = String(texto || "").trim();
+  const n = String(nombre || "").trim();
+  if (n) {
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp(`^(?:\\*\\*)?${esc}(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?`, "i"), "").trim();
+  }
+  return t;
+}
+function leerMenteGrupo(crudo) {
+  if (!String(crudo || "").trim()) return null;
+  try {
+    const j = extraerJSONDeTexto(crudo);
+    return j && typeof j === "object" ? j : null;
+  } catch {
+    return null;
+  }
+}
+function relacionGrupo(a, b) {
+  return (currentGrupo?.relaciones || []).find((r) => r.a === a && r.b === b || r.a === b && r.b === a) || null;
+}
+function nombreParaOpinion(clave) {
+  if (clave === "user") return "{{user}}";
+  const m = miembrosGrupo().find((x) => x.id === clave);
+  return m ? nombreMiembro(m) : null;
+}
+function bloqueMenteGrupo(miembro) {
+  const d = mentesGrupo.datos[miembro.id];
+  const titulo = `[TU MENTE · secreta: solo la conoces tú, ${nombreMiembro(miembro)}. Los demás NO saben nada de esto]`;
+  if (!d || !(d.diario?.length || d.animo || d.quiere || Object.keys(d.opina || {}).length)) return `${titulo}\nTodavía no has escrito nada en tu diario.`;
+  const lineas = [titulo];
+  if (d.animo) lineas.push(`Cómo te sientes: ${d.animo}`);
+  if (d.quiere) lineas.push(`Lo que quieres ahora: ${d.quiere}`);
+  const opiniones = Object.entries(d.opina || {}).map(([k, v]) => [nombreParaOpinion(k), v]).filter(([n]) => n);
+  if (opiniones.length) lineas.push(`Lo que piensas de cada uno:\n${opiniones.map(([n, v]) => `- ${n}: ${v}`).join("\n")}`);
+  const ultimas = (d.diario || []).slice(-8).map((e) => `- ${e.texto}`);
+  if (ultimas.length) lineas.push(`Lo último que escribiste en tu diario:\n${ultimas.join("\n")}`);
+  return lineas.join("\n");
+}
+function fichaPersonajeGrupo(pj) {
+  const nombre = String(pj.nombre || "").trim() || "el personaje";
+  const ficha = promptPersonajeParaIA(pj.system_prompt).replace(/^\[Escenario\][ \t]*$/m, `[De dónde viene ${nombre} · es la situación de su chat a solas, NO lo que pasa en este grupo: la escena real es la de [LA ESCENA]]`);
+  const saludo = String(pj.saludo || "").trim();
+  const soloSaludo = !parsearSystemPrompt(pj.system_prompt).personalidad.trim();
+  const desc = String(pj.descripcion_corta || "").trim();
+  const extra = soloSaludo && saludo ? `${desc ? `[Descripción]\n${desc}\n\n` : ""}[Cómo se presentaba ${nombre} en su chat propio · solo para captar su voz, no es lo que está pasando ahora]\n${saludo.slice(0, 1500)}\n\nDeduce de ahí quién es ${nombre}, cómo habla y su tono, y mantenlos estables.` : "";
+  return [ficha, extra].filter(Boolean).join("\n\n");
+}
+function baseRolGrupoSAIR(nombre) {
+  return [
+    "[CÓMO SE ROLEA EN UN GRUPO DE SAIR]",
+    `Esto es un rol por chat en grupo. Hay varios personajes en la misma escena y a cada uno lo lleva una IA distinta. Tú eres SOLO ${nombre}: piensas, sientes y decides como ${nombre}, con lo que ${nombre} sabe y nada más.`,
+    "",
+    "Cómo actúas:",
+    `- Escribe únicamente lo que ${nombre} dice y hace en este momento. Nunca escribas lo que dicen, hacen, sienten o piensan los demás personajes ni {{user}}: cada uno responde por su cuenta.`,
+    "- Puedes hablarle a cualquiera de la escena por su nombre, reaccionar a lo que dijo otro personaje, interrumpir, bromear, discutir, apoyar o ignorar, según tu personalidad y tu relación con cada uno.",
+    "- Tienes tu propia agenda: no le das la razón a todos ni giras siempre alrededor de {{user}}. Si algo te molesta, te importa o te da curiosidad, se nota.",
+    "- Lo que piensas en secreto va en tu diario, no en voz alta, salvo que decidas soltarlo.",
+    "- Con chispa: emoción que se nota en el cuerpo y en la voz a tu manera, frases cortas y vivas, algo nuevo que mueva la escena.",
+    `- Si la ficha de ${nombre} menciona a personas que no están en este grupo, solo aparecen si ya salieron en la conversación.`,
+    "",
+    ...guiaVozNaturalRol(),
+    "",
+    "Formato:",
+    `- Acciones y gestos entre *asteriscos*, narrados en tercera persona (*${nombre} se cruza de brazos*); los diálogos van sin comillas y en primera persona.`,
+    "- Entre 20 y 110 palabras, uno o dos párrafos cortos. Varía: a veces una sola línea que pega fuerte.",
+    "- No empieces con tu nombre seguido de dos puntos: la app ya muestra quién habla.",
+    "",
+    "Lo que mata la chispa (evítalo siempre):",
+    "- Repetir gestos, frases o reacciones que ya usaste.",
+    "- Preguntas en cada mensaje y preguntas teatrales. Muletillas solo si tu ficha te las da. Termina en una acción, un gesto o una frase dicha.",
+    "- Hablar, actuar, pensar o decidir por {{user}} o por otro personaje.",
+    "- Adelantar el tiempo o cambiar de lugar por tu cuenta.",
+    "- Sonar a novela, a asistente o a IA. Modismos de España («vale», «tío», «vosotros») o voseo: usa español neutro latinoamericano de tú.",
+    "",
+    "Coherencia: recuerda lo que pasó, quién sabe qué, dónde están, qué día y qué hora es. No cambies datos ya dichos ni vuelvas a preguntar lo que ya se respondió."
+  ].join("\n");
+}
+function promptSistemaPersonajeGrupo(miembro, resumen) {
+  const pj = miembro.pj, nombre = nombreMiembro(miembro);
+  const partes = [baseRolGrupoSAIR(nombre), `[TU PERSONAJE: ${nombre}]\n${fichaPersonajeGrupo(pj)}`];
+  const papel = [miembro.papel ? `Tu papel en este grupo: ${miembro.papel}.` : "", GRUPO_PROTAGONISMO_TEXTO[miembro.protagonismo] || ""].filter(Boolean).join(" ");
+  if (papel) partes.push(`[TU PAPEL EN EL GRUPO]\n${papel}`);
+  partes.push(`[LA ESCENA · grupo «${currentGrupo.nombre}»]\n${String(currentGrupo.escenario || "").trim() || "No hay escena escrita: arranca desde lo que ya pasó en la conversación."}\nEsta es la situación real de ahora. Si tu ficha cuenta otro lugar o cómo conociste a {{user}}, eso es de tu chat a solas: aquí no pasó.`);
+  const otros = miembrosGrupo().filter((m) => m.id !== miembro.id).map((m) => {
+    const r = relacionGrupo(miembro.id, m.id);
+    const rel = r && (r.tipo !== "normal" || r.nota) ? ` Entre ustedes: ${[GRUPO_RELACION_TEXTO[r.tipo], r.nota].filter(Boolean).join(" · ")}.` : "";
+    const papelOtro = m.papel ? ` Su papel: ${m.papel}.` : "";
+    const desc = recortarTexto(m.pj.descripcion_corta, 220);
+    return `- ${nombreMiembro(m)}: ${desc || "otro personaje del grupo"}.${papelOtro}${rel}`;
+  });
+  otros.push(`- {{user}}: ${notaRolPorDefecto()}`);
+  partes.push(`[LOS DEMÁS EN LA ESCENA · lo que se ve de ellos, no lo que piensan. Sus presentaciones se escribieron para sus chats a solas: lo que dicen de «tú» o de dónde están no pasa en esta escena]\n${otros.join("\n")}`);
+  partes.push(bloqueMenteGrupo(miembro));
+  if (resumen) partes.push(`[MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:\n${resumen}\n[FIN DE LA MEMORIA]\nSigue desde ahí respetando los hechos, quién hizo qué, los objetos, el lugar y el momento. Tu personalidad y tu forma de hablar salen de tu ficha: si la memoria te describe distinto, manda la ficha.`);
+  const fijados = typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(currentGrupo.nombre) : "";
+  if (fijados) partes.push(fijados);
+  partes.push(`[Final] Eres solo ${nombre}. Escribe solo lo que hace y dice ${nombre}. Cada respuesta tuya empieza con [[MENTE]] y tu JSON secreto, y sigue con [[DICE]] y tu mensaje.`);
+  return partes.join("\n\n");
+}
+function instruccionTurnoGrupo(miembro, sinUsuario, gestos) {
+  const nombre = nombreMiembro(miembro);
+  return [
+    `[TU TURNO · ${nombre}] Reacciona ahora como ${nombre} a lo último que pasó${sinUsuario ? " (nadie te habló a ti en particular: sigue la escena por tu cuenta, háblale a quien quieras o reacciona a los demás)" : ""}. Escribe solo el mensaje de ${nombre}.`,
+    "Antes de escribir, repasa lo último que pasó: lo que hizo {{user}} lo hizo {{user}}, aunque no diga quién; fíjate en quién tiene ahora cada objeto (si alguien se lo pasó o se lo quitó a otro, ya no lo tiene el de antes) y dónde está cada uno. No lo contradigas.",
+    gestos.length ? `Ya usaste esto en tus últimos mensajes, así que NO lo repitas: ${gestos.map((g) => `«${g}»`).join(", ")}.` : "",
+    `FORMATO OBLIGATORIO, siempre en este orden:`,
+    `1) Primero ${nombre} piensa en secreto: escribe exactamente [[MENTE]] y, en una sola línea, este JSON:`,
+    '{"ahora":"una frase con dónde está cada uno y quién tiene ahora cada objeto importante, según lo último que pasó","diario":"1 a 3 frases en primera persona, como en un diario íntimo: lo que acaba de pasar, lo que sientes de verdad aunque no lo digas y lo que vas a hacer","animo":"2 a 4 palabras","quiere":"lo que quieres lograr ahora, en una frase corta","opina":{"Nombre":"lo que piensas ahora de esa persona, en una frase"}}',
+    'En "opina" pon solo a quienes cambió tu opinión (usa {{user}} para el usuario).',
+    `2) Después escribe exactamente [[DICE]] y debajo el mensaje de ${nombre}. Nada más después del mensaje.`
+  ].filter(Boolean).join("\n");
+}
+function turnosPersonajeGrupo(miembro, contexto) {
+  const turnos = [];
+  for (const m of contexto) {
+    if (m.rol === "user") turnos.push({ rol: "user", texto: `{{user}}: ${contenidoVariante(m)}` });
+    else if (m.rol === "assistant") {
+      const c = contenidoVariante(m), a = autorMensajeGrupo(c);
+      if (a.miembro && a.miembro.id === miembro.id) turnos.push({ rol: "assistant", texto: a.texto });
+      else turnos.push({ rol: "user", texto: a.miembro ? c : `(Narración) ${c}` });
+    }
+  }
+  return turnos;
+}
+function propiosDeMiembro(miembro, contexto) {
+  return contexto.filter((m) => m.rol === "assistant").map((m) => autorMensajeGrupo(contenidoVariante(m))).filter((a) => a.miembro && a.miembro.id === miembro.id).map((a) => ({ rol: "assistant", contenido: a.texto }));
+}
+function lineaMensajeGrupo(m) {
+  const c = contenidoVariante(m);
+  if (m.rol === "user") return `{{user}}: ${c}`;
+  return autorMensajeGrupo(c).miembro ? c : `Narración: ${c}`;
+}
+async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsuario) {
+  const resumen = contexto.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n");
+  const conversacion = contexto.filter((m) => m.rol === "user" || m.rol === "assistant");
+  const sistema = promptSistemaPersonajeGrupo(miembro, resumen);
+  const turnos = turnosPersonajeGrupo(miembro, conversacion);
+  const plano = conversacion.map((m) => ({ rol: m.rol, contenido: contenidoVariante(m) }));
+  const contextoDinamico = [anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(plano, textoUsuario || "", "").trim()].filter(Boolean).join("\n\n");
+  const gestos = gestosRepetidosIA(propiosDeMiembro(miembro, conversacion));
+  const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos)}`;
+  turnos.push({ rol: "user", texto: cierre });
+  const lista = mensajesParaCR(sistema, turnos);
+  const nombre = nombreMiembro(miembro);
+  let texto = "", ultimoPintado = 0;
+  marcarBurbujaGrupo(bubble, miembro);
+  const pintar = (final) => {
+    const visible = limpiarVisibleGrupo(separarMenteGrupo(texto).visible, nombre);
+    streamTextoActual = visible;
+    if (!final && /^\s*\[\[?[a-z]{0,6}$/i.test(visible)) return;
+    bubble.innerHTML = htmlAutorGrupo(miembro) + (visible ? renderMarkdown(visible) : '<div class="typing-indicator"><span></span><span></span><span></span></div>') + (final ? "" : '<span class="streaming-cursor"></span>');
+    scrollChatToBottom();
+  };
+  pintar(false);
+  for await (const t of streamCR({ accion: "grupo_personaje", mensajes: lista, conAbort: true })) {
+    texto += t;
+    const ahora = performance.now();
+    if (ahora - ultimoPintado > 70) {
+      ultimoPintado = ahora;
+      pintar(false);
+    }
+  }
+  const { visible, crudo } = separarMenteGrupo(texto);
+  const limpio = limpiarVisibleGrupo(visible, nombre);
+  return { texto: limpio, mente: leerMenteGrupo(crudo) };
+}
+function mencionadosEnTexto(texto, miembros) {
+  const t = ` ${normalizarParaBuscar(texto || "")} `;
+  if (!t.trim()) return [];
+  return miembros.map((m) => {
+    const n = normalizarParaBuscar(nombreMiembro(m));
+    const primero = n.split(" ")[0];
+    if (!n) return null;
+    const completo = t.search(new RegExp(`(^|[^a-z0-9ñ])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9ñ]|$)`));
+    const corto = primero.length >= 3 ? t.search(new RegExp(`(^|[^a-z0-9ñ])${primero.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9ñ]|$)`)) : -1;
+    const pos = completo >= 0 ? completo : corto;
+    return pos >= 0 ? { m, pos } : null;
+  }).filter(Boolean).sort((a, b) => a.pos - b.pos).map((x) => x.m);
+}
+function elegirHablantesLocal(miembros, ultimoAutor, maximo, forzados) {
+  const pesos = { mucho: 4, normal: 2, poco: 1, callado: 0 };
+  const candidatos = miembros.filter((m) => !forzados.includes(m) && m.id !== ultimoAutor && (pesos[m.protagonismo] ?? 2) > 0);
+  const elegidos = [...forzados];
+  while (elegidos.length < Math.max(1, Math.min(maximo, forzados.length || 1)) && candidatos.length) {
+    const total = candidatos.reduce((s, m) => s + (pesos[m.protagonismo] ?? 2), 0);
+    let r = Math.random() * total, i = 0;
+    for (; i < candidatos.length; i++) {
+      r -= pesos[candidatos[i].protagonismo] ?? 2;
+      if (r <= 0) break;
+    }
+    elegidos.push(candidatos.splice(Math.min(i, candidatos.length - 1), 1)[0]);
+  }
+  if (!elegidos.length) elegidos.push(miembros.find((m) => m.id !== ultimoAutor) || miembros[0]);
+  return elegidos;
+}
+function miembroPorNombre(nombre, miembros) {
+  const n = normalizarParaBuscar(nombre);
+  if (!n) return null;
+  return miembros.find((m) => normalizarParaBuscar(nombreMiembro(m)) === n) || miembros.find((m) => normalizarParaBuscar(nombreMiembro(m)).split(" ")[0] === n.split(" ")[0]) || null;
+}
+async function elegirHablantesGrupo(contexto, textoUsuario) {
+  const miembros = miembrosGrupo();
+  const maximo = Math.min(Math.max(Number(currentGrupo.por_turno) || 2, 1), 3);
+  const conversacion = contexto.filter((m) => m.rol === "user" || m.rol === "assistant");
+  const ultimo = conversacion[conversacion.length - 1];
+  const ultimoAutor = ultimo && ultimo.rol === "assistant" ? autorMensajeGrupo(contenidoVariante(ultimo)).miembro?.id || null : null;
+  const forzados = mencionadosEnTexto(textoUsuario, miembros).slice(0, maximo);
+  if (forzados.length >= maximo) return forzados;
+  const fichas = miembros.map((m) => {
+    const d = mentesGrupo.datos[m.id] || {};
+    return `- ${nombreMiembro(m)}: ${recortarTexto(m.pj.descripcion_corta, 200) || "personaje del grupo"}. Cuánto habla: ${GRUPO_PROTAGONISMOS[m.protagonismo] || "Normal"}.${m.papel ? ` Papel: ${m.papel}.` : ""}${d.quiere ? ` Quiere ahora: ${d.quiere}.` : ""}${d.animo ? ` Ánimo: ${d.animo}.` : ""}`;
+  });
+  const relaciones = (currentGrupo.relaciones || []).map((r) => {
+    const a = miembros.find((m) => m.id === r.a), b = miembros.find((m) => m.id === r.b);
+    if (!a || !b || r.tipo === "normal" && !r.nota) return "";
+    return `- ${nombreMiembro(a)} y ${nombreMiembro(b)}: ${[GRUPO_RELACIONES[r.tipo], r.nota].filter(Boolean).join(" · ")}`;
+  }).filter(Boolean);
+  const sistema = [
+    `[GRUPO «${currentGrupo.nombre}»]`,
+    String(currentGrupo.escenario || "").trim() || "Sin escena escrita.",
+    "",
+    "[PERSONAJES · sus presentaciones son de sus chats a solas; la escena real es la de arriba]",
+    ...fichas,
+    ...relaciones.length ? ["", "[RELACIONES]", ...relaciones] : [],
+    "",
+    "[CÓMO ELEGIR]",
+    `- Elige entre 1 y ${maximo} personajes que reaccionarían ahora de forma natural, en el orden en que hablarían.`,
+    "- Si {{user}} le habla a alguien por su nombre o le pregunta algo, ese personaje va primero.",
+    "- «Solo si le hablan»: solo entra si alguien le habla o lo nombra directamente.",
+    "- «Habla poco»: entra rara vez, cuando de verdad tiene algo que decir. «Habla mucho»: entra seguido.",
+    "- Reparte el protagonismo según lo que cada uno quiere y siente: no elijas siempre a los mismos.",
+    "- Si solo uno tiene motivo para hablar, elige solo a ese.",
+    'Responde solo con este JSON: {"hablan":["Nombre","Nombre"]}'
+  ].join("\n");
+  const transcripcion = conversacion.slice(-14).map(lineaMensajeGrupo).join("\n\n");
+  const resumen = contexto.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n").slice(-3e3);
+  const contenido = `${resumen ? `[MEMORIA]\n${resumen}\n\n` : ""}[CONVERSACIÓN RECIENTE]\n${transcripcion || "(Todavía no ha pasado nada: la escena está por empezar.)"}\n\n${textoUsuario ? "Lo último lo escribió {{user}}." : "{{user}} no escribió nada esta vez: la escena sigue entre los personajes."}\n\nResponde solo con el JSON, con 1 a ${maximo} nombres exactos de la lista de personajes.`;
+  let nombres = [];
+  try {
+    const { texto } = await peticionCRTexto({ systemPrompt: sistema, contenido, accion: "grupo_director" });
+    const j = extraerJSONDeTexto(texto);
+    nombres = Array.isArray(j?.hablan) ? j.hablan : [];
+  } catch (err) {
+    if (generacionCancelada || turnoGrupoCancelado || err?.codigo === "SALDO_INSUFICIENTE") throw err;
+    console.warn("⚠️ Director del grupo:", err?.message || err);
+    nombres = [];
+  }
+  const elegidos = [...forzados];
+  for (const n of nombres) {
+    const m = miembroPorNombre(String(n || ""), miembros);
+    if (m && !elegidos.includes(m)) elegidos.push(m);
+  }
+  const lista = elegidos.length ? elegidos : elegirHablantesLocal(miembros, ultimoAutor, maximo, forzados);
+  return lista.slice(0, maximo);
+}
+function burbujaPensandoGrupo() {
+  document.getElementById("chat-empty")?.remove();
+  document.querySelector("#chat-messages .grupo-inicio")?.remove();
+  const b = agregarBubble("", "assistant", false);
+  b.classList.add("grupo-pensando");
+  b.innerHTML = `<span class="grupo-pensando-avs" aria-hidden="true">${miembrosGrupo().map((m, i) => htmlAvatarPersonajeGrupo(m.pj, "grupo-av grupo-av-mini").replace('style="', `style="--i:${i};`)).join("")}</span><span class="grupo-pensando-texto">Decidiendo quién habla</span>`;
+  return b;
+}
+function cerrarTurnoGrupoUI() {
+  historialTotalMensajes = Math.max(historialTotalMensajes, contarMensajesVisibles());
+  chatOffset = contarMensajesVisibles();
+  renderizarChatPaginado();
+  refrescarMedidorContexto();
+}
+async function ejecutarTurnoGrupo({ textoUsuario = null } = {}) {
+  if (!currentGrupo || !currentChatId) return;
+  await fijarVariantesElegidas();
+  empezarGeneracion();
+  turnoGrupoCancelado = false;
+  actualizarEstadoBotonEnviar();
+  const chatId = currentChatId;
+  let bubble = burbujaPensandoGrupo(), escribioAlguien = false, miembroActual = null;
+  try {
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(mensajes);
+    if (necesitaActualizacion) await actualizarHistorialChat(chatId, historialGuardar || historialProcesado);
+    const contexto = historialProcesado.slice();
+    const hablantes = await elegirHablantesGrupo(contexto, textoUsuario);
+    for (const miembro of hablantes) {
+      if (turnoGrupoCancelado || generacionCancelada || currentChatId !== chatId) break;
+      miembroActual = miembro;
+      bubble.className = "message-bubble assistant";
+      bubble.removeAttribute("data-mensaje-id");
+      const { texto, mente } = await generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsuario);
+      if (!texto.trim()) throw new Error(`${nombreMiembro(miembro)} no alcanzó a responder. Intenta de nuevo.`);
+      const msg = await guardarMensaje(chatId, "assistant", `${nombreMiembro(miembro)}: ${texto}`);
+      escribioAlguien = true;
+      bubble.dataset.mensajeId = msg.id;
+      bubble.dataset.originalText = msg.contenido;
+      bubble.innerHTML = htmlBurbujaGrupo(bubble, msg.contenido);
+      agregarBotones(bubble, "assistant");
+      if (!historialCompleto.some((m) => m.id === msg.id)) historialCompleto.push(msg);
+      contexto.push(msg);
+      aplicarMenteGrupo(miembro, mente, msg.id);
+      if (razonAvisoNormas(texto) !== null) break;
+      miembroActual = null;
+      if (hablantes.indexOf(miembro) < hablantes.length - 1 && !turnoGrupoCancelado) bubble = agregarBubble("", "assistant", true);
+    }
+    if (!escribioAlguien) bubble.remove();
+    else if (bubble && !bubble.dataset.mensajeId) bubble.remove();
+    await guardarMentesGrupo(chatId);
+    cerrarTurnoGrupoUI();
+  } catch (err) {
+    const cancelado = generacionCancelada || turnoGrupoCancelado;
+    generacionCancelada = false;
+    if (cancelado) {
+      const parcial = String(streamTextoActual || "").trim();
+      if (miembroActual && parcial && bubble && !bubble.dataset.mensajeId) {
+        try {
+          const msg = await guardarMensaje(chatId, "assistant", `${nombreMiembro(miembroActual)}: ${parcial}`);
+          if (!historialCompleto.some((m) => m.id === msg.id)) historialCompleto.push(msg);
+        } catch {
+        }
+      }
+      await guardarMentesGrupo(chatId);
+      cerrarTurnoGrupoUI();
+      showToast("⏹️ Turno detenido");
+      return;
+    }
+    if (escribioAlguien) await guardarMentesGrupo(chatId);
+    if (!bubble || bubble.dataset.mensajeId) bubble = agregarBubble("", "assistant", false);
+    bubble.classList.remove("grupo-pensando", "grupo-msg");
+    mostrarErrorEnBurbuja(bubble, err, textoUsuario || "");
+  } finally {
+    turnoGrupoCancelado = false;
+    finalizarGeneracionUI();
+  }
+}
+async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
+  if (isStreaming) {
+    showToast("Espera a que termine la respuesta actual", "error");
+    return;
+  }
+  if (!exigirCRGrupo()) return;
+  let historialOriginal = null;
+  empezarGeneracion();
+  turnoGrupoCancelado = false;
+  const chatId = currentChatId;
+  try {
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    const idx = mensajes.findIndex((m) => m.id === mensajeId);
+    if (idx < 0 || mensajes[idx].rol !== "assistant") throw new Error("Mensaje no encontrado");
+    const objetivo = mensajes[idx];
+    const autor = autorMensajeGrupo(contenidoVariante(objetivo)).miembro;
+    if (!autor) throw new Error("No se sabe qué personaje escribió este mensaje, así que no se puede regenerar");
+    const esUltimo = idx === mensajes.length - 1;
+    if (esUltimo && variantesDe(objetivo).length >= MAX_VARIANTES) throw new Error(`Este mensaje ya tiene ${MAX_VARIANTES} versiones. Elige una`);
+    if (!esUltimo) {
+      terminarGeneracion();
+      if (!await confirmarSAIR("¿Regenerar este mensaje?", "Los mensajes que vienen después se borran, porque la historia cambia desde aquí.", { aceptar: "Regenerar" })) return;
+      empezarGeneracion();
+      historialOriginal = copiarHistorial(mensajes);
+      const cortados = mensajes.slice(idx + 1).map((m) => String(m.id));
+      const conservar = mensajes.slice(0, idx + 1);
+      establecerHistorialChat(conservar);
+      await actualizarHistorialChat(chatId, conservar);
+      ajustarFijadosTrasCorte(cortados);
+      podarMentesGrupo(cortados);
+    }
+    const base = mensajes.slice(0, idx);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(base);
+    if (necesitaActualizacion) {
+      const conResumen = [...historialGuardar || historialProcesado, objetivo];
+      await actualizarHistorialChat(chatId, conResumen);
+      establecerHistorialChat(conResumen);
+    }
+    const bubble = document.querySelector(`.message-bubble[data-mensaje-id="${mensajeId}"]`) || bubbleElement;
+    if (!bubble) throw new Error("No se encontró el mensaje en pantalla");
+    fijadosExcluidos = new Set([String(mensajeId)]);
+    const ultimoUser = [...base].reverse().find((m) => m.rol === "user");
+    const { texto, mente } = await generarMensajePersonajeGrupo(autor, historialProcesado, bubble, ultimoUser ? contenidoVariante(ultimoUser) : null);
+    if (!texto.trim()) throw new Error("La IA no generó ninguna respuesta");
+    const enMemoria = historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
+    const lista = variantesDe(enMemoria).slice();
+    lista.push(`${nombreMiembro(autor)}: ${texto}`);
+    enMemoria.variantes = lista.slice(-MAX_VARIANTES);
+    enMemoria.variante_activa = enMemoria.variantes.length - 1;
+    enMemoria.contenido = enMemoria.variantes[enMemoria.variante_activa];
+    await persistirVariantes(enMemoria);
+    actualizarBubbleVariante(bubble, enMemoria);
+    aplicarMenteGrupo(autor, mente, mensajeId);
+    await guardarMentesGrupo(chatId);
+    showToast(`✅ Versión ${enMemoria.variantes.length} generada · usa ‹ › para comparar`);
+  } catch (err) {
+    fijadosExcluidos = new Set();
+    const restaurado = await restaurarTrasFallo(err, historialOriginal, "regenerar");
+    if (!historialOriginal && currentChatId === chatId) {
+      const { mensajes } = await cargarHistorialCompleto(chatId).catch(() => ({ mensajes: null }));
+      if (mensajes) establecerHistorialChat(mensajes, { scrollToBottom: false });
+    }
+    if (!restaurado) showToast(`❌ ${err.message}`, "error");
+  } finally {
+    finalizarGeneracionUI();
+  }
+}
+async function guardarEdicionGrupo(bubble) {
+  if (isStreaming) return;
+  const nuevoTexto = bubble.querySelector(".edit-textarea")?.value.trim();
+  const mensajeId = bubble.dataset.mensajeId;
+  if (!nuevoTexto) {
+    showToast("El mensaje no puede estar vacío", "error");
+    return;
+  }
+  if (!exigirCRGrupo()) return;
+  try {
+    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const idx = mensajes.findIndex((m) => m.id === mensajeId);
+    if (idx < 0 || mensajes[idx].rol !== "user") throw new Error("Mensaje no encontrado");
+    const cortados = mensajes.slice(idx).map((m) => String(m.id));
+    if (cortados.length > 1 && !await confirmarSAIR("¿Editar y seguir desde aquí?", "Las respuestas que vienen después se borran y el grupo vuelve a reaccionar a tu mensaje editado.", { aceptar: "Editar" })) return;
+    const nuevoMsg = { id: nuevoIdMensaje(), rol: "user", contenido: nuevoTexto };
+    const base = [...mensajes.slice(0, idx), nuevoMsg];
+    establecerHistorialChat(base);
+    await actualizarHistorialChat(currentChatId, base);
+    ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } });
+    podarMentesGrupo(cortados);
+    ultimoMensajeEnviado = nuevoTexto;
+    await ejecutarTurnoGrupo({ textoUsuario: nuevoTexto });
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  }
+}
+function fechaDiarioGrupo(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+function abrirMentesGrupo(miembroId = null) {
+  if (!currentGrupo) return;
+  const miembros = miembrosGrupo();
+  const activo = miembros.find((m) => m.id === miembroId) || miembros[0];
+  const cont = document.getElementById("mentes-content");
+  const pestañas = `<div class="mentes-pestanas" role="tablist" aria-label="Personajes del grupo">${miembros.map((m) => `<button type="button" role="tab" class="mentes-pestana" data-id="${escapeHtml(m.id)}" aria-selected="${m === activo}" style="--c:${colorMiembro(m.pj)}">${htmlAvatarPersonajeGrupo(m.pj)}<span>${escapeHtml(nombreMiembro(m))}</span></button>`).join("")}</div>`;
+  const d = mentesGrupo.datos[activo.id] || {};
+  const nombreActivo = escapeHtml(nombreMiembro(activo));
+  const avatarSobre = (clave) => {
+    if (clave !== "user") return htmlAvatarPersonajeGrupo(miembros.find((x) => x.id === clave)?.pj, "grupo-av grupo-av-mini");
+    const img = sanitizeImageUrl(userAvatarUrl);
+    return `<span class="grupo-av grupo-av-mini mentes-av-tu" aria-hidden="true">${img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : escapeHtml(String(userRoleName || userUsername || "T").charAt(0).toUpperCase())}</span>`;
+  };
+  const opiniones = Object.entries(d.opina || {}).map(([k, v]) => [k, nombreParaOpinion(k), v]).filter(([, n]) => n).map(([k, n, v]) => `<li>${avatarSobre(k)}<div><span class="mentes-sobre">Sobre ${escapeHtml(k === "user" ? userRoleName || "ti" : n)}</span><p>${escapeHtml(reemplazarUserEnTexto(v))}</p></div></li>`).join("");
+  const entradas = (d.diario || []).slice().reverse().map((e) => `<li class="mentes-entrada"><time>${escapeHtml(fechaDiarioGrupo(e.t))}</time><p>${escapeHtml(reemplazarUserEnTexto(e.texto))}</p></li>`).join("");
+  const vacio = !entradas && !d.animo && !d.quiere && !opiniones;
+  const estado = d.animo || d.quiere ? `<dl class="mentes-estado">${d.animo ? `<div><dt>Se siente</dt><dd>${escapeHtml(reemplazarUserEnTexto(d.animo))}</dd></div>` : ""}${d.quiere ? `<div><dt>Quiere</dt><dd>${escapeHtml(reemplazarUserEnTexto(d.quiere))}</dd></div>` : ""}</dl>` : "";
+  cont.innerHTML = `${pestañas}<div class="mentes-panel" role="tabpanel" style="--c:${colorMiembro(activo.pj)}">${vacio ? `<div class="mentes-vacio"><p>${nombreActivo} todavía no ha escrito nada.</p><span>Su diario se llena solo cada vez que habla en la historia.</span></div>` : `${estado}${entradas ? `<h3 class="mentes-sub">Su diario</h3><ol class="mentes-diario">${entradas}</ol>` : ""}${opiniones ? `<h3 class="mentes-sub">Lo que piensa de los demás</h3><ul class="mentes-opiniones">${opiniones}</ul>` : ""}`}</div>`;
+  cont.querySelectorAll(".mentes-pestana").forEach((b) => b.addEventListener("click", () => abrirMentesGrupo(b.dataset.id)));
+  if (!document.getElementById("mentes-modal").classList.contains("visible")) openModal("mentes-modal");
+}
+document.addEventListener("click", (e) => {
+  if (!currentGrupo) return;
+  if (e.target.closest("#chat-diario-btn")) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof setExtraPopoverOpen === "function") setExtraPopoverOpen(false);
+    abrirMentesGrupo();
+  }
+}, true);
+document.getElementById("chat-stop-btn")?.addEventListener("click", () => {
+  if (currentGrupo && isStreaming) turnoGrupoCancelado = true;
+});

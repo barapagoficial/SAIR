@@ -620,7 +620,9 @@ function setExtraPopoverOpen(v) {
   chatMoreBtn.setAttribute("aria-expanded", v ? "true" : "false");
   chatExtraPopover.setAttribute("aria-hidden", v ? "false" : "true");
   if (v) {
-    chatExtraPopover.classList.remove("cerrando");
+    chatExtraPopover.classList.remove("cerrando", "arrastrado");
+    chatExtraPopover.style.transform = "";
+    chatExtraPopover.style.transition = "";
     chatExtraPopover.classList.add("open");
     if (chatExtraFondo) {
       chatExtraFondo.hidden = false;
@@ -632,7 +634,9 @@ function setExtraPopoverOpen(v) {
   chatExtraPopover.classList.add("cerrando");
   chatExtraFondo?.classList.add("cerrando");
   chatExtraCierre = setTimeout(() => {
-    chatExtraPopover.classList.remove("open", "cerrando");
+    chatExtraPopover.classList.remove("open", "cerrando", "arrastrado");
+    chatExtraPopover.style.transform = "";
+    chatExtraPopover.style.transition = "";
     if (chatExtraFondo) {
       chatExtraFondo.hidden = true;
       chatExtraFondo.classList.remove("cerrando");
@@ -663,6 +667,41 @@ if (chatMoreBtn && chatExtraPopover) {
     if (!chatExtraPopover.contains(e.target) && e.target !== chatMoreBtn && !chatMoreBtn.contains(e.target)) setExtraPopoverOpen(false);
   });
   chatExtraPopover.addEventListener("click", (e) => e.stopPropagation());
+  document.getElementById("chat-extra-cerrar")?.addEventListener("click", () => {
+    setExtraPopoverOpen(false);
+    chatMoreBtn.focus({ preventScroll: true });
+  });
+  const cabezaHoja = document.getElementById("chat-extra-cabeza");
+  let hojaY0 = null, hojaDy = 0, hojaT0 = 0;
+  cabezaHoja?.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || !chatExtraPopover.classList.contains("open") || chatExtraPopover.classList.contains("cerrando") || !window.matchMedia("(max-width: 768px)").matches) return;
+    hojaY0 = e.clientY;
+    hojaDy = 0;
+    hojaT0 = performance.now();
+    try {
+      cabezaHoja.setPointerCapture(e.pointerId);
+    } catch {
+    }
+    chatExtraPopover.style.transition = "none";
+  });
+  cabezaHoja?.addEventListener("pointermove", (e) => {
+    if (hojaY0 === null) return;
+    hojaDy = Math.max(0, e.clientY - hojaY0);
+    chatExtraPopover.style.transform = hojaDy ? `translateY(${hojaDy}px)` : "";
+  });
+  const soltarHoja = () => {
+    if (hojaY0 === null) return;
+    const velocidad = hojaDy / Math.max(1, performance.now() - hojaT0);
+    hojaY0 = null;
+    chatExtraPopover.style.transition = "transform .22s cubic-bezier(.16, 1, .3, 1)";
+    if (hojaDy > 90 || hojaDy > 24 && velocidad > .5) {
+      chatExtraPopover.classList.add("arrastrado");
+      chatExtraPopover.style.transform = "translateY(105%)";
+      setExtraPopoverOpen(false);
+    } else chatExtraPopover.style.transform = "";
+  };
+  cabezaHoja?.addEventListener("pointerup", soltarHoja);
+  cabezaHoja?.addEventListener("pointercancel", soltarHoja);
   chatExtraPopover.querySelectorAll("[data-espejo]").forEach((item) => {
     const origen = document.getElementById(item.dataset.target), clase = item.dataset.espejo;
     if (!origen) return;
@@ -677,6 +716,47 @@ document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
   closeModal("settings-modal");
   if (typeof abrirModalClave === "function") abrirModalClave("cambiar");
 });
+document.getElementById("btn-borrar-cuenta")?.addEventListener("click", () => borrarMiCuenta());
+async function borrarMiCuenta() {
+  if (!currentUser?.email) return;
+  if (isOwner()) {
+    showToast("La cuenta Owner no se puede eliminar desde la app", "error");
+    return;
+  }
+  const saldo = (Number(crSaldo?.flash) || 0) + (Number(crSaldo?.pro) || 0);
+  const avisoCR = saldo > 0 ? ` También pierdes tus ${saldo} CR sin usar.` : "";
+  const seguro = await confirmarSAIR("¿Eliminar tu cuenta?", `Se borran tu perfil, tus personajes, tus chats, tus grupos y tus notas. Los chats de otras personas con tus personajes públicos también se borran.${avisoCR} No se puede deshacer.`, { aceptar: "Continuar", peligro: true });
+  if (!seguro) return;
+  const ok = await dialogoSAIR({ titulo: "Confirma con tu contraseña", texto: "Escribe tu contraseña para eliminar la cuenta.", campo: "", tipoCampo: "password", placeholder: "Tu contraseña", aceptar: "Eliminar mi cuenta", peligro: true });
+  const input = document.getElementById("sair-dialogo-campo");
+  const clave = input?.value || "";
+  if (input) {
+    input.value = "";
+    input.type = "text";
+  }
+  if (!ok) return;
+  if (!clave) {
+    showToast("Escribe tu contraseña para eliminar la cuenta", "error");
+    return;
+  }
+  try {
+    const { error: errClave } = await sbClient.auth.signInWithPassword({ email: currentUser.email, password: clave });
+    if (errClave) throw new Error(/invalid/i.test(errClave.message) ? "La contraseña no es correcta" : errClave.message);
+    const res = await llamarFuncionCR("borrar-cuenta", { confirmar: "BORRAR" });
+    if (!res.ok) throw await errorRespuestaCR(res);
+    closeModal("settings-modal");
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith("sair1_")).forEach((k) => localStorage.removeItem(k));
+    } catch {
+    }
+    await sbClient.auth.signOut().catch(() => {
+    });
+    showToast("Tu cuenta fue eliminada");
+    setTimeout(() => location.reload(), 1200);
+  } catch (err) {
+    showToast(`❌ ${err.message || "No se pudo eliminar la cuenta"}`, "error");
+  }
+}
 let channelNotificaciones = null;
 const banner = document.getElementById("update-banner");
 const btnReload = document.getElementById("btn-reload-page");
@@ -840,31 +920,9 @@ if (!estaInstaladaComoPWA()) {
     }, 4e3);
   }
 }
-const REGLA_ESPANOL_NEUTRAL = '\n\n[Idioma] Usa español neutral en todas tus respuestas. Evita el voseo y las formas regionales; usa formas como "describe", "escribe", "toca", "confirma", "revisa", "prueba", "quieres" y "tienes".';
-const reemplazosEspanolNeutral = [["Describí", "Describe"], ["Escribí", "Escribe"], ["Tocá", "Toca"], ["Deslizá", "Desliza"], ["Confirmá", "Confirma"], ["Activá", "Activa"], ["Volvé", "Vuelve"], ["Usá", "Usa"], ["Completá", "Completa"], ["Probá", "Prueba"], ["Revisá", "Revisa"], ["Ajustá", "Ajusta"], ["Verificá", "Verifica"]];
-function normalizarTextoInterfaz(texto) {
-  return reemplazosEspanolNeutral.reduce((resultado, [regional, neutral]) => resultado.replaceAll(regional, neutral), texto);
-}
-const normalizadorInterfaz = new MutationObserver((cambios) => {
-  for (const cambio of cambios) {
-    for (const nodo of cambio.type === "characterData" ? [cambio.target] : Array.from(cambio.addedNodes)) {
-      if (nodo.nodeType !== Node.TEXT_NODE) continue;
-      const padre = nodo.parentElement;
-      if (!padre || padre.closest("#chat-messages,.message-bubble,.character-desc,.announcement-content,.anuncio-texto,.anuncio-titulo,textarea,input,code")) continue;
-      const texto = normalizarTextoInterfaz(nodo.nodeValue);
-      if (texto !== nodo.nodeValue) nodo.nodeValue = texto;
-    }
-  }
-});
-normalizadorInterfaz.observe(document.body, { subtree: true, childList: true, characterData: true });
-const construirSystemPromptBase = construirSystemPrompt;
-construirSystemPrompt = function(datos) {
-  return construirSystemPromptBase(datos) + REGLA_ESPANOL_NEUTRAL;
-};
 const NOTAS_ROL_PREFIX = "sair1_notas_rol_";
 const NOTAS_ROL_MAX = 8e3;
 let notasRolCache = { chatId: null, texto: "" };
-let notasRolEnNube = true, notasRolSinColumna = false;
 function leerNotasRolLocal(chatId) {
   try {
     return String(localStorage.getItem(NOTAS_ROL_PREFIX + chatId) || "").trim();
@@ -877,12 +935,6 @@ function guardarNotasRolLocal(chatId, texto) {
     const limpio = String(texto || "").trim();
     if (limpio) localStorage.setItem(NOTAS_ROL_PREFIX + chatId, limpio);
     else localStorage.removeItem(NOTAS_ROL_PREFIX + chatId);
-  } catch {
-  }
-}
-function borrarNotasRolLocal(chatId) {
-  try {
-    localStorage.removeItem(NOTAS_ROL_PREFIX + chatId);
   } catch {
   }
 }
@@ -920,30 +972,7 @@ async function cargarNotasRol(chatId) {
   const local = leerNotasRolLocal(chatId);
   notasRolCache = { chatId, texto: local };
   actualizarIndicadorNotasRol();
-  if (notasRolSinColumna) {
-    notasRolEnNube = false;
-    return local;
-  }
-  try {
-    const { data, error } = await sbClient.from("chats").select("notas_rol").eq("id", chatId).eq("user_id", currentUser.id).single();
-    if (error) throw new Error(error.message);
-    const nube = String(data?.notas_rol || "").trim();
-    notasRolEnNube = true;
-    if (nube) {
-      notasRolCache = { chatId, texto: nube };
-      guardarNotasRolLocal(chatId, nube);
-    } else if (local) {
-      const { error: uploadError } = await sbClient.from("chats").update({ notas_rol: local }).eq("id", chatId).eq("user_id", currentUser.id);
-      if (uploadError) throw new Error(uploadError.message);
-    }
-  } catch (err) {
-    notasRolEnNube = false;
-    if (/notas_rol/.test(err.message) && /does not exist|42703|schema cache/i.test(err.message)) notasRolSinColumna = true;
-    console.warn("📝 Notas para Rol sin sincronización en la nube:", err.message);
-    notasRolCache = { chatId, texto: local };
-  }
-  actualizarIndicadorNotasRol();
-  return notasRolCache.texto || "";
+  return local;
 }
 async function guardarNotasRol(chatId, texto) {
   if (!chatId) return false;
@@ -951,32 +980,12 @@ async function guardarNotasRol(chatId, texto) {
   guardarNotasRolLocal(chatId, limpio);
   notasRolCache = { chatId, texto: limpio };
   actualizarIndicadorNotasRol();
-  if (notasRolSinColumna) return false;
-  try {
-    const { error } = await sbClient.from("chats").update({ notas_rol: limpio || null }).eq("id", chatId).eq("user_id", currentUser.id);
-    if (error) throw new Error(error.message);
-    notasRolEnNube = true;
-    return true;
-  } catch (err) {
-    notasRolEnNube = false;
-    console.warn("📝 Notas para Rol guardadas en este dispositivo:", err.message);
-    return false;
-  }
+  return true;
 }
-async function heredarNotasRol(personajeId, nuevoChatId) {
-  if (notasRolSinColumna) return false;
-  try {
-    const { data, error } = await sbClient.from("chats").select("id,notas_rol,actualizado_en").eq("user_id", currentUser.id).eq("personaje_id", personajeId).order("actualizado_en", { ascending: false }).limit(12);
-    if (error) throw new Error(error.message);
-    const origen = (data || []).find((c) => c.id !== nuevoChatId && String(c.notas_rol || "").trim());
-    if (!origen) return false;
-    await guardarNotasRol(nuevoChatId, origen.notas_rol);
-    return true;
-  } catch (err) {
-    notasRolEnNube = false;
-    console.warn("📝 No se pudieron heredar las Notas para Rol:", err.message);
-    return false;
-  }
+async function heredarNotasRol(personajeId, nuevoChatId, chats = chatsCache) {
+  const origen = (chats || []).filter((c) => c && c.id !== nuevoChatId && (!personajeId || !c.personaje_id || c.personaje_id === personajeId)).sort((x, y) => String(y.actualizado_en || "").localeCompare(String(x.actualizado_en || ""))).map((c) => leerNotasRolLocal(c.id)).find(Boolean);
+  if (!origen) return false;
+  return guardarNotasRol(nuevoChatId, origen);
 }
 function actualizarContadorNotasRol() {
   const input = document.getElementById("notas-rol-input"), contador = document.getElementById("notas-rol-counter");
@@ -1013,7 +1022,7 @@ async function abrirNotasRol() {
     input.value = texto;
     actualizarContadorNotasRol();
   }
-  estatusNotasRol(notasRolEnNube ? "Solo se aplican a este chat." : "Solo en este dispositivo (pendiente de sincronizar).");
+  estatusNotasRol("Solo se aplican a este chat y se guardan en este dispositivo.");
 }
 document.getElementById("chat-notas-btn")?.addEventListener("click", abrirNotasRol);
 document.getElementById("chat-notas-btn")?.addEventListener("contextmenu", (e) => {
@@ -1050,12 +1059,11 @@ document.getElementById("notas-rol-save")?.addEventListener("click", async () =>
   }
   try {
     const texto = String(input?.value || "").trim();
-    const sincronizado = await guardarNotasRol(currentChatId, texto);
-    estatusNotasRol(sincronizado ? "Guardadas." : "Guardadas en este dispositivo.", !sincronizado);
+    await guardarNotasRol(currentChatId, texto);
+    estatusNotasRol("Guardadas.");
     if (input) delete input.dataset.tocado;
     if (!texto) showToast("🧹 Notas para Rol vaciadas", "success");
-    else if (sincronizado) showToast("📝 Notas para Rol guardadas", "success");
-    else showToast("📝 Notas guardadas solo en este dispositivo", "success");
+    else showToast("📝 Notas para Rol guardadas", "success");
     closeModal("notas-rol-modal");
   } finally {
     if (btn) {
@@ -1129,7 +1137,7 @@ async function continuarRespuesta(bubble) {
     let objetivo = historialFinal.findIndex((m) => m.id === mensajeId);
     if (objetivo < 0) objetivo = historialFinal.length - 1;
     prepararAccionCR("continuar");
-    const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, INSTRUCCION_CONTINUACION, currentCharacter.max_tokens || 4096);
+    const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, INSTRUCCION_CONTINUACION);
     const extra = await transmitirStream(bubble, generator, parcial);
     const completo = parcial + extra;
     if (!extra.trim()) throw new Error("La IA no añadió contenido nuevo. Intenta de nuevo.");
@@ -1147,7 +1155,7 @@ async function continuarRespuesta(bubble) {
         agregarBotones(bubble, "assistant");
         aplicarAvisoRespuestaIncompleta(bubble);
       }
-      showToast("⏹️ Generación detenida");
+      showToast(textoDetenido("⏹️ Generación detenida."));
       return;
     }
     console.error("Error al continuar la respuesta:", err);
@@ -1176,7 +1184,7 @@ function combinarContinuacion(previo, extra) {
   }
   return limpio;
 }
-enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, maxTokens) {
+enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje) {
   motivoIncompletaUltimaGeneracion = null;
   let historial = Array.isArray(mensajes) ? mensajes.slice() : [];
   let pendiente = nuevoMensaje;
@@ -1189,7 +1197,7 @@ enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, max
     let textoVuelta = "", emitidoVuelta = "", bufferPrefijo = "", corte = null;
     let prefijoListo = vuelta === 0;
     try {
-      for await (const chunk of enviarAGeminiStreamOriginal(systemPrompt, historial, pendiente, maxTokens)) {
+      for await (const chunk of enviarAGeminiStreamOriginal(systemPrompt, historial, pendiente)) {
         textoVuelta += chunk;
         if (prefijoListo) {
           emitidoVuelta += chunk;

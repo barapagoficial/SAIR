@@ -24,7 +24,8 @@ const STATIC_ASSETS = [
   "./js/herramientas.js",
   "./js/diario.js",
   "./js/creditos.js",
-  "./js/biblioteca.js"
+  "./js/biblioteca.js",
+  "./js/grupos.js"
 ];
 self.addEventListener("install", (e) => {
   e.waitUntil(

@@ -836,14 +836,20 @@ function toggleScrollButton() {
 }
 if (messagesContainer) {
   messagesContainer.addEventListener("scroll", toggleScrollButton, { passive: true });
-  let ultimoMensaje = null;
-  const observer = new MutationObserver(() => {
+  let ultimoMensaje = null, revisionPendiente = false;
+  const revisarMensajes = () => {
+    revisionPendiente = false;
     const burbujas = messagesContainer.querySelectorAll(":scope > .message-bubble");
     const last = burbujas[burbujas.length - 1];
     const id = last ? last.dataset.mensajeId || "tmp" : null;
     if (scrollBtnVisible && id && ultimoMensaje && id !== ultimoMensaje && ultimoMensaje !== "tmp") nuevosMientrasArriba++;
     ultimoMensaje = id;
     toggleScrollButton();
+  };
+  const observer = new MutationObserver(() => {
+    if (revisionPendiente) return;
+    revisionPendiente = true;
+    requestAnimationFrame(revisarMensajes);
   });
   observer.observe(messagesContainer, { childList: true, subtree: true });
   setTimeout(toggleScrollButton, 100);

@@ -1,5 +1,5 @@
 const CONFIG = { SUPABASE_URL: "https://tcnzimhqjyivlrvqzwpb.supabase.co", SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRjbnppbWhxanlpdmxydnF6d3BiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1MTU3OTMsImV4cCI6MjA5ODA5MTc5M30.W9xY20IiIrkQHOsZYJNxrcE6tJ7WK-uE0cRiJNpMGqk", LS: { THEME: "sair1_theme", GEMINI_KEY: "sair1_gemini_key", GEMINI_MODEL: "sair1_gemini_model", GEMINI_SUMMARY_MODEL: "sair1_gemini_summary_model", DISPLAY_MODE: "sair1_display_mode" } };
-let sbClient = null, currentUser = null, userRole = null, userUsername = null, userDescription = "", userAvatarUrl = null, userRoleName = null, userAvatarPos = { x: 50, y: 50 }, userBackgroundUrl = null, userBackgroundPos = { x: 50, y: 50 }, currentView = "my-characters", currentCharacter = null, currentChatId = null, isStreaming = false, rateLimitTimer = null, rateLimitCountdown = 0, pendingAction = null, pendingData = null, lastGeminiFinishReason = "";
+let sbClient = null, currentUser = null, userRole = null, userUsername = null, userDescription = "", userAvatarUrl = null, userRoleName = null, userAvatarPos = { x: 50, y: 50 }, userBackgroundUrl = null, userBackgroundPos = { x: 50, y: 50 }, currentView = "my-characters", currentCharacter = null, currentGrupo = null, currentChatId = null, isStreaming = false, rateLimitTimer = null, rateLimitCountdown = 0, pendingAction = null, pendingData = null, lastGeminiFinishReason = "";
 const SAIR_RECUPERACION = (() => {
   const params = new URLSearchParams(location.hash.replace(/^#/, "") + "&" + location.search.replace(/^\?/, ""));
   return { activa: params.get("type") === "recovery", error: params.get("error_code") || params.get("error") || null, mostrada: false };
@@ -17,13 +17,11 @@ if (window.supabase?.createClient) {
 }
 let historialCompleto = [];
 let chatOffset = 0;
-let historialTotalMensajes = 0, historialTieneMas = false, historialCargandoMas = false, historialEsLegacy = false;
+let historialTotalMensajes = 0, historialTieneMas = false, historialCargandoMas = false;
 const CHAT_LIMITE = 30;
 const COLS_MENSAJE_BASE = "id,rol,contenido,creado_en,orden";
 const COLS_MENSAJE_VARIANTES = COLS_MENSAJE_BASE + ",variantes,variante_activa";
 const MAX_VARIANTES = 20;
-let variantesEnNube = true;
-let titulosEnNube = true;
 let chatsCache = [];
 let filtroChats = "";
 const MAX_CONTINUACIONES_AUTO = 3;
@@ -90,6 +88,16 @@ document.addEventListener("visibilitychange", () => {
 });
 registrarServiceWorker();
 const CACHE = { personajes: null, personajesComunidad: null, anuncios: null, usernames: {}, cacheTime: { personajes: 0, personajesComunidad: 0, anuncios: 0 }, TTL: 3e4 }, LOADING = { personajes: false, personajesComunidad: false, anuncios: false };
+const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_"];
+function borrarDatosLocalesChat(chatId) {
+  if (!chatId) return;
+  for (const prefijo of PREFIJOS_LOCALES_CHAT) {
+    try {
+      localStorage.removeItem(prefijo + chatId);
+    } catch {
+    }
+  }
+}
 function limpiarCacheUsuario() {
   CACHE.personajes = null;
   CACHE.personajesComunidad = null;
@@ -346,7 +354,9 @@ function showToast(message, type = "success") {
   const toast = document.getElementById("toast");
   if (!toast) return;
   let safeMessage = String(message || "");
-  if (safeMessage.includes("violates row-level security") || safeMessage.includes("permission denied") || safeMessage.includes("relation") || safeMessage.includes("column") || safeMessage.includes("table")) safeMessage = "Error de permisos. Contacta al administrador.";
+  if (/violates row-level security|permission denied for|(relation|column|table) ("[^"]*"|[\w.]+) (of relation "[^"]*" )?does not exist|schema cache/i.test(safeMessage)) safeMessage = "Error de permisos. Contacta al administrador.";
+  else if (/LIMITE_CUENTA/.test(safeMessage)) safeMessage = "Llegaste al máximo que permite una cuenta. Borra algo que ya no uses e inténtalo de nuevo.";
+  else if (/violates check constraint/i.test(safeMessage)) safeMessage = "Es demasiado largo para guardarlo. Acórtalo e inténtalo de nuevo.";
   const tipo = ["success", "error", "info"].includes(type) ? type : "success";
   clearTimeout(toastTimer);
   toastArrastre = null;
@@ -452,7 +462,21 @@ function renderMarkdown(texto) {
   if (razonNormas !== null) return htmlAvisoNormas(razonNormas);
   let textoProcesado = reemplazarUserEnTexto(texto);
   const escaped = textoProcesado.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return escaped.replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]+)\*/g, (m, p1) => `<em class="accion">*${p1}*</em>`).replace(/\n/g, "<br>");
+  const lineas = escaped.replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<strong>$1</strong>").split("\n");
+  let html = "";
+  lineas.forEach((linea, i) => {
+    const sola = linea.match(/^\s*\*([^*\n]+)\*\s*$/);
+    if (sola) {
+      html += `<span class="acotacion">${sola[1].trim()}</span>`;
+      return;
+    }
+    html += linea.replace(/\*([^*\n]+)\*/g, (m, p1) => `<em class="accion">${p1}</em>`);
+    if (i < lineas.length - 1) html += "<br>";
+  });
+  return html;
+}
+function renderTextoUsuario(texto) {
+  return escapeHtml(reemplazarUserEnTexto(String(texto || ""))).replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]+)\*/g, (m, p1) => `<em class="accion">${p1}</em>`);
 }
 function formatDate(dateStr) {
   const d = new Date(dateStr), now = /* @__PURE__ */ new Date(), diff = now - d;
@@ -903,9 +927,10 @@ const MAX_TRAMOS = 40;
 function textoDeMensajes(mensajes) {
   const nombreUsuario = userRoleName || "el usuario";
   const nombrePersonaje = currentCharacter?.nombre || "el personaje principal";
-  return (Array.isArray(mensajes) ? mensajes : []).filter((m) => m && (m.rol === "user" || m.rol === "assistant")).map((m) => `${m.rol === "assistant" ? nombrePersonaje : nombreUsuario}: ${String(m.contenido || "")}`).join("\n\n");
+  return (Array.isArray(mensajes) ? mensajes : []).filter((m) => m && (m.rol === "user" || m.rol === "assistant")).map((m) => currentGrupo && m.rol === "assistant" ? String(m.contenido || "") : `${m.rol === "assistant" ? nombrePersonaje : nombreUsuario}: ${String(m.contenido || "")}`).join("\n\n");
 }
 function contextoDigesto() {
+  if (currentGrupo) return `Ficha: en los turnos "user" habla ${userRoleName || "el usuario"}; en los turnos "model" hablan los personajes del grupo «${currentGrupo.nombre}», y cada mensaje empieza con el nombre de quien habla.`;
   return `Ficha: en los turnos "user" habla ${userRoleName || "el usuario"}; en los turnos "model" habla ${currentCharacter?.nombre || "el personaje principal"}.`;
 }
 function unirDigestoTramos(partes) {
@@ -954,25 +979,31 @@ ${tramos[i]}`,
   }
   return { partes, omitidos, total: tramos.length, texto };
 }
-const RESUMEN_PROMPT_SISTEMA = `Eres la memoria de un chat de rol (los turnos "user" son de {{user}}; los de "model" o "assistant" son de los personajes y el narrador). Escribe la memoria que leerá la IA del rol para seguir la historia sin olvidar ni contradecir nada. Usa EXACTAMENTE estas tres secciones, con estos títulos:
+const RESUMEN_PROMPT_SISTEMA = `Eres la memoria de un chat de rol. Los turnos "user" (marcados «[Escribe {{user}}]») son de {{user}}: lo que se hace o se dice ahí, aunque no diga quién («*Se sienta*», «Gracias»), lo hizo o lo dijo {{user}}, salvo que nombre a otro personaje como el que actúa. Los turnos "model" o "assistant" son de los personajes y el narrador. Escribe la memoria que leerá la IA del rol para seguir la historia sin olvidar ni contradecir nada. Usa EXACTAMENTE estas tres secciones, con estos títulos:
 
 ## Personajes
-Una entrada corta por cada personaje que haya aparecido, también los secundarios que llegaron después, y una para {{user}}. Para cada uno: nombre; edad o aspecto si se dijo; personalidad; CÓMO HABLA (tono, muletillas y una frase corta típica suya entre comillas); su relación con {{user}} y con los demás; qué sabe, qué oculta y qué siente sin decirlo. Di si los personajes ya conocen el nombre de {{user}}.
+Una entrada corta (máximo unas 60 palabras; no repitas aquí lo que ya cuenta la «Historia») por cada personaje que haya aparecido, también los secundarios que llegaron después, y una para {{user}}.
+- Si el personaje ya está descrito en la FICHA (va más abajo, si la hay): NO describas su personalidad ni su forma de hablar, porque la ficha manda. Anota solo lo que la historia agregó o cambió: su relación actual con {{user}} y con los demás, qué sabe y qué no, apodos, promesas y cambios que de verdad pasaron (por ejemplo, «ya le dijo a {{user}} lo que siente»).
+- Si no está en la ficha (o no hay ficha): edad o aspecto si se dijo, personalidad y cómo habla (tono, muletillas), tal como se mostró en los mensajes y, si existe, en el saludo inicial.
+- Para {{user}}: solo lo que hizo, dijo o decidió. No le pongas género si no está claro.
+- Di si los personajes ya conocen el nombre de {{user}} (si la ficha dice que ya se conocían, lo conocen).
 
 ## Historia
-Lo que pasó, en orden y condensado: hechos, decisiones, promesas, acuerdos, secretos revelados, lugares, y objetos importantes (quién tiene qué y cuántos). Lo más antiguo, más resumido; lo más reciente, con más detalle. Máximo unas 600 palabras.
+Lo que pasó, en orden y condensado: hechos, decisiones, promesas, acuerdos, secretos revelados y lugares. Di siempre QUIÉN hizo o dijo cada cosa importante (no confundas lo que hizo {{user}} con lo que hizo otro personaje). Lo más antiguo, más resumido; lo más reciente, con más detalle. Máximo unas 600 palabras.
 
 ## Ahora mismo
-Dónde están, qué día es y qué momento del día, quiénes están presentes, qué estaban haciendo y qué quedó pendiente.
+Dónde están, qué día es y qué momento del día, quiénes están presentes, qué estaba haciendo cada uno, quién tiene cada objeto importante en la mano o consigo, y qué quedó pendiente.
 
 REGLAS:
 - NO inventes nada que no esté en el texto: si algo no se dijo (una edad, un apellido), no lo pongas
-- NO copies diálogos largos: solo la frase típica de cada personaje
+- NO adivines sentimientos ni intenciones ocultas que no se mostraron claramente
+- Describe a cada personaje por lo que hizo, no por el tono de sus últimas respuestas: si en los últimos mensajes alguien sonó distinto a su ficha, eso no cambia su personalidad
+- NO copies diálogos ni frases de los personajes
 - Responde ÚNICAMENTE con las tres secciones, sin introducciones ni explicaciones`;
 const RESUMEN_PROMPT_TRAMO = `${RESUMEN_PROMPT_SISTEMA}
 
 IMPORTANTE: este texto es solo un tramo de una conversación más larga. Resume lo que ocurre en este tramo manteniendo nombres, decisiones y emociones, con lenguaje descriptivo y neutro.`;
-const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con tres secciones (## Personajes, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él y cómo habla; en «Historia», todo en orden cronológico y sin repeticiones; en «Ahora mismo», el estado del último tramo. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
+const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con tres secciones (## Personajes, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él (relaciones, lo que sabe, cambios reales); en «Historia», todo en orden cronológico, sin repeticiones y diciendo quién hizo cada cosa; en «Ahora mismo», el estado del último tramo, con quién tiene cada objeto importante. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
 async function resumirPorTramos(texto, nivel, avisoOmitidos = "") {
   const tramos = dividirTextoEnTramos(texto, RESUMEN_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (tramos.length <= 1) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon el resumen de esta conversación.", null, { tipo: "bloqueo" });
@@ -988,8 +1019,6 @@ async function resumirPorTramos(texto, nivel, avisoOmitidos = "") {
 ${tramos[i]}`,
         maxOutputTokens: 2048,
         temperature: 0.25,
-        // Ya sabemos que el filtro estándar bloquea este chat: arrancamos
-        // con el umbral permisivo para no repetir intentos inútiles.
         nivelInicial: "bloqueo_minimo",
         maxIntentos: 3
       });
@@ -1018,22 +1047,44 @@ ${tramos[i]}`,
 (Nota: ${omitidos} tramo${omitidos !== 1 ? "s" : ""} de la conversación no se pudo resumir por los filtros del modelo.)${avisoOmitidos}`;
   return resumen;
 }
+const RESUMEN_MAX_SISTEMA = 11800;
+function fichaParaResumen() {
+  if (currentGrupo && typeof miembrosGrupo === "function") {
+    const lineas = miembrosGrupo().map((m) => `- ${nombreMiembro(m)}: ${String(m.pj.descripcion_corta || "").replace(/\s+/g, " ").trim().slice(0, 200) || "personaje del grupo"}`);
+    const escena = String(currentGrupo.escenario || "").replace(/\s+/g, " ").trim().slice(0, 1200);
+    return lineas.length ? { tipo: "ficha", texto: `FICHA · personajes del grupo «${currentGrupo.nombre}» (cada uno tiene su ficha propia, así que no describas su personalidad ni su forma de hablar). Sus presentaciones se escribieron para sus chats a solas: el lugar y la situación que cuentan NO son los de esta historia, no los metas en la memoria:\n${lineas.join("\n")}${escena ? `\n\nESCENA REAL DEL GRUPO (así empezó esta historia):\n${escena}` : ""}` } : { tipo: "", texto: "" };
+  }
+  if (!currentCharacter || currentCharacter.esGrupo) return { tipo: "", texto: "" };
+  const p = parsearSystemPrompt(currentCharacter.system_prompt);
+  const nombre = String(currentCharacter.nombre || "").trim() || "el personaje";
+  if (p.personalidad.trim()) return { tipo: "ficha", texto: `FICHA de «${nombre}» (solo como referencia: no la resumas ni la copies)
+${p.personalidad.trim()}` };
+  const saludo = String(currentCharacter.saludo || "").trim();
+  return saludo ? { tipo: "saludo", texto: `SALUDO INICIAL de «${nombre}» (este personaje no tiene ficha escrita: úsalo para describir a los personajes; no lo resumas como si fuera parte de la historia)
+${saludo}` } : { tipo: "", texto: "" };
+}
+function sistemaParaResumen(resumenPrevio = "") {
+  const previo = String(resumenPrevio || "").trim();
+  const cabeceraPrevio = "CONTEXTO · Memoria anterior de este mismo chat. Actualízala con los mensajes nuevos: corrige en «Personajes» lo que haya cambiado y suma a quien apareció, añade lo nuevo a «Historia» (condensando lo más viejo para no pasar del máximo) y reescribe «Ahora mismo». No pierdas nada importante de la memoria anterior:\n";
+  const ref = fichaParaResumen();
+  const libre = RESUMEN_MAX_SISTEMA - RESUMEN_PROMPT_SISTEMA.length - (previo ? cabeceraPrevio.length : 0) - 8;
+  const topeFicha = ref.texto ? Math.max(1200, Math.min(2500, libre - previo.length)) : 0;
+  const ficha = ref.texto ? ref.texto.slice(0, topeFicha) : "";
+  const memoria = previo ? previo.slice(0, Math.max(0, libre - ficha.length)) : "";
+  return [RESUMEN_PROMPT_SISTEMA, ficha, memoria ? cabeceraPrevio + memoria : ""].filter(Boolean).join("\n\n");
+}
 async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null } = {}) {
-  const lista = Array.isArray(mensajes) ? mensajes.filter((m) => m && (m.rol === "user" || m.rol === "assistant")) : [];
+  const lista = (Array.isArray(mensajes) ? mensajes.filter((m) => m && (m.rol === "user" || m.rol === "assistant")) : []).map((m) => m.rol === "user" ? { ...m, contenido: `[Escribe {{user}}] ${String(m.contenido || "")}` } : m);
   const limpio = String(contenido || "").trim() || lista.map((m) => String(m.contenido || "")).join("\n\n").trim();
   if (!limpio) throw new Error("No hay texto para resumir");
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
   const nivelBase = normalizarIntensidad(intensidad || currentCharacter?.intensidad || parsed.intensidad || "suave");
   if (usaCR() && limpio.length > 6e4) return await resumirPorTramos(limpio, nivelBase);
-  const contextoPrevio = String(resumenPrevio || "").trim() ? `CONTEXTO · Memoria anterior de este mismo chat. Actualízala con los mensajes nuevos: corrige en «Personajes» lo que haya cambiado y suma a quien apareció, añade lo nuevo a «Historia» (condensando lo más viejo para no pasar del máximo) y reescribe «Ahora mismo». No pierdas nada importante de la memoria anterior:
-${String(resumenPrevio).trim().slice(0, 9e3)}
-
-` : "";
+  const sistemaResumen = sistemaParaResumen(resumenPrevio);
   try {
     const { texto: resumen } = await generarConGeminiResiliente({
-      systemPrompt: contextoPrevio + RESUMEN_PROMPT_SISTEMA,
+      systemPrompt: sistemaResumen,
       sistemaNeutro: SISTEMA_NEUTRO,
-      // La conversación se envía como turnos user/model, igual que en el chat.
       mensajes: lista.length ? lista : void 0,
       contenido: lista.length ? void 0 : `Conversación de ficción a resumir:
 
@@ -1435,10 +1486,43 @@ async function guardarNombreRol(nombre) {
     const { data, error } = await sbClient.from("roles_usuario").upsert({ user_id: currentUser.id, nombre_rol: nombre }, { onConflict: "user_id" }).select().single();
     if (error) throw new Error(error.message);
     userRoleName = nombre;
+    aplicarAvataresMensajes();
     return data;
   } catch (err) {
     console.error("Error guardando nombre de rol:", err);
     throw err;
+  }
+}
+function textoParaCss(t) {
+  return `"${String(t || "").replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/g, " ").slice(0, 60)}"`;
+}
+function urlParaCss(u) {
+  const s = sanitizeImageUrl(u);
+  if (!s) return "none";
+  let abs = s;
+  try {
+    abs = new URL(s, document.baseURI).href;
+  } catch {
+  }
+  return `url("${abs.replace(/["\\\r\n]/g, "")}")`;
+}
+function aplicarAvataresMensajes() {
+  const v = document.getElementById("chat-view");
+  if (!v) return;
+  const nombreTu = String(userRoleName || userUsername || "Tú").trim() || "Tú";
+  const fotoTu = sanitizeImageUrl(userAvatarUrl);
+  v.style.setProperty("--nombre-tu", textoParaCss(nombreTu));
+  v.style.setProperty("--avatar-tu", urlParaCss(fotoTu));
+  v.style.setProperty("--inicial-tu", textoParaCss(fotoTu ? "" : nombreTu.charAt(0).toUpperCase()));
+  v.style.setProperty("--avatar-tu-pos", `${Number(userAvatarPos?.x) || 50}% ${Number(userAvatarPos?.y) || 50}%`);
+  if (currentCharacter && !currentCharacter.esGrupo) {
+    const nombre = String(currentCharacter.nombre || "").trim();
+    const foto = sanitizeImageUrl(currentCharacter.avatar_url);
+    v.style.setProperty("--nombre-pj", textoParaCss(nombre));
+    v.style.setProperty("--avatar-pj", urlParaCss(foto));
+    v.style.setProperty("--inicial-pj", textoParaCss(foto ? "" : nombre.charAt(0).toUpperCase()));
+  } else {
+    for (const p of ["--nombre-pj", "--avatar-pj", "--inicial-pj"]) v.style.removeProperty(p);
   }
 }
 function reemplazarUserEnTexto(texto) {
@@ -1455,6 +1539,7 @@ async function verificarYMostrarModalRol() {
 function actualizarUIPerfil() {
   const displayName = userUsername || currentUser?.email?.split("@")[0] || "Usuario", initial = displayName.charAt(0).toUpperCase(), safeAvatar = sanitizeImageUrl(userAvatarUrl), safeBackground = sanitizeImageUrl(userBackgroundUrl);
   const badgeName = document.getElementById("user-badge-name"), badgeAvatar = document.getElementById("user-badge-avatar"), badgeRole = document.getElementById("user-badge-role"), profilePreview = document.getElementById("profile-avatar-preview"), cover = document.getElementById("profile-cover-preview"), profileUsername = document.getElementById("profile-username");
+  aplicarAvataresMensajes();
   if (badgeName) badgeName.textContent = displayName;
   if (badgeAvatar) badgeAvatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
   if (badgeRole) {
@@ -1585,7 +1670,7 @@ function cerrarDialogoSAIR(valor) {
   }
   resolver(valor);
 }
-function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", cancelar = "Cancelar", peligro = false, campo = null } = {}) {
+function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", cancelar = "Cancelar", peligro = false, campo = null, tipoCampo = "text", placeholder = "" } = {}) {
   const el = document.getElementById("sair-dialogo");
   if (!el) return Promise.resolve(campo === null ? window.confirm(texto || titulo) : true);
   if (sairDialogo.resolver) cerrarDialogoSAIR(false);
@@ -1598,6 +1683,9 @@ function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", ca
   p.hidden = !texto;
   const input = document.getElementById("sair-dialogo-campo");
   input.hidden = campo === null;
+  input.type = tipoCampo === "password" ? "password" : "text";
+  input.placeholder = placeholder;
+  input.autocomplete = tipoCampo === "password" ? "current-password" : "off";
   input.value = campo === null ? "" : String(campo);
   const btnSi = document.getElementById("sair-dialogo-aceptar");
   const btnNo = document.getElementById("sair-dialogo-cancelar");
@@ -1884,54 +1972,108 @@ document.getElementById("btn-bg-none").addEventListener("click", () => {
 document.getElementById("btn-bg-upload").addEventListener("click", () => {
   document.getElementById("chat-bg-file").click();
 });
-document.getElementById("chat-bg-file").addEventListener("change", (e) => {
+function comprimirFondo(file, maxDim = 1280) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) return reject(new Error("❌ Solo se permiten imágenes"));
+    if (file.size > 5 * 1024 * 1024) return reject(new Error("❌ Imagen muy grande (máx 5MB)"));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("❌ Imagen inválida"));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("❌ Imagen inválida"));
+      img.onload = () => {
+        const ratio = Math.min(1, maxDim / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio)), canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#0c0c12";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+        if (new Blob([dataUrl]).size > 2 * 1024 * 1024) return reject(new Error("❌ La imagen sigue pesando más de 2MB tras comprimir. Prueba con otra."));
+        resolve(dataUrl);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+const ERROR_FONDO_LLENO = "❌ No se pudo guardar: almacenamiento local lleno. Elimina el fondo actual o usa una imagen más pequeña.";
+document.getElementById("chat-bg-file").addEventListener("change", async (e) => {
   const file = e.target.files[0];
-  if (!file) return;
-  if (!file.type.startsWith("image/")) {
-    showToast("❌ Solo se permiten imágenes", "error");
-    e.target.value = "";
-    return;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    showToast("❌ Imagen muy grande (máx 5MB)", "error");
-    e.target.value = "";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const img = new Image();
-    img.onerror = () => {
-      showToast("❌ Imagen inválida", "error");
-      e.target.value = "";
-    };
-    img.onload = () => {
-      const maxDim = 1280, ratio = Math.min(1, maxDim / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio)), canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#0c0c12";
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-      const bytes = new Blob([dataUrl]).size;
-      if (bytes > 2 * 1024 * 1024) {
-        showToast("❌ La imagen sigue pesando más de 2MB tras comprimir. Prueba con otra.", "error");
-        e.target.value = "";
-        return;
-      }
-      try {
-        localStorage.setItem(BG_STORAGE_KEY, dataUrl);
-        aplicarFondoChat();
-        showToast("✅ Fondo aplicado y comprimido");
-      } catch (err) {
-        showToast("❌ No se pudo guardar: almacenamiento local lleno. Elimina el fondo actual o usa una imagen más pequeña.", "error");
-      }
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
   e.target.value = "";
+  if (!file) return;
+  let dataUrl;
+  try {
+    dataUrl = await comprimirFondo(file);
+  } catch (err) {
+    showToast(err.message, "error");
+    return;
+  }
+  try {
+    localStorage.setItem(BG_STORAGE_KEY, dataUrl);
+    aplicarFondoChat();
+    showToast("✅ Fondo aplicado y comprimido");
+  } catch {
+    showToast(ERROR_FONDO_LLENO, "error");
+  }
 });
+const DASH_BG_KEY = "sair1_dash_bg";
+function aplicarFondoMenu() {
+  const dash = document.getElementById("dashboard"), img = document.getElementById("dash-fondo-img");
+  if (!dash || !img) return;
+  let bg = null;
+  try {
+    bg = sanitizeImageUrl(localStorage.getItem(DASH_BG_KEY));
+  } catch {
+  }
+  dash.classList.toggle("con-fondo", !!bg);
+  if (bg) img.src = bg;
+  else img.removeAttribute("src");
+}
+function guardarFondoMenu(valor, aviso) {
+  try {
+    if (valor) localStorage.setItem(DASH_BG_KEY, valor);
+    else localStorage.removeItem(DASH_BG_KEY);
+  } catch {
+    showToast(ERROR_FONDO_LLENO, "error");
+    return;
+  }
+  aplicarFondoMenu();
+  if (aviso) showToast(aviso);
+}
+document.getElementById("dash-bg-upload")?.addEventListener("click", () => document.getElementById("dash-bg-file")?.click());
+document.getElementById("dash-bg-file")?.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    guardarFondoMenu(await comprimirFondo(file, 1600), "✅ Fondo del menú aplicado");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+document.getElementById("dash-bg-biblioteca")?.addEventListener("click", async () => {
+  let actual = null;
+  try {
+    actual = localStorage.getItem(DASH_BG_KEY);
+  } catch {
+  }
+  const ruta = await elegirDeBiblioteca("fondo", actual);
+  if (ruta) guardarFondoMenu(ruta, "✅ Fondo del menú aplicado");
+});
+document.getElementById("dash-bg-none")?.addEventListener("click", () => guardarFondoMenu(null, "Fondo del menú quitado"));
+document.getElementById("dash-fondo-img")?.addEventListener("error", () => {
+  let guardado = null;
+  try {
+    guardado = localStorage.getItem(DASH_BG_KEY);
+  } catch {
+  }
+  if (!guardado) return;
+  guardarFondoMenu(null);
+  showToast("❌ El fondo del menú no se pudo cargar y fue eliminado", "error");
+});
+aplicarFondoMenu();
 function cerrarVistaFondo() {
   const el = document.getElementById("fondo-vista");
   if (!el) return;

@@ -1,5 +1,8 @@
 let abortarGeneracion = null;
 let generacionCancelada = false;
+function textoDetenido(base) {
+  return typeof usaCR === "function" && usaCR() ? `${base} Los CR de esta respuesta ya se usaron.` : base;
+}
 let rateLimitRetryHandler = null;
 let streamTextoActual = "";
 let streamUltimoPintado = 0;
@@ -15,6 +18,7 @@ function empezarGeneracion() {
 }
 let detenerSalidaTimer = 0;
 function mostrarBotonDetener(v) {
+  document.querySelector("#chat-view .chat-main")?.classList.toggle("generando", !!v);
   if (!chatStopBtn) return;
   clearTimeout(detenerSalidaTimer);
   if (v) {
@@ -52,7 +56,7 @@ async function guardarRespuestaParcial(bubble) {
   const parcial = String(streamTextoActual || "").trim();
   if (!parcial) {
     if (bubble) bubble.remove();
-    showToast("⏹️ Generación detenida");
+    showToast(textoDetenido("⏹️ Generación detenida."));
     return;
   }
   try {
@@ -69,10 +73,10 @@ async function guardarRespuestaParcial(bubble) {
     historialTotalMensajes = Math.max(historialTotalMensajes + 1, historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length);
     chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
     renderizarChatPaginado();
-    showToast("⏹️ Generación detenida. Se guardó lo que se alcanzó a escribir.");
+    showToast(textoDetenido("⏹️ Generación detenida. Se guardó lo que se alcanzó a escribir."));
   } catch (err) {
     if (bubble) bubble.innerHTML = renderMarkdown(parcial);
-    showToast("⏹️ Generación detenida");
+    showToast(textoDetenido("⏹️ Generación detenida."));
   }
 }
 if (chatStopBtn) chatStopBtn.addEventListener("click", detenerGeneracion);
@@ -115,33 +119,19 @@ function aplicarVariantesUI(bubble, mensaje) {
 function actualizarBubbleVariante(bubble, mensaje) {
   const texto = contenidoVariante(mensaje);
   bubble.dataset.originalText = texto;
-  bubble.innerHTML = renderMarkdown(texto);
+  bubble.innerHTML = currentGrupo ? htmlBurbujaGrupo(bubble, texto) : renderMarkdown(texto);
   agregarBotones(bubble, "assistant");
   aplicarAvisoRespuestaIncompleta(bubble);
   aplicarVariantesUI(bubble, mensaje);
   pintarFijados(true);
 }
 async function persistirVariantes(mensaje) {
-  if (!variantesEnNube || !mensaje || !mensaje.id) return;
+  if (!mensaje || !mensaje.id) return;
   const variantes = variantesDe(mensaje), activa = indiceVariante(mensaje);
   if (!variantes.length) return;
   try {
     const { error } = await sbClient.rpc("guardar_variantes_mensaje", { p_mensaje_id: mensaje.id, p_variantes: variantes, p_variante_activa: activa });
-    if (!error) return;
-    if (error.code === "PGRST202" || error.code === "42883") {
-      const { error: directo } = await sbClient.from("mensajes").update({ variantes, variante_activa: activa, contenido: variantes[activa] }).eq("id", mensaje.id);
-      if (!directo) return;
-      if (directo.code === "42703") {
-        variantesEnNube = false;
-        return;
-      }
-      throw new Error(directo.message);
-    }
-    if (error.code === "42703") {
-      variantesEnNube = false;
-      return;
-    }
-    throw new Error(error.message);
+    if (error) throw new Error(error.message);
   } catch (err) {
     console.warn("⚠️ No se pudieron guardar las variantes:", err && err.message);
   }
@@ -198,6 +188,7 @@ function contarMensajesVisibles() {
   return historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
 }
 function puedeSeguirEscena() {
+  if (currentGrupo && !historialCompleto.some((m) => m.rol === "user" || m.rol === "assistant")) return true;
   for (let i = historialCompleto.length - 1; i >= 0; i--) {
     const m = historialCompleto[i];
     if (m?.rol === "user") return false;
@@ -214,6 +205,13 @@ function actualizarEstadoBotonEnviar() {
   chatSendBtn.title = seguir ? "Seguir: el personaje continúa la escena sin que escribas nada" : "";
 }
 async function seguirEscena() {
+  if (currentGrupo) {
+    if (!currentChatId || isStreaming || chatInput.value.trim() || !puedeSeguirEscena()) return;
+    if (!exigirCRGrupo()) return;
+    detenerDictado();
+    await ejecutarTurnoGrupo({ textoUsuario: null });
+    return;
+  }
   if (!currentChatId || isStreaming || !currentCharacter || chatInput.value.trim() || !puedeSeguirEscena()) return;
   if (!exigirIA()) return;
   detenerDictado();
@@ -258,7 +256,7 @@ function mostrarErrorEnBurbuja(bubbleIA, err, textoUsuario) {
   bubbleIA.appendChild(actionsDiv);
 }
 async function generarEnBurbuja(bubbleIA, historialProcesado, textoUsuario) {
-  const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, textoUsuario, currentCharacter.max_tokens || 4096);
+  const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, textoUsuario);
   return transmitirStream(bubbleIA, generator);
 }
 async function responderAlUltimoMensaje(bubbleIA, textoUsuario) {
@@ -290,13 +288,19 @@ async function restaurarTrasFallo(err, historialOriginal, contexto) {
   }
   if (generacionCancelada) {
     generacionCancelada = false;
-    showToast("⏹️ Generación detenida. La conversación quedó como estaba");
+    showToast(textoDetenido("⏹️ Generación detenida. La conversación quedó como estaba."));
     return true;
   }
   console.error(`Error al ${contexto}:`, err);
   return false;
 }
 async function reintentarRespuestaAsistente(bubbleIA, textoUsuario) {
+  if (currentGrupo) {
+    if (!currentChatId || isStreaming || !exigirCRGrupo()) return;
+    bubbleIA?.remove();
+    await ejecutarTurnoGrupo({ textoUsuario: textoUsuario || null });
+    return;
+  }
   if (!currentChatId || isStreaming || !textoUsuario) return;
   if (!exigirIA()) return;
   empezarGeneracion();
@@ -332,9 +336,10 @@ async function enviarMensaje() {
     showToast(`Mensaje demasiado largo (máx. ${MAX_MSG_LENGTH} caracteres)`, "error");
     return;
   }
-  if (!exigirIA()) return;
+  if (currentGrupo ? !exigirCRGrupo() : !exigirIA()) return;
   detenerDictado();
   document.getElementById("chat-empty")?.remove();
+  document.querySelector("#chat-messages .grupo-inicio")?.remove();
   const userBubble = agregarBubble(texto, "user");
   chatInput.value = "";
   chatInput.style.height = "auto";
@@ -354,6 +359,10 @@ async function enviarMensaje() {
     chatInput.style.height = "auto";
     chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
     actualizarEstadoBotonEnviar();
+    return;
+  }
+  if (currentGrupo) {
+    await ejecutarTurnoGrupo({ textoUsuario: texto });
     return;
   }
   await fijarVariantesElegidas();
@@ -480,11 +489,11 @@ function establecerHistorialChat(historial, opciones = {}) {
   historialCompleto = Array.isArray(historial) ? historial.slice() : [];
   historialTotalMensajes = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
   historialTieneMas = false;
-  historialEsLegacy = false;
   chatOffset = historialTotalMensajes;
   renderizarChatPaginado({ scrollToBottom: opciones.scrollToBottom !== false });
 }
 async function regenerarRespuesta(mensajeId, bubbleElement) {
+  if (currentGrupo) return regenerarMensajeGrupo(mensajeId, bubbleElement);
   if (isStreaming) {
     showToast("Espera a que termine la respuesta actual", "error");
     return;
@@ -557,6 +566,7 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
   }
 }
 async function guardarEdicionMensaje(bubble) {
+  if (currentGrupo) return guardarEdicionGrupo(bubble);
   if (isStreaming) return;
   const textarea = bubble.querySelector(".edit-textarea");
   const nuevoTexto = textarea?.value.trim();

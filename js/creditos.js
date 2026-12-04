@@ -1,6 +1,6 @@
 const CR_LS = { MOTOR: "sair1_motor_ia", MODELO: "sair1_cr_modelo" };
 const CR_PAGO_KEY = "sair1_cr_pago";
-const CR_COSTOS = { mensaje: 1, regenerar: 1, editar: 1, continuar: 1, historiador: 20, historiador_sigue: 3, recap: 8, diario: 8, generar_personaje: 3, resumen: 0 };
+const CR_COSTOS = { mensaje: 1, regenerar: 1, editar: 1, continuar: 1, historiador: 20, historiador_sigue: 3, recap: 8, diario: 8, generar_personaje: 3, resumen: 0, grupo_director: 1, grupo_personaje: 2 };
 const CR_MODELOS = { flash: "DeepSeek Flash", pro: "DeepSeek Pro" };
 const CR_MAX_CARACTERES = 88e3, CR_MAX_MENSAJES = 390;
 let crSaldo = { flash: 0, pro: 0, cargado: false };
@@ -175,7 +175,7 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false }) {
   const traducirAbort = () => {
     if (controller.signal.reason === "usuario") {
       generacionCancelada = true;
-      return new Error("Generación detenida.");
+      return new Error("Respuesta detenida. Los CR de esta respuesta ya se usaron.");
     }
     return new Error("Tiempo de espera agotado. La IA no respondió a tiempo.");
   };
@@ -446,7 +446,9 @@ const CR_ACCIONES = {
   recap: { uno: "recapitulación", varios: "recapitulaciones", ico: "🎬" },
   diario: { uno: "diario de personajes", varios: "diarios de personajes", ico: "📖" },
   generar_personaje: { uno: "personaje creado con IA", varios: "personajes creados con IA", ico: "✨" },
-  resumen: { uno: "resumen de memoria", varios: "resúmenes de memoria", ico: "🧠" }
+  resumen: { uno: "resumen de memoria", varios: "resúmenes de memoria", ico: "🧠" },
+  grupo_director: { uno: "turno de grupo", varios: "turnos de grupo", ico: "🎭" },
+  grupo_personaje: { uno: "respuesta en grupo", varios: "respuestas en grupo", ico: "👥" }
 };
 function diaRelativoCR(fecha) {
   const d = new Date(fecha), hoy = /* @__PURE__ */ new Date();
@@ -762,7 +764,7 @@ async function revisarComprasPendientesCR() {
   if (!currentUser || crPendientesRevisados === currentUser.id) return;
   crPendientesRevisados = currentUser.id;
   const desde = new Date(Date.now() - 3 * 24 * 36e5).toISOString();
-  const { data, error } = await sbClient.from("cr_compras").select("referencia").eq("user_id", currentUser.id).eq("estado", "pendiente").gt("creado_en", desde).limit(1);
+  const { data, error } = await sbClient.from("cr_compras").select("referencia").eq("user_id", currentUser.id).in("estado", ["pendiente", "rechazada", "expirada"]).gt("creado_en", desde).limit(1);
   if (error || !data?.length) return;
   try {
     const r = await jsonFuncionCR("cr-compra", { accion: "pendientes" });

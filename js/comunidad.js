@@ -246,12 +246,14 @@ async function abrirMetricas(dias) {
 <h3 class="met-titulo">Contenido</h3>
 <div class="met-grid">${tarjeta(t.personajes ?? 0, "Personajes", `${t.publicos ?? 0} públicos`)}${tarjeta(t.chats ?? 0, "Chats")}${tarjeta((t.mensajes ?? 0).toLocaleString("es-CO"), "Mensajes enviados", "solo los del usuario")}${tarjeta(sumar("registros"), `Registros en ${metricasDias} días`)}</div>
 <h3 class="met-titulo">Dinero</h3>
-<div class="met-grid">${tarjeta(copMetricas(t.ingresos_cop), "Ingresos", `${t.compras ?? 0} ${t.compras === 1 ? "compra aprobada" : "compras aprobadas"}`)}${tarjeta(usdMetricas(t.costo_api_usd), "Gasto en DeepSeek", `≈ ${copMetricas((Number(t.costo_api_usd) || 0) * DOLAR_COP_APROX)} COP`)}${tarjeta((t.cr_vendidos ?? 0).toLocaleString("es-CO"), "CR vendidos")}${tarjeta((t.cr_pendientes ?? 0).toLocaleString("es-CO"), "CR sin usar", "deuda vigente")}${tarjeta(`${t.regalos ?? 0} / ${t.regalos_limite ?? 10}`, "Regalos de bienvenida", `${(t.cr_regalados ?? 0).toLocaleString("es-CO")} CR regalados`)}</div>
+<div class="met-grid">${tarjeta(copMetricas(t.ingresos_cop), "Ingresos", `${t.compras ?? 0} ${t.compras === 1 ? "compra aprobada" : "compras aprobadas"}`)}${tarjeta(usdMetricas(t.costo_api_usd), "Gasto en DeepSeek", `≈ ${copMetricas((Number(t.costo_api_usd) || 0) * DOLAR_COP_APROX)} COP`)}${tarjeta((t.cr_vendidos ?? 0).toLocaleString("es-CO"), "CR vendidos")}${tarjeta((t.cr_pendientes ?? 0).toLocaleString("es-CO"), "CR sin usar", "deuda vigente")}${tarjeta(`${t.regalos ?? 0} / ${t.regalos_limite ?? 10}`, "Regalos de bienvenida", `${(t.cr_regalados ?? 0).toLocaleString("es-CO")} CR regalados`)}${tarjeta(usdMetricas(t.costo_24h_usd), "Gasto en 24 h", "DeepSeek, todas las cuentas")}${tarjeta(t.devueltos ?? 0, "Respuestas devueltas", `costaron ${usdMetricas(t.costo_devueltos_usd)}`)}</div>
+<h3 class="met-titulo">Base de datos</h3>
+<div class="met-grid">${tarjeta(`${t.db_mb ?? "?"} MB`, "Espacio usado", `de ${t.db_limite_mb ?? 500} MB del plan gratis (${Math.round((Number(t.db_mb) || 0) / (Number(t.db_limite_mb) || 500) * 100)} %)`)}</div>
 <h3 class="met-titulo">Día por día <small>(hora de Colombia)</small></h3>
-<div class="met-tabla-wrap"><table class="met-tabla"><thead><tr><th>Día</th><th>Registros</th><th>Mensajes</th><th>Chateando</th><th>Personajes</th><th>CR usados</th></tr></thead><tbody>${dias.map((d) => `<tr><td>${escapeHtml(fechaCortaMetricas(`${d.dia}T12:00:00`))}</td><td>${Number(d.registros) || 0}</td><td><span class="met-barrita" style="--p:${Math.round((Number(d.mensajes) || 0) / maxMensajes * 100)}%"></span>${Number(d.mensajes) || 0}</td><td>${Number(d.chateadores) || 0}</td><td>${Number(d.personajes) || 0}</td><td>${Number(d.cr_usados) || 0}</td></tr>`).join("")}</tbody></table></div>
+<div class="met-tabla-wrap"><table class="met-tabla"><thead><tr><th>Día</th><th>Registros</th><th>Mensajes</th><th>Chateando</th><th>Personajes</th><th>CR usados</th><th>Gasto API</th></tr></thead><tbody>${dias.map((d) => `<tr><td>${escapeHtml(fechaCortaMetricas(`${d.dia}T12:00:00`))}</td><td>${Number(d.registros) || 0}</td><td><span class="met-barrita" style="--p:${Math.round((Number(d.mensajes) || 0) / maxMensajes * 100)}%"></span>${Number(d.mensajes) || 0}</td><td>${Number(d.chateadores) || 0}</td><td>${Number(d.personajes) || 0}</td><td>${Number(d.cr_usados) || 0}</td><td>${escapeHtml(usdMetricas(d.costo_usd))}</td></tr>`).join("")}</tbody></table></div>
 <h3 class="met-titulo">Gasto por usuario</h3>
-<div class="met-tabla-wrap"><table class="met-tabla"><thead><tr><th>Usuario</th><th>Gasto API</th><th>CR usados</th><th>Pagó</th><th>Mensajes</th><th>Último</th></tr></thead><tbody>${usuarios.map((u) => `<tr><td class="met-usuario">${escapeHtml(u.username || "")}</td><td title="≈ ${escapeHtml(copMetricas((Number(u.costo_usd) || 0) * DOLAR_COP_APROX))} COP">${escapeHtml(usdMetricas(u.costo_usd))}</td><td>${Number(u.cr_usados) || 0}</td><td>${escapeHtml(copMetricas(u.pagado_cop))}</td><td>${Number(u.mensajes) || 0}</td><td>${escapeHtml(fechaCortaMetricas(u.ultimo_mensaje))}</td></tr>`).join("")}</tbody></table></div>
-<p class="met-pie">El gasto en COP es aproximado (dólar a ${copMetricas(DOLAR_COP_APROX)}). Actualizado ${escapeHtml(new Date(data.generado_en || Date.now()).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" }))}.</p>`;
+<div class="met-tabla-wrap"><table class="met-tabla"><thead><tr><th>Usuario</th><th>Gasto API</th><th>CR usados</th><th>Pagó</th><th>Mensajes</th><th>Devueltas</th><th>Último</th></tr></thead><tbody>${usuarios.map((u) => `<tr><td class="met-usuario">${escapeHtml(u.username || "")}</td><td title="≈ ${escapeHtml(copMetricas((Number(u.costo_usd) || 0) * DOLAR_COP_APROX))} COP">${escapeHtml(usdMetricas(u.costo_usd))}</td><td>${Number(u.cr_usados) || 0}</td><td>${escapeHtml(copMetricas(u.pagado_cop))}</td><td>${Number(u.mensajes) || 0}</td><td>${Number(u.devueltos) || 0}</td><td>${escapeHtml(fechaCortaMetricas(u.ultimo_mensaje))}</td></tr>`).join("")}</tbody></table></div>
+<p class="met-pie">El gasto en COP es aproximado (dólar a ${copMetricas(DOLAR_COP_APROX)}). El gasto en DeepSeek ya cuenta el precio fuera de hora pico. Actualizado ${escapeHtml(new Date(data.generado_en || Date.now()).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" }))}.</p>`;
   } catch (err) {
     cont.innerHTML = `<p class="reportes-vacio">❌ ${escapeHtml(err.message)}</p>`;
   }
@@ -578,7 +580,6 @@ document.getElementById("form-personaje").addEventListener("submit", async (e) =
       ejemplos: fd.get("ejemplos"),
       saludo: fd.get("saludo"),
       publico: document.getElementById("char-publico").checked,
-      max_tokens: 1024,
       themeColor: sanitizeThemeColor(document.getElementById("char-color").value || "#ff4d8f"),
       tags: etiquetasSeleccionadas(),
       intensidad: normalizarIntensidad(document.getElementById("char-intensidad").value)
@@ -937,16 +938,45 @@ let friendsSearchTimer = null;
 function mostrarPerfilPublico(user) {
   const cover = document.getElementById("public-profile-cover"), avatar = document.getElementById("public-profile-avatar"), name = document.getElementById("public-profile-name"), role = document.getElementById("public-profile-role"), description = document.getElementById("public-profile-description"), safeAvatar = sanitizeImageUrl(user.avatar_url), safeCover = sanitizeImageUrl(user.fondo_url), initial = (user.username || "U").charAt(0).toUpperCase();
   name.textContent = user.username || "Usuario";
-  role.textContent = (user.rol || "user").toUpperCase();
-  description.textContent = user.descripcion || "Este usuario aún no ha añadido una descripción.";
+  const rolVisible = { owner: "Owner", admin: "Admin" }[user.rol] || "";
+  role.textContent = rolVisible;
+  role.hidden = !rolVisible;
+  description.textContent = user.descripcion || "Todavía no escribió una descripción.";
   description.className = `public-profile-description${user.descripcion ? "" : " public-profile-empty"}`;
   avatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
   avatar.style.transform = "none";
   if (safeAvatar) avatar.querySelector("img").style.objectPosition = `${Number(user.avatar_pos_x) || 50}% ${Number(user.avatar_pos_y) || 50}%`;
   cover.style.backgroundImage = safeCover ? `url("${safeCover.replace(/"/g, "%22")}")` : "";
   cover.style.backgroundPosition = `${Number(user.fondo_pos_x) || 50}% ${Number(user.fondo_pos_y) || 50}%`;
+  cargarPersonajesDePerfil(user);
   openModal("public-profile-modal");
 }
+let perfilPersonajesTurno = 0;
+async function cargarPersonajesDePerfil(user) {
+  const sec = document.getElementById("public-profile-personajes"), cont = document.getElementById("public-profile-pjs");
+  if (!sec || !cont) return;
+  const turno = ++perfilPersonajesTurno;
+  sec.hidden = true;
+  cont.innerHTML = "";
+  if (!user?.user_id) return;
+  try {
+    const { data, error } = await sbClient.from("personajes").select("id,nombre,avatar_url,theme_color,descripcion_corta").eq("user_id", user.user_id).eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(12);
+    if (error || turno !== perfilPersonajesTurno || !data?.length) return;
+    document.getElementById("public-profile-personajes-titulo").textContent = data.length === 1 ? "Su personaje" : `Sus personajes (${data.length}${data.length === 12 ? "+" : ""})`;
+    cont.innerHTML = data.map((p) => {
+      const img = sanitizeImageUrl(p.avatar_url), nombre = escapeHtml(p.nombre || "Personaje");
+      return `<button type="button" class="public-profile-pj" data-id="${escapeHtml(p.id)}" style="--c:${sanitizeThemeColor(p.theme_color || "#a855f7")}" title="Chatear con ${nombre}"><span class="public-profile-pj-av">${img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : escapeHtml(nombre.charAt(0))}</span><span class="public-profile-pj-nombre">${nombre}</span></button>`;
+    }).join("");
+    sec.hidden = false;
+  } catch {
+  }
+}
+document.getElementById("public-profile-pjs")?.addEventListener("click", (e) => {
+  const b = e.target.closest(".public-profile-pj");
+  if (!b) return;
+  closeModal("public-profile-modal");
+  abrirChatConPersonaje(b.dataset.id);
+});
 async function abrirPerfilBuscado(username) {
   try {
     const { data, error } = await sbClient.rpc("buscar_usuarios", { p_busqueda: username });
@@ -1027,7 +1057,7 @@ document.getElementById("characters-container").addEventListener("click", (e) =>
   const card = e.target.closest(".persona-card[data-username]");
   if (card) abrirPerfilBuscado(card.dataset.username);
 });
-const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), previas: new Map(), autores: new Map(), usuario: null };
+const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), grupos: new Map(), previas: new Map(), autores: new Map(), usuario: null };
 function textoPreviaMisChats(texto, personaje) {
   const limpio = String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, userRoleName || userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas").replace(/[*_~`>#]+/g, "").replace(/\s+/g, " ").trim();
   return limpio.length > 110 ? limpio.slice(0, 110).trimEnd() + "…" : limpio;
@@ -1050,24 +1080,35 @@ async function cargarMisChats() {
   if (!currentUser || !sbClient) return;
   const peticion = ++misChatsEstado.peticion;
   try {
-    const columnas = titulosEnNube ? "id,personaje_id,actualizado_en,titulo" : "id,personaje_id,actualizado_en";
-    const { data: chats, error } = await sbClient.from("chats").select(columnas).eq("user_id", currentUser.id).order("actualizado_en", { ascending: false }).limit(400);
+    const { data: chats, error } = await sbClient.from("chats").select("id,personaje_id,grupo_id,actualizado_en,titulo").eq("user_id", currentUser.id).order("actualizado_en", { ascending: false }).limit(400);
     if (error) throw error;
     const grupos = new Map();
     for (const c of chats || []) {
-      const g = grupos.get(c.personaje_id);
+      const clave = c.personaje_id || (c.grupo_id ? `g:${c.grupo_id}` : "");
+      if (!clave) continue;
+      const g = grupos.get(clave);
       if (g) g.n++;
-      else grupos.set(c.personaje_id, { personajeId: c.personaje_id, n: 1, ultimo: c });
+      else grupos.set(clave, { personajeId: c.personaje_id || null, grupoId: c.personaje_id ? null : c.grupo_id, n: 1, ultimo: c });
     }
     if (misChatsEstado.usuario !== currentUser.id) {
       misChatsEstado.usuario = currentUser.id;
       misChatsEstado.personajes.clear();
+      misChatsEstado.grupos.clear();
       misChatsEstado.previas.clear();
       misChatsEstado.autores.clear();
     }
     const conocidos = misChatsEstado.personajes;
     for (const p of CACHE.personajes || []) if (p?.id) conocidos.set(p.id, p);
-    const faltan = [...grupos.keys()].filter((id) => !conocidos.has(id));
+    const gruposConocidos = misChatsEstado.grupos;
+    if (gruposCache.usuario === currentUser.id) for (const gr of gruposCache.lista) gruposConocidos.set(gr.id, gr);
+    const faltanGrupos = [...grupos.values()].filter((g) => g.grupoId && !gruposConocidos.has(g.grupoId)).map((g) => g.grupoId);
+    if (faltanGrupos.length) {
+      const r = await sbClient.from("grupos").select("id,nombre,miembros").in("id", faltanGrupos);
+      if (r.error) throw r.error;
+      for (const gr of r.data || []) gruposConocidos.set(gr.id, gr);
+    }
+    const idsMiembros = [...grupos.values()].flatMap((g) => g.grupoId ? (gruposConocidos.get(g.grupoId)?.miembros || []).map((m) => m.id) : []);
+    const faltan = [...new Set([...[...grupos.values()].filter((g) => g.personajeId).map((g) => g.personajeId), ...idsMiembros])].filter((id) => !conocidos.has(id));
     if (faltan.length) {
       const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico").in("id", faltan);
       if (r.error) throw r.error;
@@ -1076,6 +1117,10 @@ async function cargarMisChats() {
     if (peticion !== misChatsEstado.peticion) return;
     const claveP = (g) => `${g.ultimo.id}|${g.ultimo.actualizado_en || ""}`;
     const armar = () => [...grupos.values()].map((g) => {
+      if (g.grupoId) {
+        const grupo = gruposConocidos.get(g.grupoId) || null;
+        return { ...g, grupo, miembros: (grupo?.miembros || []).map((m) => conocidos.get(m.id)).filter(Boolean), personaje: null, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: "" };
+      }
       const personaje = conocidos.get(g.personajeId) || null;
       return { ...g, personaje, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: personaje && personaje.user_id !== currentUser.id ? misChatsEstado.autores.get(personaje.user_id) || "" : "" };
     });
@@ -1111,7 +1156,7 @@ function pintarMisChats() {
     return;
   }
   const q = normalizarParaBuscar(misChatsEstado.q);
-  const lista = q ? todos.filter((g) => normalizarParaBuscar(g.personaje?.nombre || "").includes(q)) : todos;
+  const lista = q ? todos.filter((g) => [g.personaje?.nombre, g.grupo?.nombre, ...(g.miembros || []).map((p) => p.nombre)].some((n) => normalizarParaBuscar(n || "").includes(q))) : todos;
   if (!lista.length) {
     out.innerHTML = '<div class="personas-vacio"><strong>Ningún personaje coincide</strong>Prueba con otra parte del nombre.</div>';
     return;
@@ -1119,6 +1164,11 @@ function pintarMisChats() {
   out.innerHTML = lista.map((g, i) => {
     const p = g.personaje, cuando = tiempoRelativoAnuncio(g.ultimo.actualizado_en);
     const chats = `${g.n} ${g.n === 1 ? "chat" : "chats"}`;
+    if (g.grupoId && g.grupo) {
+      const nombreG = escapeHtml(g.grupo.nombre || "Grupo");
+      const previaG = g.previa ? `${g.previa.rol === "user" ? '<span class="mischat-tu">Tú:</span> ' : ""}${escapeHtml(textoPreviaMisChats(g.previa.contenido, ""))}` : escapeHtml(textoListaNombres(g.miembros.map((pj) => pj.nombre || "Personaje")));
+      return `<div class="mischat" style="animation-delay:${Math.min(i, 8) * 30}ms"><button type="button" class="mischat-abrir" data-grupo="${escapeHtml(g.grupoId)}" aria-label="Ver tus chats del grupo ${nombreG}"><span class="mischat-avatar mischat-avatar-grupo">${htmlMosaicoGrupo(g.miembros)}</span><span class="mischat-cuerpo"><span class="mischat-fila"><strong class="mischat-nombre">${nombreG}</strong><time datetime="${escapeHtml(g.ultimo.actualizado_en || "")}">${escapeHtml(cuando)}</time></span><span class="mischat-previa">${previaG}</span><span class="mischat-meta"><span>${escapeHtml(chats)}</span><span>Grupo</span></span></span></button><button type="button" class="btn btn-primary btn-small mischat-seguir" data-grupo="${escapeHtml(g.grupoId)}" data-chat="${escapeHtml(g.ultimo.id)}">${ICONOS.chat}<span>Continuar</span></button></div>`;
+    }
     if (!p) {
       return `<div class="mischat no-disponible" style="animation-delay:${Math.min(i, 8) * 30}ms"><span class="mischat-avatar">?</span><span class="mischat-cuerpo"><span class="mischat-fila"><strong class="mischat-nombre">Personaje no disponible</strong><time>${escapeHtml(cuando)}</time></span><span class="mischat-previa">Su creador lo hizo privado o lo eliminó, o está en revisión. Tus ${escapeHtml(chats)} siguen guardados.</span></span></div>`;
     }
@@ -1131,10 +1181,15 @@ function pintarMisChats() {
 }
 document.getElementById("characters-container").addEventListener("click", async (e) => {
   const seguir = e.target.closest(".mischat-seguir[data-chat]");
-  const abrir = seguir || e.target.closest(".mischat-abrir[data-personaje]");
+  const abrir = seguir || e.target.closest(".mischat-abrir[data-personaje], .mischat-abrir[data-grupo]");
   if (!abrir || abrir.disabled) return;
   abrir.disabled = true;
   try {
+    if (abrir.dataset.grupo) {
+      await abrirChatGrupo(abrir.dataset.grupo);
+      if (seguir && currentGrupo?.id === abrir.dataset.grupo && currentChatId !== seguir.dataset.chat) await seleccionarChat(seguir.dataset.chat);
+      return;
+    }
     await abrirChatConPersonaje(abrir.dataset.personaje);
     if (seguir && currentCharacter?.id === seguir.dataset.personaje) await seleccionarChat(seguir.dataset.chat);
   } finally {
@@ -1234,6 +1289,11 @@ document.querySelectorAll(".dashboard-tab").forEach((tab) => {
       subtitle.textContent = "Retoma tus historias justo donde las dejaste";
       btnNuevo.style.display = "none";
       renderMisChats();
+    } else if (currentView === "grupos") {
+      title.textContent = "Grupos";
+      subtitle.textContent = "Varios personajes en la misma historia, cada uno con su propia mente";
+      btnNuevo.style.display = "none";
+      renderGrupos();
     } else if (currentView === "personas") {
       title.textContent = "Personas";
       subtitle.textContent = "Encuentra a otros roleros de SAIR y mira sus perfiles";
@@ -1249,6 +1309,7 @@ document.querySelectorAll(".dashboard-tab").forEach((tab) => {
 });
 async function abrirChatConPersonaje(personajeId) {
   guardarBorradorAhora();
+  salirModoGrupo();
   try {
     currentCharacter = await obtenerPersonaje(personajeId);
     cargarLorebook(currentCharacter.id).catch((err) => console.warn("⚠️ Lorebook:", err));
@@ -1275,6 +1336,7 @@ async function abrirChatConPersonaje(personajeId) {
     const chatViewEl = document.getElementById("chat-view");
     chatViewEl.style.setProperty("--pink", themeColor);
     chatViewEl.style.setProperty("--pink-glow", glowColor);
+    aplicarAvataresMensajes();
     chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${themeColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
     chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${hoverColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
     aplicarFondoChat();
@@ -1312,8 +1374,7 @@ function pintarListaChats() {
       if (await confirmarSAIR("¿Eliminar este chat?", "Se borran sus mensajes, notas y diario. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) {
         try {
           await eliminarChat(btn.dataset.id);
-          borrarNotasRolLocal(btn.dataset.id);
-          borrarDiarioLocal(btn.dataset.id);
+          borrarDatosLocalesChat(btn.dataset.id);
           if (currentChatId === btn.dataset.id) {
             currentChatId = null;
             notasRolCache = { chatId: null, texto: "" };
@@ -1357,6 +1418,7 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
   cargarNotasRol(chatId);
   prepararDiarioLocal(chatId);
   cargarFijados(chatId);
+  if (currentGrupo) cargarMentesGrupo(chatId);
   document.querySelectorAll(".chat-list-item").forEach((i) => {
     i.classList.toggle("active", i.dataset.id === chatId);
   });
@@ -1365,7 +1427,6 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
     historialCompleto = historialConocido.slice();
     historialTotalMensajes = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
     historialTieneMas = false;
-    historialEsLegacy = false;
     chatOffset = historialTotalMensajes;
     renderizarChatPaginado();
     avisarResumenPendiente(chatId, historialCompleto);
@@ -1385,7 +1446,6 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
     historialCompleto = mensajes;
     historialTotalMensajes = resultadoInicial.totalMensajes;
     historialTieneMas = resultadoInicial.hasMore;
-    historialEsLegacy = resultadoInicial.usandoLegacy;
     chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
     renderizarChatPaginado();
     avisarResumenPendiente(chatId);
@@ -1435,6 +1495,7 @@ document.getElementById("chat-back-btn").addEventListener("click", () => {
   document.body.style.overflow = "";
   currentCharacter = null;
   currentChatId = null;
+  salirModoGrupo();
   renderCharacters();
 });
 document.getElementById("btn-immersive").addEventListener("click", () => {
@@ -1600,7 +1661,6 @@ async function cargarMensajesAnteriores() {
     historialCompleto = [...resumen ? [resumen] : [], ...anterioresUnicos, ...actuales];
     historialTotalMensajes = resultado.totalMensajes;
     historialTieneMas = resultado.hasMore && anterioresUnicos.length > 0;
-    historialEsLegacy = resultado.usandoLegacy;
     chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
   } catch (err) {
     console.error("Error cargando mensajes anteriores:", err);
@@ -1630,6 +1690,7 @@ function renderizarChatPaginado(opciones = {}) {
     if (!historialCargandoMas) loadMore.addEventListener("click", cargarMensajesAnteriores);
     fragment.appendChild(loadMore);
   }
+  if (currentGrupo && !mensajesAMostrar.length && !historialTieneMas) fragment.appendChild(tarjetaInicioGrupo());
   mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
   messages.appendChild(fragment);
   pintarFijados(true);
@@ -1645,7 +1706,7 @@ function agregarBubble(texto, rol, conTyping = false, mensajeId = null, autoScro
   if (mensajeId) div.dataset.mensajeId = mensajeId;
   if (conTyping) div.innerHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
   else {
-    div.innerHTML = rol === "assistant" ? renderMarkdown(texto) : escapeHtml(texto);
+    div.innerHTML = rol === "assistant" ? currentGrupo ? htmlBurbujaGrupo(div, texto) : renderMarkdown(texto) : renderTextoUsuario(texto);
     div.dataset.originalText = texto;
     agregarBotones(div, rol);
     aplicarAvisoRespuestaIncompleta(div);
@@ -1663,7 +1724,7 @@ function agregarBotones(bubble, rol) {
   let buttonsHTML = "";
   buttonsHTML += `<button type="button" class="btn-message btn-copy" title="Copiar mensaje"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copiar</button>`;
   buttonsHTML += `<button type="button" class="btn-message btn-delete-msg" title="Eliminar mensaje" aria-label="Eliminar este mensaje"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Eliminar</button>`;
-  const esAvisoNormas = rol === "assistant" && razonAvisoNormas(bubble.dataset.originalText) !== null;
+  const esAvisoNormas = rol === "assistant" && razonAvisoNormas(currentGrupo ? autorMensajeGrupo(bubble.dataset.originalText).texto : bubble.dataset.originalText) !== null;
   if (!esAvisoNormas && bubble.dataset.mensajeId) {
     const fijado = estaFijado(bubble.dataset.mensajeId);
     buttonsHTML += `<button type="button" class="btn-message btn-pin" aria-pressed="${fijado}" title="${fijado ? "Quitar de los mensajes fijados" : "Fijar: la IA lo recordará siempre, tal cual"}"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"></path><line x1="12" y1="14" x2="12" y2="21"></line></svg><span class="btn-pin-texto">${fijado ? "Fijado" : "Fijar"}</span></button>`;

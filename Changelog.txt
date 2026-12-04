@@ -1,5 +1,43 @@
 SAIR — Changelog
 
+[6.0] — 2026-12-03
+
+✨ Novedades
+- 👥 Llegan los Grupos, exclusivos de Créditos de Rol: junta de 2 a 5 personajes en la misma historia. Cada uno piensa por su cuenta, decide si habla y le responde a quien quiera, sea a ti o a los demás.
+- 📖 Diarios secretos: cada personaje del grupo escribe su propio diario mientras habla, con cómo se siente, qué quiere y qué piensa de cada uno. Solo tú lo puedes leer.
+- 🎚️ En cada grupo eliges cuánto habla cada personaje, qué relación tienen entre ellos (amigos, pareja, rivales, se odian, no se conocen…) y cuántos pueden responder por turno.
+- 🪪 Perfiles renovados: ahora editas tu perfil sobre tu propio perfil, con los botones encima de la portada y junto a tu foto, y en el perfil de otra persona aparecen sus personajes públicos para chatear con ellos de un toque.
+- 🐍 Llega SAIR6: una puesta a punto por dentro para que todo vaya más ligero.
+- ⚡ La app va más fluida mientras el personaje escribe, sobre todo en el celular.
+- 📝 Al crear un chat nuevo con un personaje, tus Notas para Rol del chat anterior se copian solas.
+- 🖼️ Ahora puedes ponerle fondo al menú principal: sube tu imagen o elige una de la Biblioteca en Ajustes.
+- 💬 La barra para escribir se rediseñó, en el celular y en el computador: más cómoda, con el texto arriba y los botones abajo, y crece mientras escribes.
+- 🧰 Las herramientas de la historia en el celular se ven más ordenadas, con una breve descripción de cada una, y puedes cerrarlas deslizando hacia abajo.
+- 🎭 Los personajes hablan como gente de verdad: frases naturales, sin diálogos de película ni de guion, y cada uno conserva su personalidad durante todo el chat, aunque esté nervioso, enamorado o pase algo grande. Funciona igual con un adolescente, una guerrera, un villano o una vampira.
+- 🧠 La memoria del chat ya no cambia cómo es cada personaje: su forma de ser sale siempre de su ficha, y la memoria guarda quién hizo y dijo cada cosa y quién tiene cada objeto.
+- 🖼️ Cada mensaje muestra la foto y el nombre de quien habla: la del personaje en sus mensajes y la tuya en los tuyos, también en los grupos.
+- 💬 Tus chats de grupo aparecen en «Mis chats» para retomarlos de un toque.
+- 💸 En un grupo, si nombras a todos los que quieres que respondan, el turno cuesta 1 CR menos.
+
+🔧 Arreglos
+- Algunos errores aparecían como «Error de permisos» aunque el problema fuera otro. Ahora ves el error real.
+- Al borrar un chat o un personaje también se borra lo que quedaba guardado en tu dispositivo: mensajes fijados, borradores y notas.
+- Abrir un chat es un poco más rápido.
+- El fondo del chat ya no se corta encima de la barra para escribir.
+- En el modo inmersivo, la barra para escribir se ve bien aunque el fondo sea muy claro o muy cargado.
+- El dictado por voz entiende mejor el español de tu país, y si algo falla te dice qué pasó y cómo arreglarlo.
+- Los personajes ya no confunden lo que haces tú con lo que hace otro personaje, ni se pierden con quién tiene cada cosa.
+- Si el saludo pone el nombre antes de lo que dice cada personaje («Lily: …»), las respuestas siguen igual.
+- Las acciones que escribes entre *asteriscos* en tus mensajes ahora se ven en cursiva, igual que las del personaje.
+- El nombre del personaje ya no se monta encima de la primera línea de su mensaje.
+- La lista de chats ya no muestra la memoria con símbolos raros: ahora resume en qué momento va la historia.
+- En el celular, los mensajes ya no se ven por detrás del nombre del personaje arriba, y el aviso para instalar la app ya no tapa la barra para escribir.
+- En los grupos, cada personaje conserva su personalidad aunque la memoria del chat se haya resumido.
+- En los grupos, los personajes ya no mezclan la escena con la historia de su chat a solas (por ejemplo, creer que están en su casa cuando el grupo está en otro lugar).
+- En los grupos, los personajes se fijan mejor en quién tiene cada cosa, y si nombras a varios responden en el orden en que los nombraste.
+- La foto de un grupo arriba del chat ya no se ve apretada: ahora es un mosaico con las fotos de sus personajes.
+- Si falla la elección de quién habla en un grupo, la escena sigue igual en vez de mostrar un error.
+
 [5.9] — 2026-12-03
 
 ✨ Novedades

@@ -540,7 +540,12 @@ function detenerDictado() {
     actualizarBotonMic(false);
   }
 }
-function alternarDictado() {
+function idiomaDictado() {
+  const idioma = String(navigator.language || "").trim();
+  if (/^es-(ES|MX|US|CO|AR|CL|PE|VE|EC|GT|CR|PA|DO|PR|BO|UY|PY|SV|HN|NI)$/i.test(idioma)) return idioma;
+  return /^es/i.test(idioma) ? "es-US" : "es-ES";
+}
+function alternarDictado(idiomaForzado) {
   if (dictado) {
     dictado.stop();
     return;
@@ -548,7 +553,7 @@ function alternarDictado() {
   if (!Reconocimiento) return;
   detenerLectura();
   const rec = new Reconocimiento();
-  rec.lang = /^es/i.test(navigator.language || "") ? navigator.language : "es-ES";
+  rec.lang = typeof idiomaForzado === "string" ? idiomaForzado : idiomaDictado();
   rec.interimResults = true;
   rec.continuous = !/Android/i.test(navigator.userAgent);
   const base = chatInput.value, sep = base && !/\s$/.test(base) ? " " : "";
@@ -559,8 +564,21 @@ function alternarDictado() {
     chatInput.dispatchEvent(new Event("input", { bubbles: true }));
   };
   rec.onerror = (e) => {
-    const avisos = { "not-allowed": "Permite el acceso al micrófono para dictar", "service-not-allowed": "Permite el acceso al micrófono para dictar", "network": "El dictado necesita conexión y un navegador compatible (Chrome o Edge)", "no-speech": "No se oyó nada. Inténtalo de nuevo", "audio-capture": "No se encontró ningún micrófono" };
-    if (avisos[e.error]) showToast("🎤 " + avisos[e.error], "error");
+    if (e.error === "aborted") return;
+    if (e.error === "language-not-supported" && rec.lang !== "es-ES") {
+      rec.onend = null;
+      if (dictado === rec) dictado = null;
+      actualizarBotonMic(false);
+      setTimeout(() => alternarDictado("es-ES"), 0);
+      return;
+    }
+    if (e.error === "network" && navigator.onLine !== false) {
+      if (micBtn) micBtn.hidden = true;
+      showToast("🎤 Este navegador no tiene servicio de dictado por voz. Usa Chrome o Edge para dictar", "error");
+      return;
+    }
+    const avisos = { "not-allowed": "Permite el micrófono para dictar: toca el candado junto a la dirección de la página", "service-not-allowed": "Permite el micrófono para dictar: toca el candado junto a la dirección de la página", "network": "Sin conexión: el dictado necesita internet", "no-speech": "No se oyó nada. Inténtalo de nuevo", "audio-capture": "No se encontró ningún micrófono", "language-not-supported": "Este navegador no puede dictar en español" };
+    showToast("🎤 " + (avisos[e.error] || "No se pudo usar el dictado. Inténtalo de nuevo"), "error");
   };
   rec.onend = () => {
     if (dictado === rec) {

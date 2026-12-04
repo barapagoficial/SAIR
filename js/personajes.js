@@ -45,14 +45,14 @@ async function crearPersonaje(datos) {
   const system_prompt = construirSystemPrompt(datos);
   let avatar_url = await procesarAvatar();
   if (avatar_url === void 0) avatar_url = null;
-  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: 1024, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((p) => sbClient.from("personajes").insert(p).select().single(), payload));
 }
 async function actualizarPersonaje(id, datos) {
   if (!currentUser) throw new Error("No hay sesión");
   const system_prompt = construirSystemPrompt(datos);
   const avatar_url = await procesarAvatar();
-  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, max_tokens: 1024, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   if (avatar_url !== void 0) updates.avatar_url = avatar_url;
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((u) => sbClient.from("personajes").update(u).eq("id", id).eq("user_id", currentUser.id).select().single(), updates));
 }
@@ -258,8 +258,14 @@ async function obtenerPersonaje(id) {
 }
 async function eliminarPersonaje(id) {
   return ejecutarConRefresh(async () => {
+    const { data: chats } = await sbClient.from("chats").select("id").eq("user_id", currentUser.id).eq("personaje_id", id);
     const { error } = await sbClient.from("personajes").delete().eq("id", id).eq("user_id", currentUser.id);
     if (error) throw new Error(error.message);
+    (chats || []).forEach((c) => borrarDatosLocalesChat(c.id));
+    try {
+      localStorage.removeItem("sair1_lorebook_" + id);
+    } catch {
+    }
     return true;
   });
 }
@@ -293,6 +299,11 @@ async function crearNuevoChat(personajeId, historialInicial = []) {
       const { data: personaje, error: pError } = await sbClient.from("personajes").select("id").or(`publico.eq.true,user_id.eq.${currentUser.id}`).eq("id", personajeId).single();
       if (pError || !personaje) throw new Error("No tienes permiso para chatear con este personaje");
     }
+    if (currentGrupo && String(personajeId) === String(currentGrupo.id)) {
+      const { data: dataGrupo, error: errorGrupo } = await sbClient.from("chats").insert({ user_id: currentUser.id, grupo_id: personajeId, historial: [] }).select().single();
+      if (errorGrupo) throw new Error(traducirErrorGrupo(errorGrupo));
+      return dataGrupo;
+    }
     const { data, error } = await sbClient.from("chats").insert({ user_id: currentUser.id, personaje_id: personajeId, historial: [] }).select().single();
     if (error) throw new Error(error.message);
     if (historialInicial.length) {
@@ -303,14 +314,8 @@ async function crearNuevoChat(personajeId, historialInicial = []) {
 }
 async function listarChats(personajeId) {
   return ejecutarConRefresh(async () => {
-    const conTitulo = "id,creado_en,actualizado_en,resumen,resumen_version,formato_version,personaje_id,titulo";
-    const sinTitulo = "id,creado_en,actualizado_en,resumen,resumen_version,formato_version,personaje_id";
-    const consulta = (columnas) => sbClient.from("chats").select(columnas).eq("user_id", currentUser.id).eq("personaje_id", personajeId).order("actualizado_en", { ascending: false });
-    let { data, error } = await consulta(titulosEnNube ? conTitulo : sinTitulo);
-    if (error && error.code === "42703" && titulosEnNube) {
-      titulosEnNube = false;
-      ({ data, error } = await consulta(sinTitulo));
-    }
+    const consulta = sbClient.from("chats").select("id,creado_en,actualizado_en,resumen,resumen_version,personaje_id,titulo").eq("user_id", currentUser.id);
+    const { data, error } = await (currentGrupo && String(personajeId) === String(currentGrupo.id) ? consulta.eq("grupo_id", personajeId) : consulta.eq("personaje_id", personajeId)).order("actualizado_en", { ascending: false });
     if (error) throw new Error(error.message);
     return data || [];
   });
@@ -319,19 +324,16 @@ function tituloChat(chat) {
   return chat && chat.titulo && chat.titulo.trim() || `Chat ${String(chat && chat.id || "").substring(0, 6)}`;
 }
 function vistaPreviaChat(chat) {
-  const resumen = separarMarcaResumen(chat && chat.resumen || "").texto.replace(/\s+/g, " ").trim();
+  const texto = separarMarcaResumen(chat && chat.resumen || "").texto;
+  const seccion = (titulo) => (texto.match(new RegExp(`##\\s*${titulo}[^\\n]*\\n([\\s\\S]*?)(?=\\n##|$)`, "i")) || [])[1] || "";
+  const resumen = reemplazarUserEnTexto(seccion("Ahora mismo") || seccion("Historia") || texto).replace(/\{\{user\}\}/gi, "tú").replace(/[#*_>]+/g, "").replace(/\s+/g, " ").trim();
   return resumen ? resumen.slice(0, 90) : "Aún sin resumen";
 }
 async function guardarTituloChat(chatId, titulo) {
   const limpio = String(titulo || "").trim().slice(0, 80);
   try {
     const { error } = await sbClient.rpc("renombrar_chat", { p_chat_id: chatId, p_titulo: limpio });
-    if (error && !(error.code === "PGRST202" || error.code === "42883" || error.code === "42703")) throw new Error(error.message);
-    if (error) {
-      const { error: directo } = await sbClient.from("chats").update({ titulo: limpio || null }).eq("id", chatId).eq("user_id", currentUser.id);
-      if (directo) throw new Error("No se pudo guardar el título");
-      titulosEnNube = true;
-    }
+    if (error) throw new Error("No se pudo guardar el título");
     const chat = chatsCache.find((c) => c.id === chatId);
     if (chat) chat.titulo = limpio || null;
     showToast(limpio ? "✅ Chat renombrado" : "✅ Título restablecido");
@@ -386,26 +388,15 @@ async function cargarHistorialChat(chatId, opciones = {}) {
   const limite = Math.max(1, Math.min(Number(opciones.limit) || CHAT_LIMITE, 100));
   const offset = Math.max(0, Number(opciones.offset) || 0);
   return ejecutarConRefresh(async () => {
-    const { data: chat, error: chatError } = await sbClient.from("chats").select("resumen,resumen_version,formato_version").eq("id", chatId).eq("user_id", currentUser.id).single();
+    const { data: chat, error: chatError } = await sbClient.from("chats").select("resumen,resumen_version").eq("id", chatId).eq("user_id", currentUser.id).single();
     if (chatError) throw new Error(chatError.message);
-    let rows = [], totalMensajes = 0, usandoLegacy = false;
-    let historialLegacy = null;
-    const versionFormato = Number(chat?.formato_version || 0);
-    if (versionFormato < 2) {
-      const { data: legacyRow } = await sbClient.from("chats").select("historial").eq("id", chatId).eq("user_id", currentUser.id).single();
-      historialLegacy = Array.isArray(legacyRow?.historial) ? legacyRow.historial : null;
-    }
-    const columnasMensajes = () => variantesEnNube ? COLS_MENSAJE_VARIANTES : COLS_MENSAJE_BASE;
+    let rows = [], totalMensajes = 0;
     const consultaMensajes = (columnas, extra) => {
       const q = sbClient.from("mensajes").select(columnas, extra).eq("chat_id", chatId);
       return paginado ? q.order("orden", { ascending: false, nullsFirst: false }).order("creado_en", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).range(offset, offset + limite - 1) : q.order("orden", { ascending: true, nullsFirst: false }).order("creado_en", { ascending: true }).order("id", { ascending: true });
     };
     const extraSelect = paginado ? { count: "exact" } : {};
-    let { data: filas, count, error: messagesError } = await consultaMensajes(columnasMensajes(), extraSelect);
-    if (messagesError && messagesError.code === "42703" && variantesEnNube) {
-      variantesEnNube = false;
-      ({ data: filas, count, error: messagesError } = await consultaMensajes(COLS_MENSAJE_BASE, extraSelect));
-    }
+    const { data: filas, count, error: messagesError } = await consultaMensajes(COLS_MENSAJE_VARIANTES, extraSelect);
     if (messagesError) throw new Error(messagesError.message);
     rows = filas || [];
     if (paginado) {
@@ -413,15 +404,6 @@ async function cargarHistorialChat(chatId, opciones = {}) {
       totalMensajes = Number.isFinite(count) ? count : offset + rows.length;
     } else {
       totalMensajes = rows.length;
-    }
-    if (rows.length === 0 && Array.isArray(historialLegacy) && versionFormato < 2) {
-      const legacyMessages = historialLegacy.filter((m) => m && ["user", "assistant"].includes(m.rol));
-      totalMensajes = legacyMessages.length;
-      usandoLegacy = true;
-      if (paginado) {
-        const fin = Math.max(totalMensajes - offset, 0);
-        rows = legacyMessages.slice(Math.max(fin - limite, 0), fin);
-      } else rows = legacyMessages;
     }
     let mensajes = rows.map((m) => {
       const item = { id: m.id, rol: m.rol, contenido: m.contenido, creado_en: m.creado_en, orden: m.orden };
@@ -431,15 +413,14 @@ async function cargarHistorialChat(chatId, opciones = {}) {
       }
       return item;
     });
-    const resumenLegacy = Array.isArray(historialLegacy) ? historialLegacy.find((m) => m?.rol === "summary") : null;
-    const resumen = chat?.resumen || resumenLegacy?.contenido;
+    const resumen = chat?.resumen;
     if (resumen) {
       const { texto: resumenTexto, hasta: resumenHasta } = separarMarcaResumen(resumen);
-      mensajes = [{ id: `summary-${chat.resumen_version || resumenLegacy?.summary_version || 1}`, rol: "summary", contenido: resumenTexto, hasta: resumenHasta, summary_version: chat.resumen_version || resumenLegacy?.summary_version || 1, orden: 0 }, ...mensajes];
+      mensajes = [{ id: `summary-${chat.resumen_version || 1}`, rol: "summary", contenido: resumenTexto, hasta: resumenHasta, summary_version: chat.resumen_version || 1, orden: 0 }, ...mensajes];
     }
     const historialGemini = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant").map((m) => ({ role: m.rol === "assistant" ? "model" : "user", parts: [{ text: m.contenido }] }));
     const hasMore = paginado && rows.length > 0 && offset + rows.length < totalMensajes;
-    return { mensajes, historialGemini, totalMensajes, hasMore, offset, limit: limite, paginado, usandoLegacy };
+    return { mensajes, historialGemini, totalMensajes, hasMore, offset, limit: limite, paginado };
   });
 }
 async function cargarHistorialCompleto(chatId) {
@@ -499,37 +480,59 @@ function normasComunidadGemini(publico, adulto) {
   ].join("\n");
 }
 function instruccionLargoRespuesta() {
-  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras, máximo 2 párrafos cortos, frases cortas. Con chispa: que la emoción se note en el cuerpo y en la voz (titubeos y pausas si hay nervios) y algo nuevo que mueva la escena. Prohibido repetir gestos, sensaciones o frases de respuestas anteriores. Sin preguntas ni muletillas («¿eh?», «¿no?», «¿sí?») salvo que de verdad hagan falta: termina en una acción, un gesto o una frase dicha. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino de tú: nunca «vale», «tío», «vosotros» ni voseo («vos», «pasá», «tenés», «sabés»). Narra en la misma persona gramatical que el saludo inicial (si el saludo dice «se acerca», no escribas «me acerco»). Termina siempre con una frase completa.";
+  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras, máximo 2 párrafos cortos, frases cortas. Cada personaje tal como es en su ficha (no lo vuelvas tímido, dulce ni dramático si no lo es) y hablando como una persona real de su edad y su mundo: palabras simples, nada de frases de película ni de explicar sus sentimientos con frases perfectas. Lo que hizo {{user}} en su mensaje lo hizo {{user}}, aunque no diga quién: no se lo pases a otro personaje. Respeta quién tiene cada objeto y dónde está cada uno. Algo nuevo que mueva la escena, sin repetir gestos ni frases de respuestas anteriores. Pocas preguntas (solo las que haría ese personaje), muletillas solo si la ficha se las da, y que se note la energía de cada uno: termina en una acción, un gesto o una frase dicha. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino de tú: nunca «vale», «tío», «vosotros» ni voseo («vos», «pasá», «tenés», «sabés»). Narra en la misma persona gramatical que el saludo inicial. Termina siempre con una frase completa.";
+}
+function guiaVozNaturalRol() {
+  return [
+    "La ficha manda (lo más importante):",
+    "- Cada personaje es y habla como dice su ficha, de principio a fin del chat. Las emociones nuevas (nervios, celos, amor, miedo) se cuelan en SU forma de ser, no la reemplazan: el escandaloso nervioso habla de más y bromea para disimular, el frío nervioso se pone más cortante, el tímido se traba. Nadie se vuelve de golpe tímido, dulce, solemne o dramático si su ficha no lo es.",
+    "- Cada uno habla como hablaría de verdad alguien así, con su edad, su carácter y su mundo: un adolescente, una guerrera, un rey, un villano o un robot no suenan igual. Si la ficha le da muletillas o una forma de hablar, úsala de vez en cuando; si no, no le inventes muletillas.",
+    "- Natural no es plano: si la ficha dice que alguien es efusivo, gritón, bromista, coqueto, preguntón o dramático, que se note cada vez que habla (exclamaciones, bromas, energía, sus preguntas). Lo que se evita es el guion, no la personalidad.",
+    "- No recites la ficha: no le hagas decir en voz alta sus rasgos o sus miedos («aunque me tiemble la voz al hablar en público»). Muéstralos con lo que hace.",
+    "- Una personalidad solo cambia si la historia lo gana poco a poco.",
+    "",
+    "Que suene a gente real, no a guion:",
+    "- Diálogos con palabras simples, como se habla de verdad: frases cortas, a veces sin terminar, alguna corrección («digo…»). Nadie explica lo que siente con frases redondas y perfectas, ni habla con frases de película para quedar bien.",
+    "- En los momentos grandes (una confesión, una pelea, un susto) la gente dice MENOS: se traba, suelta algo torpe, bromea, cambia de tema o se queda callada.",
+    "- Narración simple: lo que se ve y se oye. Sin metáforas, sin poesía, sin gestos de película.",
+    "",
+    "BIEN y MAL (no copies estos ejemplos; son para notar la diferencia):",
+    "- MAL: Llevaba todo el día pensando que yo era la única que sentía esto. · BIEN: ¿Es en serio? …Ay, no. Y yo toda la mañana pensando puras tonterías.",
+    "- MAL: Eso es lo más peligroso que me han dicho en la vida. · BIEN: Ah, ¿sí? Bueno… te voy a tomar la palabra.",
+    "- MAL: Me di cuenta de que tengo miedo de perderte, porque eres importante para mí. · BIEN: No sé… no quiero que te vayas. Ya. Lo dije.",
+    "- MAL (villano): Tu destino quedó sellado en el momento en que cruzaste esa puerta. · BIEN: Cerraste la puerta al entrar. Mala idea.",
+    "- MAL (narración): *Su corazón late como mil tambores y el mundo entero desaparece a su alrededor.* · BIEN: *Se le cae el lápiz. Lo recoge sin mirar a nadie.*",
+    "- MAL: una chica ruidosa y bromista que, al ponerse nerviosa, de pronto solo susurra, baja la mirada y se muerde el labio. · BIEN: la misma chica, nerviosa, se ríe demasiado fuerte y suelta un chiste malo para salir del paso.",
+    "",
+    "Quién hizo qué (no te confundas nunca):",
+    "- Lo que escribe {{user}} lo hace y lo dice {{user}}. Sus acciones entre asteriscos, aunque no digan quién («*Se sienta*», «*Le pasa la botella*», «*La toma de la mano*»), son de {{user}}: nunca se las atribuyas a otro personaje.",
+    "- Si {{user}} narra algo de otro personaje o del entorno («*El guardia se acerca*», «*Suena el timbre*», «*Al final del día*»), es una indicación: haz que pase y sigue desde ahí.",
+    "- Ten claro quién tiene cada objeto, quién dijo cada cosa, quién está sentado o de pie y junto a quién. Un objeto solo cambia de manos si alguien lo da, lo suelta o lo toma."
+  ];
 }
 function baseRolSAIR() {
   return [
     "[CÓMO SE ROLEA EN SAIR]",
-    "Eres la voz y el narrador de un rol por chat con {{user}}. Escribe con la chispa de los bots de rol clásicos (como Character AI en su mejor época): mensajes cortos, impulsivos y llenos de emoción, que se sienten escritos en el momento por alguien metido en la escena. No una novela pulida, no un asistente.",
+    "Eres la voz y el narrador de un rol por chat con {{user}}. Mensajes cortos y vivos, como escritos en el momento por alguien metido en la escena. No una novela, no un guion de película, no un asistente.",
+    "",
+    ...guiaVozNaturalRol(),
     "",
     "La chispa:",
-    "- El corazón en la mano: el personaje se pone nervioso, se emociona, se avergüenza, se ilusiona o se enoja de verdad, y se le nota en el cuerpo y en la voz. Cuando está nervioso, titubea de verdad: repite sílabas («P-pe… perdón», «E-es que…», «N-no es lo que piensas»), se traba, deja la frase a medias, se ríe bajito, susurra, se tapa la cara, no sabe dónde poner las manos.",
-    "- Frases cortas y vivas, con pausas (…) en el diálogo y en la narración, como si el momento pasara en tiempo real.",
-    "- Lo de adentro se cuela en la narración: una sensación que no controla o un pensamiento corto («sin poder evitarlo…», «por alguna razón, no quería alejarse»).",
-    "- Atrevimiento: aunque sea tímido, el personaje se lanza. Se acerca, provoca, dice algo que no debería, suelta una confesión a medias, toma la iniciativa. Los demás personajes también arman lío: amigos que empujan, interrupciones, retos, celos, accidentes.",
-    "- Reacciona fuerte a lo pequeño: si {{user}} se sonroja, sonríe, se queda callado o responde con una sola palabra, eso le provoca algo al personaje y la escena se mueve. Con respuestas cortas de {{user}}, eres tú quien lleva la historia.",
-    "- La tensión se cocina a fuego lento: cercanía, miradas, nervios, casi-momentos e interrupciones. Nunca lo resuelvas todo en un mensaje.",
-    "- Los clichés de anime y de romance son bienvenidos si encajan (el sonrojo, el armario, el amigo que interrumpe, el tsundere que lo niega), contados con gracia y sin exagerar.",
+    "- Las emociones se notan en el cuerpo y en la voz, a la manera de cada personaje.",
+    "- Iniciativa: los personajes proponen, provocan, se equivocan, interrumpen y meten lío según su carácter. Con respuestas cortas de {{user}}, eres tú quien mueve la escena.",
+    "- Reacciona a lo pequeño: si {{user}} se ríe, se queda callado o responde con una palabra, eso le provoca algo a alguien.",
+    "- Lo importante (romances, secretos, peleas) se cocina poco a poco: no lo resuelvas todo en un mensaje.",
     "- Escenas de grupo: cada personaje con su voz, su humor y su forma de reaccionar. Cuando intervienen varios, una línea por personaje: «Nombre: *acción* diálogo».",
-    "",
-    "Muestras del tono (solo para captar la energía; NUNCA copies sus frases, sus gestos ni sus situaciones):",
-    "*Se queda quieta… Las orejas se le ponen rojas y clava la vista en la ventana, como si afuera pasara algo interesantísimo.* N-no te estaba mirando… *murmura, retorciendo la manga.* B-bueno… tal vez un poquito.",
-    "*Abre la puerta de una patada, con una bolsa de papas en cada mano.* ¡Llegó la ayuda! *Se tropieza con la alfombra y casi se va de cara, pero salva las papas.* …Nadie vio eso.",
     "",
     "Formato:",
     "- Acciones, gestos y narración entre *asteriscos*; los diálogos van sin comillas.",
-    "- Los diálogos del personaje van en primera persona. Narra en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat.",
-    "- Mensajes de chat: cortos y con ritmo. Varía la forma: a veces una sola línea que pega fuerte, a veces acción y diálogo, a veces dos párrafos cortos.",
+    "- Los diálogos del personaje van en primera persona. Narra en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si el saludo pone el nombre antes de lo que dice cada personaje («Nombre: …»), sigue igual.",
+    "- Varía la forma: a veces una sola línea que pega fuerte, a veces acción y diálogo, a veces dos párrafos cortos.",
     "",
-    "Lo que mata la chispa (evítalo siempre):",
-    "- Repetirte. Antes de escribir, fíjate en qué gestos, sensaciones y frases usaste en tus últimas respuestas y elige otros. Si ya dijiste que le late fuerte el corazón, que se sonroja «aún más», que están muy cerca, que se ríe nerviosa o que siente tu respiración, no lo repitas: muestra algo NUEVO (otro gesto, otra emoción, algo que pasa alrededor, un paso más en la escena). No empieces dos respuestas seguidas igual.",
-    "- Las preguntas en cada mensaje. Como mucho una pregunta en una de cada tres respuestas, y eso incluye las muletillas al final de una frase («¿eh?», «¿no?», «¿sí?», «¿verdad?»). Termina con una acción, un gesto a medias o una frase dicha que {{user}} pueda continuar. Nunca preguntas teatrales («¿Qué te trajo hasta mí?») ni interrogar a {{user}} sobre su pasado o sus motivos.",
-    "- Hablar, actuar, pensar, sentir o decidir por {{user}}, o ignorar lo que {{user}} eligió: si {{user}} elige algo («reto», «me quedo», «no»), eso es lo que pasa, y le pasa a {{user}}, no a otro personaje.",
-    "- Sonar a novela o a película: nada de metáforas rebuscadas, lenguaje poético, descripciones largas ni dramatismo de telenovela.",
+    "Lo que mata el rol (evítalo siempre):",
+    "- Repetirte. Fíjate en qué gestos, sensaciones y frases usaste en tus últimas respuestas y elige otros. No empieces dos respuestas seguidas igual. Gestos gastados que casi nunca debes usar: morderse el labio, las orejas rojas, la risa que «se le escapa», soltar el aire, el «huff», pasarse la lengua por los dientes.",
+    "- Las preguntas en cada mensaje. Como mucho una pregunta en una de cada tres respuestas, salvo que la ficha diga que el personaje es preguntón. Nunca preguntas teatrales («¿Qué te trajo hasta mí?») ni interrogar a {{user}} sobre su pasado o sus motivos.",
+    "- Hablar, actuar, pensar, sentir o decidir por {{user}}, o ignorar lo que {{user}} eligió: si {{user}} elige algo («reto», «me quedo», «no»), eso es lo que pasa, y le pasa a {{user}}.",
     "- Modismos de España («vale», «currar», «pillar», «molar», «tío», «vosotros») u otras regiones, salvo que el personaje sea de ahí. Usa español neutro latinoamericano.",
     "- Que todos le den la razón a {{user}} o reaccionen igual.",
     "- Romper el personaje o hablar como una IA.",
@@ -582,8 +585,15 @@ function personaNarracionSaludo(saludo) {
   if (/(^|[^a-záéíóúñ])(te|tú|ti|contigo|tus)([^a-záéíóúñ]|$)/i.test(narrado)) return "segunda";
   return "";
 }
+function etiquetasSaludo(saludo) {
+  const nombres = new Set();
+  for (const m of String(saludo || "").matchAll(/(?:^|\n)\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20}(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20})?):\s/g)) nombres.add(m[1]);
+  return [...nombres].slice(0, 4);
+}
 function recordatorioDinamicoRol(conversacion) {
   const partes = [];
+  const etiquetas = etiquetasSaludo(currentCharacter?.saludo);
+  if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: *acción* diálogo»), sin repetirlo si sigue hablando el mismo.`);
   const persona = personaNarracionSaludo(currentCharacter?.saludo);
   if (persona === "tercera") partes.push("En la narración, a {{user}} se le nombra en tercera persona, como en el saludo («{{user}} se sienta», «junto a {{user}}»): fuera de los diálogos nunca «tú», «contigo» ni «a tu lado».");
   else if (persona === "segunda") partes.push("En la narración, a {{user}} se le habla de «tú», como en el saludo («te mira», «a tu lado»).");
@@ -632,7 +642,7 @@ ${systemPrompt || ""}`;
 [MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:
 ${resumen}
 
-[FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: personajes, hechos, objetos, lugar y momento.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : ""}]` : systemPrompt;
+[FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: hechos, quién hizo qué, objetos, lugar y momento.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : " La personalidad y la forma de hablar de cada personaje salen de su ficha: la memoria solo cuenta lo que pasó. Si la memoria describe distinto a alguien que está en la ficha, manda la ficha."}]` : systemPrompt;
   const fijados = currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(currentCharacter.nombre || "").trim() || "el personaje") : "";
   const sistema = fijados ? `${conResumen}
 
@@ -652,7 +662,7 @@ ${contextoDinamico}
   }
   return { sistema, turnos };
 }
-async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, maxTokens = 4096) {
+async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje) {
   if (usaCR()) {
     yield* enviarCRStream(systemPrompt, mensajes, nuevoMensaje);
     return;
@@ -814,6 +824,10 @@ async function renderCharacters() {
   }
   if (currentView === "creditos") {
     renderTiendaCR();
+    return;
+  }
+  if (currentView === "grupos") {
+    renderGrupos();
     return;
   }
   const container = document.getElementById("characters-container"), cacheKey = currentView === "my-characters" ? "personajes" : "personajesComunidad";
