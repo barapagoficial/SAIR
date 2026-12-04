@@ -1,5 +1,11 @@
 SAIR — Changelog
 
+[6.0 Fix 1] — 2026-12-04
+
+🔧 Arreglos
+- Con un fondo claro en el chat, los mensajes se leían muy mal: ahora llevan una placa translúcida detrás, y las acciones en cursiva y el nombre del personaje se ven bien.
+- En el celular, la barra de arriba del menú ya no se queda encima del chat.
+
 [6.0] — 2026-12-04
 
 ✨ Novedades

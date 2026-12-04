@@ -9272,3 +9272,12 @@ body:has(#chat-view.visible) #pwa-install-banner{visibility:hidden}
 .grupo-mosaico[data-n="3"]>:first-child{grid-row:span 2}
 .mischat-avatar-grupo{padding:0}
 @media (min-width:769px){#chat-view:not(.es-grupo) .message-bubble.assistant:not(.grupo-msg)::before{min-height:42px;line-height:42px;padding-left:54px;margin-bottom:.5rem;font-size:1rem}#chat-view:not(.es-grupo) .message-bubble.assistant:not(.grupo-msg)::after{width:42px;height:42px;font-size:1rem}#chat-view .message-bubble.user::before{min-height:38px;line-height:38px;padding-right:48px;margin-bottom:.45rem;font-size:.92rem}#chat-view .message-bubble.user::after{width:38px;height:38px;font-size:.92rem}#chat-view .grupo-autor{gap:.75rem;margin-bottom:.6rem}#chat-view .grupo-autor-av{width:42px;height:42px;font-size:1rem}#chat-view .grupo-autor-nombre{font-size:1.02rem}}
+#chat-view .chat-main.has-background .message-bubble.assistant:not(.grupo-msg),#chat-view .chat-main.has-background .message-bubble.user{background:rgba(10,8,18,.7) !important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#chat-view .chat-main.has-background .message-bubble.assistant:not(.grupo-msg){border-radius:0 14px 14px 0 !important;padding:.55rem .9rem .55rem 1rem !important}
+#chat-view:not(.es-grupo) .chat-main.has-background .message-bubble.assistant:not(.grupo-msg)::after{top:.55rem}
+#chat-view .chat-main.has-background .acotacion{color:#bdb3d1}
+body[data-theme=light] #chat-view .chat-main.has-background .message-bubble.assistant:not(.grupo-msg),body[data-theme=light] #chat-view .chat-main.has-background .message-bubble.user{background:rgba(255,255,255,.8) !important}
+body[data-theme=light] #chat-view .chat-main.has-background .acotacion{color:#5f5375}
+body:has(#chat-view.visible) .dash-barra{visibility:hidden !important;pointer-events:none}
+#chat-view .chat-main.has-background .message-bubble.assistant.grupo-msg{background-color:rgba(10,8,18,.7) !important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body[data-theme=light] #chat-view .chat-main.has-background .message-bubble.assistant.grupo-msg{background-color:rgba(255,255,255,.8) !important}
