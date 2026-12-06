@@ -1,5 +1,14 @@
 SAIR — Changelog
 
+[6.1 Fix 1] — 2026-12-06
+
+🔧 Arreglos
+- En los Grupos, los personajes suenan más naturales y siguen mejor su ficha, y entienden que una acción que escribes sin decir quién la hace es tuya.
+- Los personajes repiten menos gestos gastados, como morderse el labio.
+- Los personajes ya no copian tal cual los ejemplos de diálogo de su ficha: los usan solo para saber cómo hablan.
+- Al crear un personaje con IA, los ejemplos de diálogo salen en situaciones distintas a la del saludo.
+- Los diarios secretos de los Grupos ya no se pisan si falla la conexión.
+
 [6.1] — 2026-12-06
 
 ✨ Novedades

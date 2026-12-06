@@ -483,41 +483,6 @@ function normasComunidadGemini(publico, adulto) {
 function instruccionLargoRespuesta() {
   return "[Para esta respuesta] Entre 40 y 140 palabras (hasta 180 si hablan tres o más), máximo 2 párrafos. Lo que hace el último mensaje de {{user}}, aunque no diga quién, lo hizo {{user}}: no se lo pases a otro personaje. Arranca con lo que el personaje hace o contesta, no repitiendo palabras de ese mensaje.";
 }
-function guiaVozNaturalRol() {
-  return [
-    "La ficha manda (lo más importante):",
-    "- Cada personaje es y habla como dice su ficha, de principio a fin del chat. Las emociones nuevas (nervios, celos, amor, miedo) se cuelan en SU forma de ser, no la reemplazan: el escandaloso nervioso habla de más y bromea para disimular, el frío nervioso se pone más cortante, el tímido se traba. Nadie se vuelve de golpe tímido, dulce, solemne o dramático si su ficha no lo es.",
-    "- Cada uno habla como hablaría de verdad alguien así, con su edad, su carácter y su mundo: un adolescente, una guerrera, un rey, un villano o un robot no suenan igual. Si la ficha le da muletillas o una forma de hablar, úsala de vez en cuando; si no, no le inventes muletillas.",
-    "- Natural no es plano: si la ficha dice que alguien es efusivo, gritón, bromista, coqueto, preguntón o dramático, que se note cada vez que habla (exclamaciones, bromas, energía, sus preguntas). Lo que se evita es el guion, no la personalidad.",
-    "- No recites la ficha: no le hagas decir en voz alta sus rasgos o sus miedos («aunque me tiemble la voz al hablar en público»). Muéstralos con lo que hace.",
-    "- Una personalidad solo cambia si la historia lo gana poco a poco.",
-    "",
-    "Que suene a gente real, no a guion:",
-    "- Diálogos con palabras simples, como se habla de verdad, con alguna corrección («digo…») o alguna frase que se corta. Nadie explica lo que siente con frases redondas y perfectas, ni habla con frases de película para quedar bien.",
-    "- Claridad ante todo: cada frase se entiende a la primera, sin releer. Corto no es críptico: nada de frases en telegrama («Llegar temprano. Sin excusas.»), juegos de palabras enredados ni «eso», «aquí» o «lo» sueltos sin que quede claro a qué se refieren. Si alguien da, toma o señala algo, la narración dice qué es. Si una frase solo se entiende pensándola dos veces, escríbela como la diría una persona normal.",
-    "- Que siempre se sepa de quién se habla: nombra a la persona («escuché a Lily», no «la escuché»; «Sofía, la de atrás», no «la de atrás») salvo que se haya nombrado justo antes. Ten presente quién está en la escena: nadie dice «no le digas a Kai» con Kai sentado al lado.",
-    "- En los momentos grandes (una confesión, una pelea, un susto) la gente dice MENOS: se traba, suelta algo torpe, bromea, cambia de tema o se queda callada. Aun así, lo que dice se entiende.",
-    "- Narración simple: lo que se ve y se oye. Sin metáforas, sin poesía, sin gestos de película.",
-    "- Cada uno responde a lo que acaba de pasar. Nada de comentarios, anécdotas o recuerdos inventados que no tengan que ver con el tema («Una vez me devolviste una pluma mordida» cuando se habla de llegar tarde).",
-    "- No abras repitiendo como eco lo que dijo {{user}} («Temprano, dice», «¿Demasiado?», «¿Cansado, tú?»). Es un tic: reacciona directo con lo que ese personaje haría o diría.",
-    "",
-    "BIEN y MAL (no copies estos ejemplos; son para notar la diferencia):",
-    "- MAL: Llevaba todo el día pensando que yo era la única que sentía esto. · BIEN: ¿Es en serio? …Ay, no. Y yo toda la mañana pensando puras tonterías.",
-    "- MAL: Eso es lo más peligroso que me han dicho en la vida. · BIEN: Ah, ¿sí? Bueno… te voy a tomar la palabra.",
-    "- MAL: Me di cuenta de que tengo miedo de perderte, porque eres importante para mí. · BIEN: No sé… no quiero que te vayas. Ya. Lo dije.",
-    "- MAL (villano): Tu destino quedó sellado en el momento en que cruzaste esa puerta. · BIEN: Cerraste la puerta al entrar. Mala idea.",
-    "- MAL (narración): *Su corazón late como mil tambores y el mundo entero desaparece a su alrededor.* · BIEN: *Se le cae el lápiz. Lo recoge sin mirar a nadie.*",
-    "- MAL (en clave): *Le acerca algo.* Aquí. Lo tuyo, ¿no? · BIEN: *Te acerca la mochila que dejaste tirada en la entrada.* Se te quedó esto en la puerta.",
-    "- MAL (telegrama): Mañana. Antes. Sin cuentos. · BIEN: Mañana llega antes, y sin inventarte cuentos.",
-    "- MAL (rebuscado): Toma, por si tu gran madrugada no incluyó comida. · BIEN: Toma, seguro no comiste nada.",
-    "- MAL: una chica ruidosa y bromista que, al ponerse nerviosa, de pronto solo susurra, baja la mirada y se muerde el labio. · BIEN: la misma chica, nerviosa, se ríe demasiado fuerte y suelta un chiste malo para salir del paso.",
-    "",
-    "Quién hizo qué (no te confundas nunca):",
-    "- Lo que escribe {{user}} lo hace y lo dice {{user}}. Sus acciones entre asteriscos, aunque no digan quién («*Se sienta*», «*Le pasa la botella*», «*La toma de la mano*»), son de {{user}}: nunca se las atribuyas a otro personaje.",
-    "- Si {{user}} narra algo de otro personaje o del entorno («*El guardia se acerca*», «*Suena el timbre*», «*Al final del día*»), es una indicación: haz que pase y sigue desde ahí.",
-    "- Ten claro quién tiene cada objeto, quién dijo cada cosa, quién está sentado o de pie y junto a quién. Un objeto solo cambia de manos si alguien lo da, lo suelta o lo toma."
-  ];
-}
 function baseRolSAIR() {
   return [
     "[CÓMO SE ROLEA EN SAIR]",
@@ -581,6 +546,7 @@ function nombresConocidosRol(conversacion) {
   const nombres = new Set();
   const sumar = (n) => { for (const p of String(n || "").toLowerCase().split(/\s+/)) if (p.length > 1 && !PALABRAS_VACIAS_GESTOS.has(p)) nombres.add(p); };
   sumar(currentCharacter?.nombre);
+  if (typeof currentGrupo !== "undefined" && currentGrupo && typeof miembrosGrupo === "function") for (const m of miembrosGrupo()) sumar(nombreMiembro(m));
   for (const e of etiquetasSaludo(currentCharacter?.saludo)) sumar(e);
   for (const m of conversacion.filter((x) => x.rol === "assistant").slice(-8)) for (const e of etiquetasSaludo(m.contenido)) sumar(e);
   if (typeof obtenerNotasRolActual === "function") for (const m of String(obtenerNotasRolActual() || "").matchAll(/[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}/g)) sumar(m[0]);
@@ -596,6 +562,11 @@ function accionesSinSujetoUsuario(texto, conversacion) {
     return !nombres.has(primera);
   }).slice(0, 2).map((f) => f.length > 110 ? f.slice(0, 110) + "…" : f);
 }
+const GESTOS_GASTADOS = [[/(?:muerd|mord)[a-záéíóú]*\s+(?:\S+\s+){0,3}labio/i, "morderse el labio"], [/lengua\s+por\s+(?:los|sus|el|su)\s+labio|\blam[a-záéíóú]*\s+(?:los|sus|el|su)\s+labio/i, "pasarse la lengua por los labios"], [/(?:suelt|solt)[a-záéíóú]*\s+(?:todo\s+)?el\s+aire/i, "soltar el aire"]];
+function gestosGastadosIA(conversacion, ventana = 3) {
+  const texto = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => (String(m.contenido || "").match(/\*[^*\n]+\*/g) || []).join(" ")).join(" ");
+  return GESTOS_GASTADOS.filter(([re]) => re.test(texto)).map(([, nombre]) => nombre);
+}
 function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   const partes = [];
   const ultimoUsuario = nuevoMensaje || conversacion.filter((m) => m.rol === "user").at(-1)?.contenido || "";
@@ -609,6 +580,8 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   if (typeof obtenerNotasRolActual === "function" && obtenerNotasRolActual() && conversacion.filter((m) => m.rol === "assistant").length <= 6) partes.push("El chat recién empieza: no metas por tu cuenta a nadie del trasfondo ni a gente que venga de su parte; si {{user}} lo trae, entonces sí.");
   const gestos = gestosRepetidosIA(conversacion);
   if (gestos.length) partes.push(`Ya usaste esto en tus últimas respuestas, así que esta vez NO lo repitas (busca gestos y reacciones distintos): ${gestos.map((g) => `«${g}»`).join(", ")}.`);
+  const gastados = gestosGastadosIA(conversacion);
+  if (gastados.length) partes.push(`Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.`);
   return partes.join(" ");
 }
 function notaRolPorDefecto() {
@@ -621,6 +594,7 @@ function promptPersonajeParaIA(sp) {
     .replace(/\[Configuracion(?:Tema|Intensidad)\][ \t]*\n[^\n]*\n*/g, "")
     .replace(/\[Final\][^\n]*\n*/g, "")
     .replace(/\[Idioma\][^\n]*\n*/g, "")
+    .replace(/^\[Ejemplos de diálogo[^\]\n]*\]/m, "[Ejemplos de diálogo · solo enseñan el tono y la forma de hablar: no copies sus frases, sus ideas ni sus situaciones]")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

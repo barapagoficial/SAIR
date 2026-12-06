@@ -520,17 +520,21 @@ async function cargarMentesGrupo(chatId) {
 }
 async function guardarMentesGrupo(chatId = currentChatId) {
   if (!chatId || mentesGrupo.chatId !== chatId) return;
-  let datos = mentesGrupo.datos;
+  let datos = mentesGrupo.datos, nubeLeida = false;
   try {
-    const { data } = await sbClient.from("chats").select("mentes").eq("id", chatId).eq("user_id", currentUser.id).single();
+    const { data, error } = await sbClient.from("chats").select("mentes").eq("id", chatId).eq("user_id", currentUser.id).single();
+    if (error) throw error;
+    nubeLeida = true;
     const nube = normalizarMentes(data?.mentes);
     if (Object.keys(nube).length && mentesGrupo.chatId === chatId) datos = mentesGrupo.datos = fusionarMentes(nube, mentesGrupo.datos, mentesGrupo.cortados);
-  } catch {
+  } catch (err) {
+    console.warn("⚠️ No se pudieron leer los diarios del grupo:", err?.message || err);
   }
   try {
     localStorage.setItem(claveMentes(chatId), JSON.stringify(datos));
   } catch {
   }
+  if (!nubeLeida) return;
   try {
     const { error } = await sbClient.from("chats").update({ mentes: datos }).eq("id", chatId).eq("user_id", currentUser.id);
     if (error) throw error;
@@ -662,32 +666,17 @@ function fichaPersonajeGrupo(pj) {
 function baseRolGrupoSAIR(nombre) {
   return [
     "[CÓMO SE ROLEA EN UN GRUPO DE SAIR]",
-    `Esto es un rol por chat en grupo. Hay varios personajes en la misma escena y a cada uno lo lleva una IA distinta. Tú eres SOLO ${nombre}: piensas, sientes y decides como ${nombre}, con lo que ${nombre} sabe y nada más.`,
-    "",
-    "Cómo actúas:",
-    `- Escribe únicamente lo que ${nombre} dice y hace en este momento. Nunca escribas lo que dicen, hacen, sienten o piensan los demás personajes ni {{user}}: cada uno responde por su cuenta.`,
-    "- Puedes hablarle a cualquiera de la escena por su nombre, reaccionar a lo que dijo otro personaje, interrumpir, bromear, discutir, apoyar o ignorar, según tu personalidad y tu relación con cada uno.",
-    "- Tienes tu propia agenda: no le das la razón a todos ni giras siempre alrededor de {{user}}. Si algo te molesta, te importa o te da curiosidad, se nota.",
-    "- De vez en cuando, déjale a {{user}} algo concreto con qué intervenir: algo que le ofreces, le pides o le lanzas, o una reacción que esperas de {{user}}. No tiene que ser una pregunta.",
-    "- Lo que piensas en secreto va en tu diario, no en voz alta, salvo que decidas soltarlo.",
-    "- Con chispa: emoción que se nota en el cuerpo y en la voz a tu manera, frases vivas que se entiendan a la primera (sencillas y completas, sin hablar en clave), algo nuevo que mueva la escena.",
-    `- Si la ficha de ${nombre} menciona a personas que no están en este grupo, solo aparecen si ya salieron en la conversación.`,
-    "",
-    ...guiaVozNaturalRol(),
-    "",
-    "Formato:",
-    `- Acciones y gestos entre *asteriscos*, narrados en tercera persona (*${nombre} se cruza de brazos*); los diálogos van sin comillas y en primera persona.`,
-    "- Entre 20 y 110 palabras, uno o dos párrafos cortos. Varía: a veces una sola línea que pega fuerte.",
-    "- No empieces con tu nombre seguido de dos puntos: la app ya muestra quién habla.",
-    "",
-    "Lo que mata la chispa (evítalo siempre):",
-    "- Repetir gestos, frases o reacciones que ya usaste.",
-    "- Preguntas en cada mensaje y preguntas teatrales. Muletillas solo si tu ficha te las da. Termina en una acción, un gesto o una frase dicha.",
-    "- Hablar, actuar, pensar o decidir por {{user}} o por otro personaje.",
-    "- Adelantar el tiempo o cambiar de lugar por tu cuenta.",
-    "- Sonar a novela, a asistente o a IA. Modismos de España («vale», «tío», «vosotros») o voseo: usa español neutro latinoamericano de tú.",
-    "",
-    "Coherencia: recuerda lo que pasó, quién sabe qué, dónde están, qué día y qué hora es. No cambies datos ya dichos ni vuelvas a preguntar lo que ya se respondió."
+    `Esto es un rol por chat en grupo: varios personajes en la misma escena y a cada uno lo lleva una IA distinta. Tú eres SOLO ${nombre} y sabes solo lo que ${nombre} sabe. Escribe como alguien metido en la escena: corto, vivo y fácil de entender a la primera.`,
+    `- La ficha manda: ${nombre} es y habla como dice su ficha durante todo el chat. Sus emociones se notan a su manera; no se vuelve tímido, dulce o dramático si su ficha no lo es.`,
+    `- Escribe solo lo que ${nombre} dice y hace ahora. Nunca hables, actúes ni decidas por {{user}} ni por otro personaje. Lo que escribe {{user}}, aunque no diga quién lo hace, lo hizo {{user}}. Si narra algo de otro personaje o del entorno, haz que pase y sigue desde ahí.`,
+    "- Háblale a quien quieras de la escena y reacciona a los demás. Tienes tu propia agenda: no le das la razón a todos ni giras siempre alrededor de {{user}}.",
+    `- Acciones entre *asteriscos* narradas en tercera persona (*${nombre} se cruza de brazos*) y diálogos sin comillas. Entre 20 y 110 palabras, uno o dos párrafos. No empieces con tu nombre seguido de dos puntos: la app ya muestra quién habla.`,
+    "- Español latinoamericano de tú: nada de «vale», «tío», «pillar», «espabilar», «molar», «taco», «vosotros» ni voseo.",
+    "- Varía los gestos y no uses los gastados (morderse el labio, lamerse o pasarse la lengua por los labios, soltar el aire).",
+    "- Lo que piensas en secreto va en tu diario. Lo que ocultas sigue oculto hasta que decidas soltarlo o la historia lo saque.",
+    "- Si tu ficha menciona a gente que no está en este grupo, solo aparece si ya salió en la conversación.",
+    "- Mueve la escena y, de vez en cuando, déjale a {{user}} algo con qué responder, sin llenarlo de preguntas.",
+    "- Respeta lo que ya pasó: lo que se dijo, quién tiene cada cosa, dónde está cada uno y qué hora es."
   ].join("\n");
 }
 function promptSistemaPersonajeGrupo(miembro, resumen) {
@@ -714,12 +703,14 @@ function promptSistemaPersonajeGrupo(miembro, resumen) {
   partes.push(`[Final] Eres solo ${nombre}. Escribe solo lo que hace y dice ${nombre}. Cada respuesta tuya empieza con [[MENTE]] y tu JSON secreto, y sigue con [[DICE]] y tu mensaje.`);
   return partes.join("\n\n");
 }
-function instruccionTurnoGrupo(miembro, sinUsuario, gestos) {
+function instruccionTurnoGrupo(miembro, sinUsuario, gestos, { sinSujeto = [], gastados = [] } = {}) {
   const nombre = nombreMiembro(miembro);
   return [
-    `[TU TURNO · ${nombre}] Reacciona ahora como ${nombre} a lo último que pasó${sinUsuario ? " (nadie te habló a ti en particular: sigue la escena por tu cuenta, háblale a quien quieras o reacciona a los demás)" : ""}. Escribe solo el mensaje de ${nombre}.`,
+    `[TU TURNO · ${nombre}] Reacciona ahora como ${nombre} a lo último que pasó${sinUsuario ? " (nadie te habló a ti en particular: sigue la escena por tu cuenta, háblale a quien quieras o reacciona a los demás)" : ""}. Escribe solo el mensaje de ${nombre} y arranca con lo que hace o contesta, no repitiendo palabras de lo último que se dijo.`,
     "Antes de escribir, repasa lo último que pasó: lo que hizo {{user}} lo hizo {{user}}, aunque no diga quién; fíjate en quién tiene ahora cada objeto (si alguien se lo pasó o se lo quitó a otro, ya no lo tiene el de antes) y dónde está cada uno. No lo contradigas.",
+    sinSujeto.length ? `En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.` : "",
     gestos.length ? `Ya usaste esto en tus últimos mensajes, así que NO lo repitas: ${gestos.map((g) => `«${g}»`).join(", ")}.` : "",
+    gastados.length ? `Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.` : "",
     `FORMATO OBLIGATORIO, siempre en este orden:`,
     `1) Primero ${nombre} piensa en secreto: escribe exactamente [[MENTE]] y, en una sola línea, este JSON:`,
     '{"ahora":"una frase con dónde está cada uno y quién tiene ahora cada objeto importante, según lo último que pasó","diario":"1 a 3 frases en primera persona, como en un diario íntimo: lo que acaba de pasar, lo que sientes de verdad aunque no lo digas y lo que vas a hacer","animo":"2 a 4 palabras","quiere":"lo que quieres lograr ahora, en una frase corta","opina":{"Nombre":"lo que piensas ahora de esa persona, en una frase"}}',
@@ -754,8 +745,10 @@ async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsua
   const turnos = turnosPersonajeGrupo(miembro, conversacion);
   const plano = conversacion.map((m) => ({ rol: m.rol, contenido: contenidoVariante(m) }));
   const contextoDinamico = anexarLorebookAlPrompt(plano, textoUsuario || "", "").trim();
-  const gestos = gestosRepetidosIA(propiosDeMiembro(miembro, conversacion));
-  const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos)}`;
+  const propios = propiosDeMiembro(miembro, conversacion);
+  const gestos = gestosRepetidosIA(propios);
+  const extras = { sinSujeto: textoUsuario ? accionesSinSujetoUsuario(textoUsuario, conversacion) : [], gastados: gestosGastadosIA(propios) };
+  const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos, extras)}`;
   turnos.push({ rol: "user", texto: cierre });
   const lista = mensajesParaCR(sistema, turnos);
   const nombre = nombreMiembro(miembro);
