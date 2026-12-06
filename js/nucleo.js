@@ -984,31 +984,56 @@ ${tramos[i]}`,
   }
   return { partes, omitidos, total: tramos.length, texto };
 }
-const RESUMEN_PROMPT_SISTEMA = `Eres la memoria de un chat de rol. Los turnos "user" (marcados «[Escribe {{user}}]») son de {{user}}: lo que se hace o se dice ahí, aunque no diga quién («*Se sienta*», «Gracias»), lo hizo o lo dijo {{user}}, salvo que nombre a otro personaje como el que actúa. Los turnos "model" o "assistant" son de los personajes y el narrador. Escribe la memoria que leerá la IA del rol para seguir la historia sin olvidar ni contradecir nada. Usa EXACTAMENTE estas tres secciones, con estos títulos:
-
-## Personajes
-Una entrada corta (máximo unas 60 palabras; no repitas aquí lo que ya cuenta la «Historia») por cada personaje que haya aparecido, también los secundarios que llegaron después, y una para {{user}}.
+const RESUMEN_INTRO = `Eres la memoria de un chat de rol. Los turnos "user" (marcados «[Escribe {{user}}]») son de {{user}}: lo que se hace o se dice ahí, aunque no diga quién («*Se sienta*», «Gracias»), lo hizo o lo dijo {{user}}, salvo que nombre a otro personaje como el que actúa. Los turnos "model" o "assistant" son de los personajes y el narrador.`;
+const RESUMEN_GUIA_PERSONAJES = `Una entrada corta (máximo unas 60 palabras) por cada personaje que haya aparecido, también los secundarios que llegaron después, y una para {{user}}. Empieza cada entrada con «- Nombre:». Cada entrada dice cómo está ese personaje AHORA, no lo que hizo en la última escena: los hechos van en la «Historia».
 - Si el personaje ya está descrito en la FICHA (va más abajo, si la hay): NO describas su personalidad ni su forma de hablar, porque la ficha manda. Anota solo lo que la historia agregó o cambió: su relación actual con {{user}} y con los demás, qué sabe y qué no, apodos, promesas y cambios que de verdad pasaron (por ejemplo, «ya le dijo a {{user}} lo que siente»).
 - Si no está en la ficha (o no hay ficha): edad o aspecto si se dijo, personalidad y cómo habla (tono, muletillas), tal como se mostró en los mensajes y, si existe, en el saludo inicial.
 - Para {{user}}: solo lo que hizo, dijo o decidió. No le pongas género si no está claro.
-- Di si los personajes ya conocen el nombre de {{user}} (si la ficha dice que ya se conocían, lo conocen).
+- Di si los personajes ya conocen el nombre de {{user}} (si la ficha dice que ya se conocían, lo conocen).`;
+const RESUMEN_GUIA_DATOS = `Datos concretos que no cambian y que alguien podría preguntar más adelante: números (páginas, horas, cantidades), nombres y apodos, sabores y gustos, qué había dentro de algo, de quién es cada cosa, lugares, fechas, acuerdos y promesas. Una línea corta por dato, que empiece con «- » y diga de quién o de qué es (por ejemplo, «- Tarea de matemáticas: página 40, la dijo Kai»). Solo lo que se dijo de verdad.`;
+const RESUMEN_GUIA_AHORA = `Lista corta, una línea por punto: dónde están y qué momento del día es; quiénes están presentes y cómo está cada uno (sentado, de pie, junto a quién, escondido…); quién tiene cada objeto importante en la mano o consigo; y qué quedó pendiente.`;
+const RESUMEN_REGLAS = `REGLAS:
+- NO inventes nada que no esté en el texto: si algo no se dijo (una edad, un apellido), no lo pongas
+- NO adivines sentimientos ni intenciones ocultas que no se mostraron claramente
+- Describe a cada personaje por lo que hizo, no por el tono de sus últimas respuestas: si en los últimos mensajes alguien sonó distinto a su ficha, eso no cambia su personalidad
+- NO copies diálogos ni frases de los personajes
+- Responde ÚNICAMENTE con las cuatro secciones, sin introducciones ni explicaciones`;
+const RESUMEN_PROMPT_SISTEMA = `${RESUMEN_INTRO} Escribe la memoria que leerá la IA del rol para seguir la historia sin olvidar ni contradecir nada. Usa EXACTAMENTE estas cuatro secciones, con estos títulos:
+
+## Personajes
+${RESUMEN_GUIA_PERSONAJES}
+
+## Datos fijos
+${RESUMEN_GUIA_DATOS}
 
 ## Historia
 Lo que pasó, en orden y condensado: hechos, decisiones, promesas, acuerdos, secretos revelados y lugares. Di siempre QUIÉN hizo o dijo cada cosa importante (no confundas lo que hizo {{user}} con lo que hizo otro personaje). Lo más antiguo, más resumido; lo más reciente, con más detalle. Máximo unas 600 palabras.
 
 ## Ahora mismo
-Dónde están, qué día es y qué momento del día, quiénes están presentes, qué estaba haciendo cada uno, quién tiene cada objeto importante en la mano o consigo, y qué quedó pendiente.
+${RESUMEN_GUIA_AHORA}
 
-REGLAS:
-- NO inventes nada que no esté en el texto: si algo no se dijo (una edad, un apellido), no lo pongas
-- NO adivines sentimientos ni intenciones ocultas que no se mostraron claramente
-- Describe a cada personaje por lo que hizo, no por el tono de sus últimas respuestas: si en los últimos mensajes alguien sonó distinto a su ficha, eso no cambia su personalidad
-- NO copies diálogos ni frases de los personajes
-- Responde ÚNICAMENTE con las tres secciones, sin introducciones ni explicaciones`;
+${RESUMEN_REGLAS}`;
+const RESUMEN_PROMPT_ACTUALIZAR = `${RESUMEN_INTRO} Este chat ya tiene una memoria (va más abajo, como contexto) y ahora recibes los mensajes que vinieron después. Tu tarea es ACTUALIZAR la memoria con esos mensajes nuevos. No reescribas la historia vieja: la app la conserva sola. Usa EXACTAMENTE estas cuatro secciones, con estos títulos:
+
+## Personajes
+La lista COMPLETA y actualizada: todos los personajes de la memoria anterior (cópialos aunque no salgan en los mensajes nuevos) más los que aparecieron ahora, y {{user}}. Para cada uno que ya estaba, parte de su entrada anterior: conserva todo lo que sigue siendo cierto y solo agrega o corrige lo que cambió. Nunca la reemplaces por un resumen de los mensajes nuevos.
+${RESUMEN_GUIA_PERSONAJES}
+
+## Datos nuevos
+Solo los datos concretos NUEVOS que aparecen en los mensajes nuevos; no repitas los que ya están en la memoria. ${RESUMEN_GUIA_DATOS} Si no hay ninguno, escribe «- (ninguno)».
+
+## Historia nueva
+Solo lo que pasa en los mensajes nuevos, en orden y condensado, diciendo QUIÉN hizo o dijo cada cosa importante. Sigue desde donde termina la historia anterior, sin repetirla ni resumirla otra vez. Máximo unas 400 palabras.
+
+## Ahora mismo
+Cómo quedó todo al final de los mensajes nuevos. ${RESUMEN_GUIA_AHORA}
+
+${RESUMEN_REGLAS}`;
+const RESUMEN_PROMPT_CONDENSAR = "Eres la memoria de un chat de rol. Recibes la parte más antigua de la historia de un chat. Reescríbela como una lista corta de viñetas en orden cronológico: una viñeta por hecho importante, que empiece con «- », de 25 palabras o menos, diciendo quién hizo cada cosa. Junta en una sola viñeta lo que pasó seguido. Conserva nombres, objetos, promesas y secretos revelados; quita descripciones, gestos, tono, diálogos y lo que se repite. No pases del número de viñetas que se te pide. No inventes nada. Responde solo con el texto condensado, sin títulos.";
 const RESUMEN_PROMPT_TRAMO = `${RESUMEN_PROMPT_SISTEMA}
 
 IMPORTANTE: este texto es solo un tramo de una conversación más larga. Resume lo que ocurre en este tramo manteniendo nombres, decisiones y emociones, con lenguaje descriptivo y neutro.`;
-const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con tres secciones (## Personajes, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él (relaciones, lo que sabe, cambios reales); en «Historia», todo en orden cronológico, sin repeticiones y diciendo quién hizo cada cosa; en «Ahora mismo», el estado del último tramo, con quién tiene cada objeto importante. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
+const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con cuatro secciones (## Personajes, ## Datos fijos, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él (relaciones, lo que sabe, cambios reales); en «Datos fijos», todos los datos concretos sin repetir; en «Historia», todo en orden cronológico, sin repeticiones y diciendo quién hizo cada cosa; en «Ahora mismo», el estado del último tramo, con quién tiene cada objeto importante. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
 async function resumirPorTramos(texto, nivel, avisoOmitidos = "") {
   const tramos = dividirTextoEnTramos(texto, RESUMEN_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (tramos.length <= 1) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon el resumen de esta conversación.", null, { tipo: "bloqueo" });
@@ -1052,7 +1077,110 @@ ${tramos[i]}`,
 (Nota: ${omitidos} tramo${omitidos !== 1 ? "s" : ""} de la conversación no se pudo resumir por los filtros del modelo.)${avisoOmitidos}`;
   return resumen;
 }
-const RESUMEN_MAX_SISTEMA = 11800;
+const RESUMEN_MAX_SISTEMA = 11800, MEMORIA_HISTORIA_MAX = 6000, MEMORIA_HISTORIA_RECIENTE = 2500, MEMORIA_DATOS_MAX = 3500, MEMORIA_ENTRADA_MAX = 600;
+function seccionesMemoria(texto) {
+  const out = { personajes: "", datos: "", historia: "", ahora: "", ok: false };
+  const partes = String(texto || "").split(/^##[ \t]*/m);
+  for (const p of partes.slice(1)) {
+    const salto = p.indexOf("\n");
+    const titulo = (salto < 0 ? p : p.slice(0, salto)).trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const cuerpo = (salto < 0 ? "" : p.slice(salto + 1)).trim();
+    const clave = titulo.startsWith("personaje") ? "personajes" : titulo.startsWith("dato") ? "datos" : titulo.startsWith("historia") ? "historia" : titulo.startsWith("ahora") ? "ahora" : "";
+    if (!clave || !cuerpo) continue;
+    out[clave] = out[clave] ? out[clave] + "\n\n" + cuerpo : cuerpo;
+    out.ok = true;
+  }
+  return out;
+}
+function entradasLista(texto) {
+  const entradas = [];
+  for (const linea of String(texto || "").split("\n")) {
+    if (/^\s*[-*•]\s+/.test(linea) || !entradas.length) entradas.push(linea.trimEnd());
+    else if (linea.trim()) entradas[entradas.length - 1] += "\n" + linea.trimEnd();
+  }
+  return entradas.filter((e) => e.trim());
+}
+function claveEntrada(e) {
+  const t = String(e).replace(/^\s*[-*•]\s+/, "").replace(/\*\*/g, "");
+  const nombre = (t.split(/[:—–]/)[0] || t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  if (/\{\{\s*user\s*\}\}/.test(nombre)) return "{{user}}";
+  const limpio = nombre.replace(/\s*\(.*\)$/, "").trim();
+  const rol = typeof userRoleName === "string" ? userRoleName.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim() : "";
+  return rol && limpio === rol ? "{{user}}" : limpio;
+}
+function partesEntrada(e) {
+  const t = String(e).replace(/^\s*[-*•]\s+/, "").trim();
+  const m = t.match(/^(.{1,80}?)[:—–]\s*([\s\S]*)$/);
+  return m ? { nombre: m[1].trim(), cuerpo: m[2].trim() } : { nombre: "", cuerpo: t };
+}
+function frasesEntrada(texto) {
+  return String(texto || "").replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/).map((f) => f.trim()).filter(Boolean);
+}
+function unirEntradaPersonaje(vieja, nueva) {
+  const v = partesEntrada(vieja), n = partesEntrada(nueva);
+  if (!v.cuerpo) return nueva;
+  const norm = (f) => f.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+  const palabras = (t) => new Set(norm(t).split(" ").filter((p) => p.length > 3));
+  const pv = palabras(v.cuerpo), pn = palabras(n.cuerpo);
+  if (pv.size && [...pv].filter((p) => pn.has(p)).length >= pv.size * 0.5) return nueva;
+  const nuevas = frasesEntrada(n.cuerpo), vistas = new Set(nuevas.map(norm));
+  const viejas = frasesEntrada(v.cuerpo).filter((f) => !vistas.has(norm(f)));
+  while (viejas.length && [...viejas, ...nuevas].join(" ").length > MEMORIA_ENTRADA_MAX) viejas.shift();
+  const nombre = (/\{\{\s*user\s*\}\}/.test(v.nombre) ? v.nombre : n.nombre || v.nombre).replace(/\*\*/g, "");
+  return `- ${nombre}: ${[...viejas, ...nuevas].map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join(" ")}`;
+}
+function fusionarPersonajesMemoria(viejo, nuevo) {
+  const nuevas = entradasLista(nuevo);
+  if (!nuevas.length) return String(viejo || "").trim();
+  const anteriores = new Map(entradasLista(viejo).map((e) => [claveEntrada(e), e]));
+  const claves = new Set(nuevas.map(claveEntrada));
+  const faltan = [...anteriores].filter(([k]) => !claves.has(k)).map(([, e]) => e);
+  return [...nuevas.map((e) => anteriores.has(claveEntrada(e)) ? unirEntradaPersonaje(anteriores.get(claveEntrada(e)), e) : e), ...faltan].join("\n");
+}
+function fusionarDatosMemoria(viejo, nuevo) {
+  const norm = (s) => String(s).replace(/^\s*[-*•]\s+/, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+  const vistos = new Set(), lista = [];
+  for (const e of [...entradasLista(viejo), ...entradasLista(nuevo)]) {
+    const n = norm(e);
+    if (!n || /^\(?ninguno\)?$/.test(n) || n === "ninguno" || vistos.has(n)) continue;
+    vistos.add(n);
+    lista.push(/^\s*[-*•]\s+/.test(e) ? e.trim() : "- " + e.trim());
+  }
+  while (lista.length > 1 && lista.join("\n").length > MEMORIA_DATOS_MAX) lista.shift();
+  return lista.join("\n");
+}
+function componerMemoria({ personajes, datos, historia, ahora }) {
+  return [["Personajes", personajes], ["Datos fijos", datos], ["Historia", historia], ["Ahora mismo", ahora]].filter(([, c]) => String(c || "").trim()).map(([t, c]) => `## ${t}\n${String(c).trim()}`).join("\n\n");
+}
+function fusionarMemoria(previo, salida) {
+  const v = seccionesMemoria(previo), n = seccionesMemoria(salida);
+  if (!v.ok) return String(salida || "").trim() || String(previo || "").trim();
+  if (!n.ok) return componerMemoria({ ...v, historia: [v.historia, String(salida || "").trim()].filter(Boolean).join("\n\n") });
+  return componerMemoria({
+    personajes: fusionarPersonajesMemoria(v.personajes, n.personajes),
+    datos: fusionarDatosMemoria(v.datos, n.datos),
+    historia: [v.historia, n.historia].filter(Boolean).join("\n\n"),
+    ahora: n.ahora || v.ahora
+  });
+}
+async function compactarHistoriaMemoria(memoria, nivel) {
+  const s = seccionesMemoria(memoria);
+  if (!s.ok || s.historia.length <= MEMORIA_HISTORIA_MAX) return memoria;
+  let corte = s.historia.length - MEMORIA_HISTORIA_RECIENTE;
+  const parrafo = s.historia.lastIndexOf("\n\n", corte);
+  if (parrafo > s.historia.length * 0.3) corte = parrafo;
+  const antigua = s.historia.slice(0, corte).trim(), reciente = s.historia.slice(corte).trim();
+  const palabras = antigua.split(/\s+/).length;
+  try {
+    const { texto } = await generarConGeminiResiliente({ systemPrompt: RESUMEN_PROMPT_CONDENSAR, sistemaNeutro: SISTEMA_NEUTRO, contenido: `Parte más antigua de la historia (escríbela en ${Math.max(6, Math.min(25, Math.round(palabras / 70)))} viñetas como máximo):\n\n${antigua}`, maxOutputTokens: 2048, temperature: 0.2, nivelInicial: nivel });
+    const condensada = String(texto || "").replace(/^##[^\n]*\n/, "").trim();
+    if (!condensada || condensada.length > antigua.length * 0.9) return memoria;
+    return componerMemoria({ ...s, historia: `${condensada}\n\n${reciente}` });
+  } catch (err) {
+    console.warn("No se pudo condensar la historia de la memoria:", err?.message || err);
+    return memoria;
+  }
+}
 function fichaParaResumen() {
   if (currentGrupo && typeof miembrosGrupo === "function") {
     const lineas = miembrosGrupo().map((m) => `- ${nombreMiembro(m)}: ${String(m.pj.descripcion_corta || "").replace(/\s+/g, " ").trim().slice(0, 200) || "personaje del grupo"}`);
@@ -1069,14 +1197,24 @@ ${p.personalidad.trim()}` };
 ${saludo}` } : { tipo: "", texto: "" };
 }
 function sistemaParaResumen(resumenPrevio = "") {
-  const previo = String(resumenPrevio || "").trim();
-  const cabeceraPrevio = "CONTEXTO · Memoria anterior de este mismo chat. Actualízala con los mensajes nuevos: corrige en «Personajes» lo que haya cambiado y suma a quien apareció, añade lo nuevo a «Historia» (condensando lo más viejo para no pasar del máximo) y reescribe «Ahora mismo». No pierdas nada importante de la memoria anterior:\n";
+  const previo = separarMarcaResumen(String(resumenPrevio || "")).texto.trim();
   const ref = fichaParaResumen();
-  const libre = RESUMEN_MAX_SISTEMA - RESUMEN_PROMPT_SISTEMA.length - (previo ? cabeceraPrevio.length : 0) - 8;
-  const topeFicha = ref.texto ? Math.max(1200, Math.min(2500, libre - previo.length)) : 0;
-  const ficha = ref.texto ? ref.texto.slice(0, topeFicha) : "";
-  const memoria = previo ? previo.slice(0, Math.max(0, libre - ficha.length)) : "";
-  return [RESUMEN_PROMPT_SISTEMA, ficha, memoria ? cabeceraPrevio + memoria : ""].filter(Boolean).join("\n\n");
+  if (!previo) {
+    const topeFicha = ref.texto ? Math.max(1200, Math.min(2500, RESUMEN_MAX_SISTEMA - RESUMEN_PROMPT_SISTEMA.length - 8)) : 0;
+    return [RESUMEN_PROMPT_SISTEMA, ref.texto ? ref.texto.slice(0, topeFicha) : ""].filter(Boolean).join("\n\n");
+  }
+  const s = seccionesMemoria(previo);
+  const cola = (t, n) => t.length > n ? "…" + t.slice(-n) : t;
+  const contexto = s.ok ? [
+    "MEMORIA ANTERIOR DE ESTE CHAT (solo como contexto; la app la conserva, no la repitas):",
+    s.personajes ? `## Personajes\n${s.personajes.slice(0, 2500)}` : "",
+    s.datos ? `## Datos fijos (ya guardados)\n${cola(s.datos, 2000)}` : "",
+    s.historia ? `## Cómo termina la historia anterior\n${cola(s.historia, 1200)}` : "",
+    s.ahora ? `## Cómo estaba todo justo antes de los mensajes nuevos\n${s.ahora.slice(0, 900)}` : ""
+  ].filter(Boolean).join("\n\n") : `MEMORIA ANTERIOR DE ESTE CHAT (solo como contexto):\n${cola(previo, 4000)}`;
+  const libre = RESUMEN_MAX_SISTEMA - RESUMEN_PROMPT_ACTUALIZAR.length - contexto.length - 8;
+  const ficha = ref.texto && libre > 600 ? ref.texto.slice(0, Math.min(2500, libre)) : "";
+  return [RESUMEN_PROMPT_ACTUALIZAR, ficha, contexto].filter(Boolean).join("\n\n").slice(0, RESUMEN_MAX_SISTEMA);
 }
 async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null } = {}) {
   const lista = (Array.isArray(mensajes) ? mensajes.filter((m) => m && (m.rol === "user" || m.rol === "assistant")) : []).map((m) => m.rol === "user" ? { ...m, contenido: `[Escribe {{user}}] ${String(m.contenido || "")}` } : m);
@@ -1084,26 +1222,30 @@ async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = 
   if (!limpio) throw new Error("No hay texto para resumir");
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
   const nivelBase = normalizarIntensidad(intensidad || currentCharacter?.intensidad || parsed.intensidad || "suave");
-  if (usaCR() && limpio.length > 6e4) return await resumirPorTramos(limpio, nivelBase);
-  const sistemaResumen = sistemaParaResumen(resumenPrevio);
+  const previo = separarMarcaResumen(String(resumenPrevio || "")).texto.trim();
+  const terminar = async (salida) => {
+    const texto = String(salida || "").trim();
+    if (!previo) return texto;
+    return await compactarHistoriaMemoria(fusionarMemoria(previo, texto), nivelBase);
+  };
+  if (usaCR() && limpio.length > 6e4) return await terminar(await resumirPorTramos(limpio, nivelBase));
+  const sistemaResumen = sistemaParaResumen(previo);
   try {
     const { texto: resumen } = await generarConGeminiResiliente({
       systemPrompt: sistemaResumen,
       sistemaNeutro: SISTEMA_NEUTRO,
       mensajes: lista.length ? lista : void 0,
-      contenido: lista.length ? void 0 : `Conversación de ficción a resumir:
-
-${limpio}`,
-      instruccion: lista.length ? "Escribe la memoria de toda la conversación con las tres secciones (## Personajes, ## Historia, ## Ahora mismo), sin inventar nada." : void 0,
+      contenido: lista.length ? void 0 : `Conversación de ficción a resumir:\n\n${limpio}`,
+      instruccion: lista.length ? (previo ? "Actualiza la memoria con estos mensajes nuevos, con las cuatro secciones (## Personajes completa, ## Datos nuevos, ## Historia nueva, ## Ahora mismo), sin inventar nada." : "Escribe la memoria de toda la conversación con las cuatro secciones (## Personajes, ## Datos fijos, ## Historia, ## Ahora mismo), sin inventar nada.") : void 0,
       instruccionNeutra: lista.length ? "Resume de forma objetiva la conversación anterior: hechos, decisiones, promesas y relaciones." : void 0,
       maxOutputTokens: 4096,
       temperature: 0.3,
       nivelInicial: nivelBase
     });
-    return resumen.trim();
+    return await terminar(resumen);
   } catch (err) {
     if (!esErrorDeBloqueo(err)) throw err;
-    return await resumirPorTramos(limpio, nivelBase);
+    return await terminar(await resumirPorTramos(limpio, nivelBase));
   }
 }
 const RECAP_PROMPT_SISTEMA = `Analiza una conversación de ficción (turnos "user" y "model") y entrega un informe estructurado en EXACTAMENTE DOS PARTES, separadas por el marcador "===ACTUALMENTE===" (escríbelo tal cual, en mayúsculas y con tres guiones a cada lado).

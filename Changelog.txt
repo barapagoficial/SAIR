@@ -1,5 +1,15 @@
 SAIR — Changelog
 
+[6.1] — 2026-12-06
+
+✨ Novedades
+- 🧠 Memoria nueva para los chats largos: ya no olvida lo que pasó al principio. Guarda aparte los datos concretos (nombres, objetos, promesas, quién dijo qué), recuerda dónde está cada uno y quién tiene cada cosa, y la historia se va sumando en vez de reescribirse.
+- 🎭 Los personajes siguen mejor su ficha y suenan más naturales, con instrucciones más simples y claras para la IA.
+
+🔧 Arreglos
+- Si escribes una acción sin decir quién la hace (por ejemplo, «*Se le cae el helado*»), el personaje ya entiende que te pasó a ti y no a otro.
+- En chats muy largos, la memoria se mantiene ordenada y no crece sin control.
+
 [6.0 Fix 2] — 2026-12-04
 
 🔧 Arreglos

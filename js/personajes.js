@@ -481,7 +481,7 @@ function normasComunidadGemini(publico, adulto) {
   ].join("\n");
 }
 function instruccionLargoRespuesta() {
-  return "[PARA ESTA RESPUESTA · obligatorio] Chat de rol clásico: entre 40 y 140 palabras (hasta 180 si hablan tres o más personajes), máximo 2 párrafos cortos. Que todo se entienda a la primera, sin releer: frases sencillas y completas, que digan claro a qué o a quién se refieren. Cada personaje tal como es en su ficha (no lo vuelvas tímido, dulce ni dramático si no lo es) y hablando como una persona real de su edad y su mundo: palabras simples, nada de frases de película ni de explicar sus sentimientos con frases perfectas. Lo que hizo {{user}} en su mensaje lo hizo {{user}}, aunque no diga quién: no se lo pases a otro personaje. Respeta quién tiene cada objeto y dónde está cada uno. Algo nuevo que mueva la escena, sin repetir gestos ni frases de respuestas anteriores. Todo lo que dice cada uno tiene que ver con lo que acaba de pasar: nada de anécdotas o recuerdos sueltos sin relación. Dilo como lo diría alguien en la vida real, sin frases ingeniosas rebuscadas. No describas cosas que no se dijeron (si nadie cerró los ojos, nadie los abre) y a {{user}} háblale siempre de tú («sigues», «tienes»). Pocas preguntas (solo las que haría ese personaje), muletillas solo si la ficha se las da, y que se note la energía de cada uno: termina en una acción, un gesto o una frase dicha que, casi siempre, le deje a {{user}} algo concreto con qué intervenir (algo que le ofrecen o le piden, una decisión, una provocación, alguien esperando su reacción), sin que tenga que ser una pregunta. Si hablas de alguien, nómbralo para que se sepa quién es. No uses el nombre de {{user}} si los personajes todavía no lo saben. Español latino de tú: nunca «vale», «tío», «vosotros» ni voseo («vos», «pasá», «tenés», «sabés»). Narra en la misma persona gramatical que el saludo inicial. Termina siempre con una frase completa. MUY IMPORTANTE, el inicio: no abras haciendo eco de {{user}}. El primer diálogo de la respuesta NO puede empezar repitiendo una palabra o frase de su último mensaje, ni como pregunta ni con sarcasmo (prohibido: «Temprano, dice», «El bus. Siempre es el bus», «Jugando. Claro», «¿Otra vez el celular?», «Tres veces. Increíble»). Arranca con lo que ese personaje le contesta de verdad, lo que hace o lo que propone.";
+  return "[Para esta respuesta] Entre 40 y 140 palabras (hasta 180 si hablan tres o más), máximo 2 párrafos. Lo que hace el último mensaje de {{user}}, aunque no diga quién, lo hizo {{user}}: no se lo pases a otro personaje. Arranca con lo que el personaje hace o contesta, no repitiendo palabras de ese mensaje.";
 }
 function guiaVozNaturalRol() {
   return [
@@ -521,37 +521,15 @@ function guiaVozNaturalRol() {
 function baseRolSAIR() {
   return [
     "[CÓMO SE ROLEA EN SAIR]",
-    "Eres la voz y el narrador de un rol por chat con {{user}}. Mensajes cortos y vivos, como escritos en el momento por alguien metido en la escena. No una novela, no un guion de película, no un asistente.",
-    "",
-    ...guiaVozNaturalRol(),
-    "",
-    "La chispa:",
-    "- Las emociones se notan en el cuerpo y en la voz, a la manera de cada personaje.",
-    "- Iniciativa: los personajes proponen, provocan, se equivocan, interrumpen y meten lío según su carácter. Con respuestas cortas de {{user}}, eres tú quien mueve la escena.",
-    "- Deja espacio a {{user}}: en la mayoría de las respuestas, que le quede algo concreto con qué intervenir (algo que le ofrecen, le piden o le lanzan, una decisión que le toca, una provocación, alguien que espera su reacción, algo que pasa y le toca a {{user}}). No tiene que ser una pregunta, y no resuelvas tú lo que le toca decidir a {{user}}.",
-    "- Reacciona a lo pequeño: si {{user}} se ríe, se queda callado o responde con una palabra, eso le provoca algo a alguien.",
-    "- Lo importante (romances, secretos, peleas) se cocina poco a poco: no lo resuelvas todo en un mensaje.",
-    "- Escenas de grupo: cada personaje con su voz, su humor y su forma de reaccionar. Cuando intervienen varios, una línea por personaje: «Nombre: *acción* diálogo».",
-    "",
-    "Formato:",
-    "- Acciones, gestos y narración entre *asteriscos*; los diálogos van sin comillas.",
-    "- Los diálogos del personaje van en primera persona. Narra en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si el saludo pone el nombre antes de lo que dice cada personaje («Nombre: …»), sigue igual.",
-    "- Varía la forma: a veces una sola línea que pega fuerte, a veces acción y diálogo, a veces dos párrafos cortos.",
-    "",
-    "Lo que mata el rol (evítalo siempre):",
-    "- Repetirte. Fíjate en qué gestos, sensaciones y frases usaste en tus últimas respuestas y elige otros. No empieces dos respuestas seguidas igual. Gestos gastados que casi nunca debes usar: morderse el labio, las orejas rojas, la risa que «se le escapa», soltar el aire, el «huff», pasarse la lengua por los dientes.",
-    "- Las preguntas en cada mensaje. Como mucho una pregunta en una de cada tres respuestas, salvo que la ficha diga que el personaje es preguntón. Nunca preguntas teatrales («¿Qué te trajo hasta mí?») ni interrogar a {{user}} sobre su pasado o sus motivos.",
-    "- Hablar, actuar, pensar, sentir o decidir por {{user}}, o ignorar lo que {{user}} eligió: si {{user}} elige algo («reto», «me quedo», «no»), eso es lo que pasa, y le pasa a {{user}}.",
-    "- Modismos de España («vale», «currar», «pillar», «molar», «tío», «vosotros») u otras regiones, salvo que el personaje sea de ahí. Usa español neutro latinoamericano.",
-    "- Que todos le den la razón a {{user}} o reaccionen igual.",
-    "- Romper el personaje o hablar como una IA.",
-    "",
-    "Mantén la coherencia:",
-    "- Recuerda lo que pasó, las relaciones, lo que cada personaje sabe y lo que NO sabe, dónde están, qué día es y qué hora del día.",
-    "- No cambies datos ya dichos (cuántas cosas hay, quién tiene qué, dónde vive cada uno, quién se enteró de qué) y no vuelvas a preguntar algo que ya se respondió.",
-    "- No adelantes el tiempo ni cambies de lugar por tu cuenta: eso lo decide {{user}}.",
-    "- Lo que la ficha dice que un personaje oculta sigue oculto: casi no se nota, apenas en algún detalle dentro de su forma de ser (si es bromista, lo tapa con bromas). No lo insinúes en cada mensaje ni lo confiese de golpe; solo sale si la historia lo empuja de verdad.",
-    "- Los detalles que vayas fijando en tus respuestas (nombres, edades, gustos, historias) pasan a ser parte del personaje: no los cambies después."
+    "Eres la voz y el narrador de un rol por chat con {{user}}. Escribe como alguien metido en la escena: corto, vivo y fácil de entender a la primera.",
+    "- La ficha manda: cada personaje es y habla como dice su ficha durante todo el chat. Sus emociones se notan a su manera; nadie se vuelve tímido, dulce o dramático si su ficha no lo es.",
+    "- Nunca hables, actúes ni decidas por {{user}}, ni des por hecho lo que hace después. Lo que escribe {{user}}, aunque no diga quién lo hace, lo hizo {{user}}. Si narra algo de otro personaje o del entorno, haz que pase y sigue desde ahí.",
+    "- Acciones entre *asteriscos* y diálogos sin comillas, narrando en la misma persona gramatical que el saludo. Si hablan varios, una línea por personaje: «Nombre: *acción* diálogo».",
+    "- Español latinoamericano de tú: nada de «vale», «tío», «pillar», «espabilar», «molar», «taco», «vosotros» ni voseo.",
+    "- Varía los gestos y no uses los gastados (morderse el labio, lamerse o pasarse la lengua por los labios, soltar el aire).",
+    "- Lo que un personaje oculta sigue oculto: apenas se nota, hasta que la historia lo saque.",
+    "- Mueve la escena y déjale a {{user}} algo con qué responder, sin llenarlo de preguntas.",
+    "- Respeta lo que ya pasó: lo que se dijo, quién tiene cada cosa y dónde está cada uno."
   ].join("\n");
 }
 const PALABRAS_VACIAS_GESTOS = new Set("a al algo como con de del el ella ellas ellos en es esa ese eso esta este esto la las le les lo los me mi mas muy no nos o para pero por que se sin si su sus te tu un una uno unos unas y ya hasta desde entre otra otro todo toda cada vez".split(" "));
@@ -599,8 +577,30 @@ function etiquetasSaludo(saludo) {
   for (const m of String(saludo || "").matchAll(/(?:^|\n)\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20}(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20})?):\s/g)) nombres.add(m[1]);
   return [...nombres].slice(0, 4);
 }
-function recordatorioDinamicoRol(conversacion) {
+function nombresConocidosRol(conversacion) {
+  const nombres = new Set();
+  const sumar = (n) => { for (const p of String(n || "").toLowerCase().split(/\s+/)) if (p.length > 1 && !PALABRAS_VACIAS_GESTOS.has(p)) nombres.add(p); };
+  sumar(currentCharacter?.nombre);
+  for (const e of etiquetasSaludo(currentCharacter?.saludo)) sumar(e);
+  for (const m of conversacion.filter((x) => x.rol === "assistant").slice(-8)) for (const e of etiquetasSaludo(m.contenido)) sumar(e);
+  if (typeof obtenerNotasRolActual === "function") for (const m of String(obtenerNotasRolActual() || "").matchAll(/[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}/g)) sumar(m[0]);
+  return nombres;
+}
+function accionesSinSujetoUsuario(texto, conversacion) {
+  const frags = String(texto || "").match(/\*[^*\n]{3,}\*/g) || [];
+  if (!frags.length) return [];
+  const nombres = nombresConocidosRol(conversacion);
+  return frags.map((f) => f.slice(1, -1).trim()).filter((f) => {
+    if (/\{\{\s*user\s*\}\}/i.test(f)) return false;
+    const primera = f.split(/\s+/)[0].toLowerCase().replace(/[^a-záéíóúñü]/g, "");
+    return !nombres.has(primera);
+  }).slice(0, 2).map((f) => f.length > 110 ? f.slice(0, 110) + "…" : f);
+}
+function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   const partes = [];
+  const ultimoUsuario = nuevoMensaje || conversacion.filter((m) => m.rol === "user").at(-1)?.contenido || "";
+  const sinSujeto = accionesSinSujetoUsuario(ultimoUsuario, conversacion);
+  if (sinSujeto.length) partes.push(`En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.`);
   const etiquetas = etiquetasSaludo(currentCharacter?.saludo);
   if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: *acción* diálogo»), sin repetirlo si sigue hablando el mismo.`);
   const persona = personaNarracionSaludo(currentCharacter?.saludo);
@@ -652,12 +652,12 @@ ${systemPrompt || ""}`;
 [MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:
 ${resumen}
 
-[FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: hechos, quién hizo qué, objetos, lugar y momento.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : " La personalidad y la forma de hablar de cada personaje salen de su ficha: la memoria solo cuenta lo que pasó. Si la memoria describe distinto a alguien que está en la ficha, manda la ficha."}]` : systemPrompt;
+[FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: hechos, quién hizo qué, objetos, lugar y momento. Los «Datos fijos» son verdad: si alguien los pregunta o los usa, dilos tal cual.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : " La personalidad y la forma de hablar de cada personaje salen de su ficha: la memoria solo cuenta lo que pasó. Si la memoria describe distinto a alguien que está en la ficha, manda la ficha."}]` : systemPrompt;
   const fijados = currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(currentCharacter.nombre || "").trim() || "el personaje") : "";
   const sistema = fijados ? `${conResumen}
 
 ${fijados}` : conResumen;
-  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(), recordatorioDinamicoRol(conversacion)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });

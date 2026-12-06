@@ -708,7 +708,7 @@ function promptSistemaPersonajeGrupo(miembro, resumen) {
   const trasfondo = bloqueNotasRolTrasfondo();
   if (trasfondo) partes.push(trasfondo);
   partes.push(bloqueMenteGrupo(miembro));
-  if (resumen) partes.push(`[MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:\n${resumen}\n[FIN DE LA MEMORIA]\nSigue desde ahí respetando los hechos, quién hizo qué, los objetos, el lugar y el momento. Tu personalidad y tu forma de hablar salen de tu ficha: si la memoria te describe distinto, manda la ficha.`);
+  if (resumen) partes.push(`[MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:\n${resumen}\n[FIN DE LA MEMORIA]\nSigue desde ahí respetando los hechos, quién hizo qué, los objetos, el lugar y el momento. Los «Datos fijos» son verdad: si alguien los pregunta o los usa, dilos tal cual. Tu personalidad y tu forma de hablar salen de tu ficha: si la memoria te describe distinto, manda la ficha.`);
   const fijados = typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(currentGrupo.nombre) : "";
   if (fijados) partes.push(fijados);
   partes.push(`[Final] Eres solo ${nombre}. Escribe solo lo que hace y dice ${nombre}. Cada respuesta tuya empieza con [[MENTE]] y tu JSON secreto, y sigue con [[DICE]] y tu mensaje.`);
