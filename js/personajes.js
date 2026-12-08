@@ -4,7 +4,7 @@ let extrasPersonajeEnNube = true;
 const ETIQUETAS_PERSONAJE = { fantasia: "🐉 Fantasía", romance: "💕 Romance", aventura: "🗺️ Aventura", accion: "⚔️ Acción", terror: "👻 Terror", misterio: "🔍 Misterio", scifi: "🚀 Ciencia ficción", comedia: "😂 Comedia", drama: "🎭 Drama", anime: "🌸 Anime", historico: "🏛️ Histórico", cotidiano: "☕ Vida cotidiana" };
 const MAX_ETIQUETAS = 5;
 function normalizarEtiquetas(lista) {
-  return [...new Set((Array.isArray(lista) ? lista : []).filter((t) => ETIQUETAS_PERSONAJE[t]))].slice(0, MAX_ETIQUETAS);
+  return [...new Set((Array.isArray(lista) ? lista : []).filter((t) => Object.prototype.hasOwnProperty.call(ETIQUETAS_PERSONAJE, t)))].slice(0, MAX_ETIQUETAS);
 }
 function esErrorColumnaInexistente(error) {
   const t = `${error?.code || ""} ${error?.message || ""}`;
@@ -95,7 +95,10 @@ function htmlTarjetaPersonaje(p, esComunidad, entrada = -1) {
   const foto = img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : escapeHtml(p.nombre.charAt(0).toUpperCase());
   const estado = esComunidad || !p.publico ? "" : p.oculto ? '<span class="pj-estado revision" title="Recibió varios reportes y no se ve en la Comunidad hasta que el equipo de SAIR lo revise">En revisión</span>' : '<span class="pj-estado">Público</span>';
   const autor = esComunidad ? `<button type="button" class="pj-autor" data-user-id="${escapeHtml(p.user_id)}" disabled>Cargando…</button>` : "";
-  const etiquetas = normalizarEtiquetas(p.tags).slice(0, 3).map((t) => `<span>${ETIQUETAS_PERSONAJE[t]}</span>`).join("");
+  const etiquetas = normalizarEtiquetas(p.tags).slice(0, 3).map((t) => {
+    const [emoji, ...texto] = ETIQUETAS_PERSONAJE[t].split(" ");
+    return `<span><i aria-hidden="true">${emoji}</i><b>${texto.join(" ")}</b></span>`;
+  }).join("");
   const dado = misLikes.has(String(p.id));
   const like = esComunidad && likesEnNube && extrasPersonajeEnNube ? `<button type="button" class="pj-like btn-like${dado ? " activo" : ""}" data-id="${id}" aria-pressed="${dado}" title="${dado ? "Quitar me gusta" : "Me gusta"}" aria-label="Me gusta ${nombre}">${ICONOS.corazon}<span class="like-count">${Number(p.likes_count) || 0}</span></button>` : "";
   const opciones = [
@@ -872,11 +875,11 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
     }
     return;
   }
-  const titulo = esComunidad ? `Personajes de la Comunidad <span class="section-count">${personajes.length}${comunidad.hayMas ? "+" : ""}</span>` : `Mis personajes <span class="section-count">${personajes.length}</span>`;
+  const titulo = esComunidad ? `Personajes de la Comunidad <span class="section-count">${personajes.length}${comunidad.hayMas ? "+" : ""}</span>` : `${personajes.length} ${personajes.length === 1 ? "personaje" : "personajes"}`;
   const conBuscador = !esComunidad && personajes.length >= 6;
-  const buscador = conBuscador ? `<label class="mis-buscar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="mis-personajes-buscar" placeholder="Buscar en tus personajes…" aria-label="Buscar en tus personajes" autocomplete="off" maxlength="60"></label>` : "";
+  const buscador = conBuscador ? `<label class="mis-buscar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="mis-personajes-buscar" placeholder="Buscar en tus ${window.matchMedia("(max-width: 768px)").matches ? `${personajes.length} ` : ""}personajes…" aria-label="Buscar en tus personajes" autocomplete="off" maxlength="60"></label>` : "";
   const yaEstaban = new Set([...container.querySelectorAll(".pj")].map((c) => c.dataset.id));
-  container.innerHTML = `<div class="mis-cabecera" style="max-width:1280px;margin:0 auto 1.5rem"><h2 class="section-title">${titulo}</h2>${buscador}</div><div class="characters-grid" id="characters-grid-content"></div><div class="empty-state mis-sin-resultados" hidden><div class="empty-state-icon">🔎</div><h3>Sin resultados</h3><p>Ningún personaje coincide con tu búsqueda</p></div>`;
+  container.innerHTML = `<div class="mis-cabecera" style="max-width:1280px;margin:0 auto 1.5rem"><h2 class="section-title${esComunidad ? "" : " mis-total"}">${titulo}</h2>${buscador}</div><div class="characters-grid" id="characters-grid-content"></div><div class="empty-state mis-sin-resultados" hidden><div class="empty-state-icon">🔎</div><h3>Sin resultados</h3><p>Ningún personaje coincide con tu búsqueda</p></div>`;
   const grid = container.querySelector("#characters-grid-content");
   let entrada = 0;
   grid.innerHTML = personajes.map((p) => htmlTarjetaPersonaje(p, esComunidad, yaEstaban.has(String(p.id)) ? -1 : entrada++)).join("");

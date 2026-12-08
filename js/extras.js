@@ -488,16 +488,14 @@ function rellenarVoces() {
     seccion.querySelector(".voz-controles").hidden = true;
     document.getElementById("voz-nota").textContent = "Tu navegador no permite leer en voz alta.";
   } else {
-    const cfg = vozConfig(), auto = document.getElementById("voz-auto"), vel = document.getElementById("voz-velocidad"), valor = document.getElementById("voz-velocidad-valor");
+    const cfg = vozConfig(), auto = document.getElementById("voz-auto"), vel = document.getElementById("voz-velocidad");
     auto.checked = cfg.auto;
     vel.value = String(cfg.velocidad);
-    valor.textContent = cfg.velocidad.toFixed(1) + "×";
     auto.addEventListener("change", () => {
       localStorage.setItem(VOZ_LS.AUTO, auto.checked ? "true" : "false");
       if (!auto.checked) detenerLectura();
     });
     vel.addEventListener("input", () => {
-      valor.textContent = parseFloat(vel.value).toFixed(1) + "×";
       localStorage.setItem(VOZ_LS.VEL, vel.value);
     });
     document.getElementById("voz-voz").addEventListener("change", (e) => localStorage.setItem(VOZ_LS.VOZ, e.target.value));
@@ -507,7 +505,6 @@ function rellenarVoces() {
     const chips = document.getElementById("voz-velocidades");
     const marcarVel = () => chips?.querySelectorAll("[data-vel]").forEach((b) => {
       const activo = Math.abs(parseFloat(b.dataset.vel) - parseFloat(vel.value)) < 0.05;
-      b.classList.toggle("active", activo);
       b.setAttribute("aria-pressed", String(activo));
     });
     chips?.addEventListener("click", (e) => {

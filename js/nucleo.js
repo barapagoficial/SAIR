@@ -114,8 +114,10 @@ function limpiarCacheUsuario() {
     misChatsEstado.lista = [];
     misChatsEstado.q = "";
     misChatsEstado.personajes.clear();
+    misChatsEstado.grupos.clear();
     misChatsEstado.previas.clear();
     misChatsEstado.autores.clear();
+    limpiarHistoriasMenu();
   }
 }
 function isCacheValid(k) {
@@ -1688,16 +1690,27 @@ async function verificarYMostrarModalRol() {
     showToast("🎭 Configura tu nombre de rol para continuar", "success");
   }
 }
+function pintarPerfilMenu(nombre, avatar, fondo) {
+  const foto = document.getElementById("mp-foto"), portada = document.getElementById("mp-portada");
+  if (!foto || !portada) return;
+  document.getElementById("mp-nombre").textContent = nombre;
+  const imagen = (caja, url, pos, respaldo) => {
+    const img = caja.querySelector("img");
+    if (!url) caja.textContent = respaldo;
+    else if (img?.getAttribute("src") !== url) caja.innerHTML = `<img src="${url.replace(/"/g, "&quot;")}" alt="">`;
+    const puesta = caja.querySelector("img");
+    if (puesta) puesta.style.objectPosition = `${pos.x}% ${pos.y}%`;
+  };
+  imagen(foto, avatar, userAvatarPos, nombre.charAt(0).toUpperCase());
+  imagen(portada, fondo, userBackgroundPos, "");
+  portada.querySelector("img")?.addEventListener("error", (e) => e.target.remove(), { once: true });
+}
 function actualizarUIPerfil() {
   const displayName = userUsername || currentUser?.email?.split("@")[0] || "Usuario", initial = displayName.charAt(0).toUpperCase(), safeAvatar = sanitizeImageUrl(userAvatarUrl), safeBackground = sanitizeImageUrl(userBackgroundUrl);
-  const badgeName = document.getElementById("user-badge-name"), badgeAvatar = document.getElementById("user-badge-avatar"), badgeRole = document.getElementById("user-badge-role"), profilePreview = document.getElementById("profile-avatar-preview"), cover = document.getElementById("profile-cover-preview"), profileUsername = document.getElementById("profile-username");
+  const badgeAvatar = document.getElementById("user-badge-avatar"), profilePreview = document.getElementById("profile-avatar-preview"), cover = document.getElementById("profile-cover-preview"), profileUsername = document.getElementById("profile-username");
   aplicarAvataresMensajes();
-  if (badgeName) badgeName.textContent = displayName;
   if (badgeAvatar) badgeAvatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
-  if (badgeRole) {
-    badgeRole.textContent = userRole;
-    badgeRole.className = `role-tag ${userRole}`;
-  }
+  if (badgeAvatar?.firstElementChild) badgeAvatar.firstElementChild.style.objectPosition = `${userAvatarPos.x}% ${userAvatarPos.y}%`;
   if (profilePreview) profilePreview.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="Foto de perfil">` : initial;
   if (profileUsername) profileUsername.value = userUsername || "";
   if (cover) {
@@ -1706,9 +1719,9 @@ function actualizarUIPerfil() {
     const avatarImg = profilePreview?.querySelector("img");
     if (avatarImg) avatarImg.style.objectPosition = `${userAvatarPos.x}% ${userAvatarPos.y}%`;
   }
+  pintarPerfilMenu(displayName, safeAvatar, safeBackground);
   actualizarPreviewFondoPerfil(safeBackground);
-  document.querySelectorAll("#user-badge-avatar img,#profile-avatar-preview img").forEach((img) => img.addEventListener("error", () => {
-    img.remove();
+  document.querySelectorAll("#user-badge-avatar img,#profile-avatar-preview img,#mp-foto img").forEach((img) => img.addEventListener("error", () => {
     if (img.parentElement) img.parentElement.textContent = initial;
   }, { once: true }));
 }
@@ -1759,7 +1772,7 @@ function applyTheme(theme) {
   document.body.setAttribute("data-theme", theme);
   localStorage.setItem(CONFIG.LS.THEME, theme);
   document.querySelectorAll(".theme-option").forEach((opt) => {
-    opt.classList.toggle("active", opt.dataset.themeValue === theme);
+    opt.setAttribute("aria-pressed", String(opt.dataset.themeValue === theme));
   });
   const x = document.body.offsetHeight;
   requestAnimationFrame(() => {
@@ -1774,8 +1787,10 @@ function aplicarModoVisual(mode) {
   document.documentElement.dataset.displayMode = valid;
   localStorage.setItem(CONFIG.LS.DISPLAY_MODE, valid);
   document.querySelectorAll(".display-mode-option").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.displayMode === valid);
+    btn.setAttribute("aria-pressed", String(btn.dataset.displayMode === valid));
   });
+  const nota = document.getElementById("aj-efectos-nota");
+  if (nota) nota.textContent = { auto: "Menos efectos en el celular y todos en PC.", light: "Sin animaciones, para equipos lentos o ahorrar batería.", full: "Todas las animaciones, también en el celular." }[valid];
 }
 aplicarModoVisual(localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto");
 function animacionesCompletas() {
@@ -1927,11 +1942,14 @@ function closeModal(id) {
     }
   }
 }
-document.getElementById("settings-btn").addEventListener("click", () => {
-  updateApiKeyUI();
-  aplicarFondoChat();
+function abrirAjustes() {
+  const fotos = (CACHE.personajes || []).map((p) => sanitizeImageUrl(p?.avatar_url)).filter(Boolean);
+  for (const f of ["gothic-bat-girl", "purple-anime", "bel", "yoru-red-pfp"]) fotos.push(`biblioteca/fotos/${f}.webp`);
+  document.getElementById("aj-pjs").innerHTML = [...new Set(fotos)].slice(0, 4).map((f) => `<img src="${escapeHtml(f)}" alt="">`).join("");
+  pintarMiniFondos();
   openModal("settings-modal");
-});
+}
+document.getElementById("settings-btn").addEventListener("click", abrirAjustes);
 document.querySelectorAll("[data-close-modal]").forEach((btn) => {
   btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
 });
@@ -1988,35 +2006,6 @@ document.getElementById("toggle-api-key").addEventListener("click", () => {
   const input = document.getElementById("gemini-api-key");
   input.type = input.type === "password" ? "text" : "password";
 });
-document.getElementById("save-api-key").addEventListener("click", () => {
-  const input = document.getElementById("gemini-api-key");
-  const raw = (input?.value || "").trim();
-  const model = modelSelector?.value || getGeminiModel();
-  const summaryModel = summaryModelSelector?.value || getSummaryModel();
-  if (raw) {
-    if (!isGeminiApiKey(raw)) {
-      showToast("API Key inválida. Verifica que pegaste la clave completa.", "error");
-      if (input) shakeElement(input);
-      return;
-    }
-    try {
-      saveGeminiKey(raw);
-    } catch (err) {
-      showToast("❌ " + err.message, "error");
-      if (input) shakeElement(input);
-      return;
-    }
-  } else if (!getGeminiKey()) {
-    showToast("Pega tu API Key de Google AI Studio", "error");
-    if (input) input.focus();
-    return;
-  }
-  setGeminiModel(model);
-  setSummaryModel(summaryModel);
-  updateApiKeyUI();
-  actualizarIndicadoresChat();
-  showToast(raw ? "✅ API Key y modelos guardados" : "✅ Modelos guardados");
-});
 document.getElementById("clear-api-key").addEventListener("click", async () => {
   if (getGeminiKey() && await confirmarSAIR("¿Eliminar tu API Key?", "Se borran tu API Key y los modelos elegidos de este dispositivo. Podrás volver a ponerla cuando quieras.", { aceptar: "Eliminar", peligro: true })) {
     GEMINI_KEY_STORAGE.removeItem(CONFIG.LS.GEMINI_KEY);
@@ -2057,18 +2046,11 @@ if (summaryModelSelector) {
   });
 }
 function updateApiKeyUI() {
-  const key = getGeminiKey(), model = getGeminiModel(), sumModel = getSummaryModel(), statusEl = document.getElementById("api-key-status"), input = document.getElementById("gemini-api-key"), modelInput = document.getElementById("gemini-model"), sumModelInput = document.getElementById("gemini-summary-model");
-  if (modelInput) modelInput.value = model;
-  if (sumModelInput) sumModelInput.value = sumModel;
-  if (key) {
-    statusEl.className = "api-key-status saved";
-    statusEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span>API Key configurada (${key.substring(0, 8)}...${key.substring(key.length - 4)}) · Rol: ${etiquetaModelo(model)} · Recap: ${etiquetaModelo(sumModel)}</span>`;
-    input.value = key;
-  } else {
-    statusEl.className = "api-key-status empty";
-    statusEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>No hay API Key configurada</span>`;
-    input.value = "";
-  }
+  const key = getGeminiKey();
+  if (modelSelector) modelSelector.value = getGeminiModel();
+  if (summaryModelSelector) summaryModelSelector.value = getSummaryModel();
+  document.getElementById("gemini-api-key").value = key || "";
+  document.getElementById("api-key-guardada").hidden = !key;
   const tutorial = document.getElementById("api-tutorial");
   if (tutorial) tutorial.open = !key;
   const mayor = document.getElementById("rol-mayor-18");
@@ -2101,7 +2083,7 @@ document.getElementById("rol-mayor-18")?.addEventListener("change", async (e) =>
   }
 });
 function aplicarFondoChat() {
-  const raw = localStorage.getItem(BG_STORAGE_KEY), bg = sanitizeImageUrl(raw), chatMain = document.querySelector(".chat-main"), bgImg = document.getElementById("chat-bg-img"), btnPreview = document.getElementById("btn-bg-preview");
+  const raw = localStorage.getItem(BG_STORAGE_KEY), bg = sanitizeImageUrl(raw), chatMain = document.querySelector(".chat-main"), bgImg = document.getElementById("chat-bg-img");
   if (bg && chatMain) {
     chatMain.classList.add("has-background");
     if (bgImg) {
@@ -2115,7 +2097,7 @@ function aplicarFondoChat() {
       bgImg.alt = "";
     }
   }
-  if (btnPreview) btnPreview.classList.toggle("sin-fondo", !bg);
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarMiniFondos();
 }
 const observer = new MutationObserver(() => {
   if (document.getElementById("chat-view").classList.contains("visible")) aplicarFondoChat();
@@ -2176,6 +2158,17 @@ document.getElementById("chat-bg-file").addEventListener("change", async (e) => 
   }
 });
 const DASH_BG_KEY = "sair1_dash_bg";
+function pintarMiniFondos() {
+  const pintar = (id, clave, botones) => {
+    const img = document.getElementById(id), bg = sanitizeImageUrl(localStorage.getItem(clave));
+    img.hidden = !bg;
+    if (bg) img.src = bg;
+    else img.removeAttribute("src");
+    for (const b of botones) document.getElementById(b).hidden = !bg;
+  };
+  pintar("aj-fondo-menu", DASH_BG_KEY, ["dash-bg-none"]);
+  pintar("aj-fondo-chat", BG_STORAGE_KEY, ["btn-bg-preview", "btn-bg-none"]);
+}
 function aplicarFondoMenu() {
   const dash = document.getElementById("dashboard"), img = document.getElementById("dash-fondo-img");
   if (!dash || !img) return;
@@ -2187,6 +2180,7 @@ function aplicarFondoMenu() {
   dash.classList.toggle("con-fondo", !!bg);
   if (bg) img.src = bg;
   else img.removeAttribute("src");
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarMiniFondos();
 }
 function guardarFondoMenu(valor, aviso) {
   try {
@@ -2249,7 +2243,7 @@ function abrirVistaFondo() {
   } catch {
   }
   if (!bg) {
-    showToast("Todavía no tienes fondo del chat. Toca «Subir imagen» para poner uno");
+    showToast("Todavía no tienes fondo del chat. Toca «Subir» para poner uno");
     return;
   }
   document.getElementById("fondo-vista")?.remove();

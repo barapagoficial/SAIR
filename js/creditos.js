@@ -300,7 +300,9 @@ function actualizarSaldoCR(s) {
 }
 async function cargarLotesCR() {
   if (!currentUser || !sbClient) return crLotes;
+  const cuenta = currentUser.id;
   const { data, error } = await sbClient.from("cr_lotes").select("id,modelo,creditos_iniciales,creditos_restantes,vence_en").eq("user_id", currentUser.id).gt("vence_en", (/* @__PURE__ */ new Date()).toISOString()).gt("creditos_restantes", 0).order("vence_en", { ascending: true });
+  if (currentUser?.id !== cuenta) return crLotes;
   if (error) {
     console.warn("ℹ️ Créditos de Rol no disponibles:", error.message);
     return crLotes;
@@ -347,11 +349,11 @@ function proximoVencimientoCR(modelo) {
   return l ? l.vence_en : null;
 }
 function pintarSaldoMenuCR() {
-  const btn = document.getElementById("menu-cr-saldo"), txt = document.getElementById("menu-cr-saldo-texto");
-  if (!btn || !txt) return;
-  const total = (crSaldo.flash || 0) + (crSaldo.pro || 0);
-  btn.hidden = !currentUser;
-  txt.textContent = !crSaldo.cargado ? "Tus Créditos de Rol" : total > 0 ? `${total.toLocaleString("es")} Créditos de Rol${usaCR() ? "" : " · sin usar"}` : "Comprar Créditos de Rol";
+  const saldo = document.getElementById("mp-cr-saldo"), estado = document.getElementById("mp-cr-estado");
+  if (!saldo || !estado) return;
+  const total = crSaldo.cargado ? (crSaldo.flash || 0) + (crSaldo.pro || 0) : 0;
+  saldo.textContent = total > 0 ? `${total.toLocaleString("es")} Créditos de Rol` : "Créditos de Rol";
+  estado.textContent = total > 0 ? usaCR() ? "En uso en tus chats" : "Sin usar: chateas con Gemini" : "Chatea sin API Key";
 }
 function pintarSaldoCR() {
   pintarSaldoMenuCR();
@@ -375,19 +377,14 @@ function pintarMotorCR() {
   card.querySelectorAll('input[name="motor-ia"]').forEach((r) => {
     r.checked = r.value === actual;
   });
-  const flash = document.getElementById("cr-opcion-flash-saldo"), pro = document.getElementById("cr-opcion-pro-saldo");
-  const vence = proximoVencimientoCR("flash");
-  if (flash) flash.textContent = crSaldo.cargado ? crSaldo.flash > 0 ? `${crSaldo.flash.toLocaleString("es")} CR${vence ? ` · vencen el ${fechaCortaCR(vence)}` : ""}` : "Sin créditos · cómpralos en la tienda" : "Cargando saldo…";
-  const radioPro = card.querySelector('input[value="pro"]');
-  const hayPro = crSaldo.pro > 0;
-  if (radioPro) {
-    radioPro.disabled = !hayPro && actual !== "pro";
-    radioPro.closest(".cr-opcion")?.classList.toggle("deshabilitada", radioPro.disabled);
-  }
-  if (pro) pro.textContent = hayPro ? `${crSaldo.pro.toLocaleString("es")} CR` : "Próximamente";
-  const motor = document.getElementById("rol-motor"), resumen = document.getElementById("rol-motor-resumen");
-  if (motor) motor.classList.toggle("cr-en-pausa", usaCR());
-  if (resumen && usaCR()) resumen.textContent = "En pausa: ahora responden tus Créditos de Rol";
+  const n = crSaldo.flash || 0, vence = proximoVencimientoCR("flash"), hayPro = crSaldo.pro > 0 || actual === "pro";
+  const varios = crLotes.filter((l) => l.modelo === "flash").length > 1;
+  document.getElementById("cr-opcion-flash-saldo").textContent = crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR";
+  document.getElementById("cr-opcion-flash-detalle").textContent = `${n > 0 ? vence ? `${varios ? "Los próximos vencen" : "Vencen"} el ${fechaCortaCR(vence)}. ` : "" : crSaldo.cargado ? "Todavía no tienes créditos. " : ""}Cada mensaje gasta 1 CR.`;
+  document.getElementById("cr-ir-tienda").textContent = n > 0 ? "Comprar más" : "Ver la tienda";
+  document.getElementById("cr-opcion-pro").hidden = !hayPro;
+  document.getElementById("cr-pro-pronto").hidden = hayPro;
+  document.getElementById("cr-opcion-pro-saldo").textContent = `${(crSaldo.pro || 0).toLocaleString("es")} CR`;
 }
 function irATiendaCR() {
   document.querySelectorAll(".modal-overlay.visible").forEach((m) => {
@@ -409,9 +406,6 @@ document.getElementById("cr-motor-card")?.addEventListener("change", (e) => {
   if (r.value === "gemini") {
     fijarMotorIA("gemini");
     showToast(getGeminiKey() ? "🔑 Ahora responde tu API Key de Gemini" : "🔑 Modo API Key: pega tu clave de Gemini abajo", "info");
-    const motor = document.getElementById("rol-motor");
-    if (motor && !getGeminiKey()) motor.open = true;
-    if (typeof prepararModalRol === "function") prepararModalRol();
     return;
   }
   fijarMotorIA("cr", r.value);

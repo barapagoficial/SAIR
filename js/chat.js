@@ -86,6 +86,7 @@ function empezarGeneracion() {
   generacionCancelada = false;
   streamTextoActual = "";
   streamUltimoPintado = 0;
+  pintarSugerencias();
   mostrarBotonDetener(true);
   return generacionEnCurso;
 }
@@ -284,6 +285,7 @@ function actualizarEstadoBotonEnviar() {
   chatSendBtn.classList.toggle("modo-seguir", seguir);
   chatSendBtn.setAttribute("aria-label", seguir ? "Seguir la historia sin escribir nada" : "Enviar mensaje");
   chatSendBtn.title = seguir ? "Seguir: el personaje continúa la escena sin que escribas nada" : "";
+  pintarSugerencias();
 }
 async function seguirEscena() {
   if (currentGrupo) {

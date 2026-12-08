@@ -121,6 +121,7 @@ function showAuth() {
   dejarVistaChat();
   currentCharacter = null;
   currentChatId = null;
+  if (!currentUser) olvidarCuentaEnPantalla();
   const loginBtn = document.querySelector('#login-form button[type="submit"]');
   if (loginBtn) {
     loginBtn.disabled = false;
@@ -131,6 +132,19 @@ function showAuth() {
   avisarEnlaceRecuperacionInvalido();
   mostrarInvitacionCompartida();
   mostrarRegalosPortada();
+}
+function olvidarCuentaEnPantalla() {
+  userUsername = null;
+  userDescription = "";
+  userAvatarUrl = null;
+  userBackgroundUrl = null;
+  userRoleName = null;
+  userAvatarPos = { x: 50, y: 50 };
+  userBackgroundPos = { x: 50, y: 50 };
+  actualizarUIPerfil();
+  crLotes = [];
+  crSaldo = { flash: 0, pro: 0, cargado: false };
+  pintarSaldoCR();
 }
 async function mostrarRegalosPortada() {
   const zona = document.getElementById("auth-regalo");
@@ -158,6 +172,7 @@ function showDashboard() {
   forzarRepintado();
   abrirPersonajeCompartidoPendiente();
   iniciarCreditosRol();
+  cargarHistoriasMenu();
   revisarRecuperacionClave();
   if (typeof mostrarNovedadesSiToca === "function") setTimeout(mostrarNovedadesSiToca, 1200);
 }
@@ -545,12 +560,6 @@ document.getElementById("user-badge").addEventListener("click", () => {
   actualizarPosicionesPerfil();
   openModal("profile-modal");
 });
-document.getElementById("user-badge").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    document.getElementById("user-badge").click();
-  }
-});
 document.getElementById("profile-avatar-change").addEventListener("click", async () => {
   const ruta = await elegirDeBiblioteca("avatar", perfilAvatarPendiente);
   if (!ruta) return;
@@ -709,86 +718,73 @@ formProfile.addEventListener("submit", async (e) => {
 document.getElementById("settings-btn").addEventListener("click", () => {
   actualizarUIPerfil();
 });
-const formRole = document.getElementById("form-role");
-if (formRole) {
-  const inputRole = document.getElementById("role-name"), hintRole = document.getElementById("role-hint");
-  inputRole.addEventListener("input", () => {
-    const val = inputRole.value, regex = /^[a-zA-Z0-9_]{3,30}$/;
-    if (val.length === 0) {
-      hintRole.textContent = "3-30 caracteres. Solo letras, números y guion bajo (_).";
-      hintRole.className = "username-hint";
-    } else if (!regex.test(val)) {
-      let msg = "❌ ";
-      if (val.length < 3) msg += "Mínimo 3 caracteres";
-      else if (val.length > 30) msg += "Máximo 30 caracteres";
-      else msg += "Solo letras, números y _";
-      hintRole.textContent = msg;
-      hintRole.className = "username-hint error";
-    } else {
-      hintRole.textContent = "✅ Nombre válido";
-      hintRole.className = "username-hint success";
-    }
-  });
-  formRole.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nuevoRole = inputRole.value.trim(), btn = e.target.querySelector('button[type="submit"]'), originalText = btn.textContent;
-    if (!nuevoRole) return;
-    const keyInput = document.getElementById("gemini-api-key"), rawKey = (keyInput?.value || "").trim(), modelSel = document.getElementById("gemini-model");
-    btn.disabled = true;
-    btn.textContent = "Guardando...";
-    try {
-      setGeminiModel(modelSel?.value || getGeminiModel());
-      setSummaryModel(document.getElementById("gemini-summary-model")?.value || getSummaryModel());
-      if (rawKey) {
-        saveGeminiKey(rawKey);
-      }
-      updateApiKeyUI();
-      actualizarIndicadoresChat();
-      await guardarNombreRol(nuevoRole);
-      showToast(`✅ Nombre de rol configurado: ${nuevoRole}`);
-      inputRole.value = "";
-      hintRole.textContent = "3-30 caracteres. Solo letras, números y guion bajo (_).";
-      hintRole.className = "username-hint";
-      closeModal("role-modal");
-    } catch (err) {
-      playErrorSound();
-      shakeElement(inputRole);
-      showToast(`❌ ${err.message}`, "error");
-      hintRole.textContent = "❌ " + err.message;
-      hintRole.className = "username-hint error";
-    } finally {
-      btn.disabled = false;
-      btn.textContent = originalText;
-    }
-  });
+function nombreRolValido(nombre) {
+  return /^[a-zA-Z0-9_]{3,30}$/.test(nombre);
 }
 function actualizarPreviewRol() {
-  const input = document.getElementById("role-name");
-  if (!input) return;
-  const val = input.value.trim(), nom = document.getElementById("rol-preview-nombre"), cont = document.getElementById("rol-contador");
-  if (nom) nom.textContent = val || userRoleName || "tú";
-  if (cont) cont.textContent = `${input.value.length}/30`;
-  const charEl = document.getElementById("rol-preview-char"), av = document.getElementById("rol-preview-avatar");
-  const nombreChar = currentCharacter?.nombre || "Tu personaje";
-  if (charEl) charEl.textContent = nombreChar;
-  if (av) {
-    const safe = sanitizeImageUrl(currentCharacter?.avatar_url);
-    av.innerHTML = safe ? `<img src="${safe.replace(/"/g, "&quot;")}" alt="">` : escapeHtml(nombreChar.charAt(0).toUpperCase());
-  }
+  const input = document.getElementById("role-name"), caja = document.getElementById("ar-nom"), nota = document.getElementById("role-hint");
+  const val = input.value.trim(), mal = !!val && !nombreRolValido(val);
+  caja.dataset.v = input.value || input.placeholder;
+  caja.classList.toggle("mal", mal);
+  nota.classList.toggle("mal", mal);
+  nota.textContent = mal ? "Usa de 3 a 30 letras, números o guion bajo (_), sin espacios ni tildes." : val ? "Así te llamarán tus personajes. Toca el nombre para cambiarlo." : "Escribe cómo quieres que te llamen tus personajes.";
+}
+function personajeParaSaludar() {
+  const actual = currentCharacter?.esGrupo ? miembrosGrupo()[0]?.pj : currentCharacter;
+  if (actual) return actual;
+  const recientes = [...document.querySelectorAll(".mp-historia[data-personaje]")].map((b) => historiasMenu.personajes.get(b.dataset.personaje));
+  return [...recientes, ...CACHE.personajes || []].find((p) => sanitizeImageUrl(p?.avatar_url)) || { nombre: "Tu personaje", avatar_url: "biblioteca/fotos/gothic-bat-girl.webp" };
 }
 function prepararModalRol() {
-  const inputRole = document.getElementById("role-name");
-  if (userRoleName && !inputRole.value) inputRole.value = userRoleName;
+  const pj = personajeParaSaludar(), nombre = pj.nombre || "Tu personaje", foto = sanitizeImageUrl(pj.avatar_url);
+  document.getElementById("ar-quien").textContent = nombre;
+  document.getElementById("ar-foto").innerHTML = foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
+  document.getElementById("role-name").value = userRoleName || "";
+  document.getElementById("gemini-api-key").type = "password";
   updateApiKeyUI();
-  const motor = document.getElementById("rol-motor"), resumen = document.getElementById("rol-motor-resumen");
-  const hayKey = !!getGeminiKey(), conCR = usaCR();
-  if (motor) motor.open = !hayKey && !conCR;
-  if (resumen) resumen.textContent = hayKey ? `API Key guardada · ${etiquetaModelo(getGeminiModel())}` : conCR ? "Opcional mientras uses Créditos de Rol" : "Falta tu API Key: sin ella el personaje no puede responder";
+  actualizarPreviewRol();
   pintarMotorCR();
   cargarLotesCR().catch(() => {
   });
-  actualizarPreviewRol();
 }
+document.getElementById("form-role").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("role-name"), campoClave = document.getElementById("gemini-api-key"), btn = document.getElementById("btn-save-role");
+  const nombre = input.value.trim(), clave = campoClave.value.trim();
+  if (!nombreRolValido(nombre)) {
+    actualizarPreviewRol();
+    shakeElement(document.getElementById("ar-nom"));
+    showToast(nombre ? "Tu nombre de rol no es válido" : "Escribe tu nombre de rol", "error");
+    input.focus();
+    return;
+  }
+  if (clave && clave !== getGeminiKey() && (!usaCR() || isGeminiApiKey(clave))) {
+    try {
+      saveGeminiKey(clave);
+    } catch (err) {
+      showToast(`❌ ${err.message}`, "error");
+      shakeElement(campoClave);
+      campoClave.focus();
+      return;
+    }
+  }
+  btn.disabled = true;
+  btn.textContent = "Guardando…";
+  try {
+    if (nombre !== userRoleName) await guardarNombreRol(nombre);
+    updateApiKeyUI();
+    actualizarIndicadoresChat();
+    if (iaDisponible()) showToast("✅ Ajustes de Rol guardados");
+    else showToast("Nombre guardado. Falta tu API Key de Gemini para que respondan tus personajes", "info");
+    closeModal("role-modal");
+  } catch (err) {
+    playErrorSound();
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Guardar";
+  }
+});
 document.getElementById("role-name")?.addEventListener("input", actualizarPreviewRol);
 document.getElementById("chat-role-btn").addEventListener("click", () => {
   prepararModalRol();

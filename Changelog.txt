@@ -1,5 +1,27 @@
 SAIR — Changelog
 
+[6.3] — 2026-12-08
+
+✨ Novedades
+- ☰ Nuevo menú principal: arriba está tu perfil, con tu portada y tu foto. Tócalo para editarlo.
+- «Sigue donde ibas»: tus dos últimas historias están en el menú, con su último mensaje. Un toque y vuelves a ese chat o grupo.
+- 💬 Nueva pantalla «Mis chats»: tu historia en grande, con la foto del personaje y lo último que pasó. En PC, pasa el mouse por la lista para ver cada una.
+- En «Mis chats», las acciones van en cursiva y los diálogos en letra normal, los chats se ordenan por fecha y todo se lee bien con cualquier fondo.
+- Tu saldo de Créditos de Rol y la tienda ahora van juntos. Los ajustes y cerrar sesión siempre quedan a la vista.
+- Nueva barra de arriba: en PC cambias entre Personajes, Mis chats, Grupos y Comunidad con un clic. En el celular ocupa una sola línea y ves tus personajes desde el principio.
+- 📱 En el celular, esas cuatro secciones están siempre abajo, al alcance del pulgar. Toca la sección en la que ya estás para volver arriba.
+- ⚙️ Nuevos Ajustes: ves en miniatura cómo quedan tus fondos del menú y del chat, y todo está en una sola ventana ordenada.
+- 🎭 Nuevos Ajustes de Rol: un personaje te saluda y cambias tu nombre dentro de la misma frase. Ahí mismo eliges quién responde, tus Créditos de Rol o Gemini con tu clave, y todo se guarda con un solo botón.
+- 🎴 Las etiquetas de los personajes ocupan una sola línea: la principal con su nombre y las demás con su emoji. Las tarjetas quedan más cortas y ves más de una vez.
+- 💡 ¿No sabes qué decir? Al empezar un chat con Vesper, Kai, Ren, Nyx o Mika ves tres ideas para responder. Toca una, cámbiala si quieres y envíala.
+- La primera vez que abres un personaje, el botón «Empezar a chatear» está en el centro de la pantalla.
+- Los Grupos ahora llevan la etiqueta «Beta»: ya puedes usarlos, y los seguimos mejorando.
+
+🔧 Arreglos
+- El fondo del chat ahora también se ve en el celular y con los efectos en «Ligero».
+- En el tema claro, tus propios mensajes ya se leen bien en el chat.
+- Al cerrar sesión, tu perfil y tu saldo se borran de la pantalla enseguida, por si alguien más entra en el mismo dispositivo.
+
 [6.2.1] — 2026-12-07
 
 🔧 Arreglos

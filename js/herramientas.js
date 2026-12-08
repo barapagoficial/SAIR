@@ -1542,10 +1542,10 @@ async function abrirBienvenida() {
       pintar();
     } else if (accion === "gemini") {
       cerrarBienvenida();
-      if (typeof prepararModalRol === "function") prepararModalRol();
+      fijarMotorIA("gemini");
+      prepararModalRol();
       openModal("role-modal");
-      const motor = document.getElementById("rol-motor"), tutorial = document.getElementById("api-tutorial");
-      if (motor) motor.open = true;
+      const tutorial = document.getElementById("api-tutorial");
       if (tutorial) tutorial.open = true;
       setTimeout(() => tutorial?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
     } else if (accion === "cr") {

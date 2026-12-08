@@ -1120,19 +1120,52 @@ document.getElementById("characters-container").addEventListener("click", (e) =>
   const card = e.target.closest(".persona-card[data-username]");
   if (card) abrirPerfilBuscado(card.dataset.username);
 });
-const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), grupos: new Map(), previas: new Map(), autores: new Map(), usuario: null };
+const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), grupos: new Map(), previas: new Map(), autores: new Map(), usuario: null, ver: "", escena: "" };
+function nombresEnPrevia(texto, personaje) {
+  return String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, userRoleName || userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas");
+}
 function textoPreviaMisChats(texto, personaje) {
-  const limpio = String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, userRoleName || userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas").replace(/[*_~`>#]+/g, "").replace(/\s+/g, " ").trim();
+  const limpio = nombresEnPrevia(texto, personaje).replace(/[*_~`>#]+/g, "").replace(/\s+/g, " ").trim();
   return limpio.length > 110 ? limpio.slice(0, 110).trimEnd() + "…" : limpio;
 }
+function htmlFinalMensaje(mensaje, personaje, esGrupo, max) {
+  const texto = nombresEnPrevia(mensaje.contenido, personaje).replace(/\*\*|[~`>#]+/g, "").replace(/\*([^*]+)\*/g, (m, t) => t.split("\n").map((l) => l.trim() ? `*${l.trim()}*` : "").join("\n"));
+  const partes = [];
+  let voz = "";
+  for (const linea of texto.split("\n")) {
+    if (!linea.trim()) continue;
+    const quien = mensaje.rol === "user" ? null : linea.match(/^\s*\*?(\p{Lu}[\p{L}'’.-]*(?: [\p{L}'’.-]+){0,3})\*?:\s*/u);
+    if (quien) voz = quien[1];
+    else if (!esGrupo) voz = "";
+    (quien ? linea.slice(quien[0].length) : linea).split(/(\*[^*]+\*)/).forEach((tramo) => {
+      const accion = /^\*[^*]+\*$/.test(tramo);
+      for (const frase of tramo.replace(/\*/g, "").match(/[.!?…]*[^.!?…]+(?:[.!?…]+["»”)]*)?\s*|[.!?…]+/g) || []) if (frase.trim()) partes.push({ frase: frase.trim(), accion, voz });
+    });
+  }
+  let desde = partes.length, largo = 0;
+  while (desde > 0 && (desde === partes.length || largo + partes[desde - 1].frase.length <= max)) largo += partes[--desde].frase.length + 1;
+  let html = mensaje.rol === "user" ? "Tú: " : "", antes = "";
+  const cortado = !esGrupo && desde > 0 && partes[desde - 1]?.voz === partes[desde]?.voz;
+  partes.slice(desde).forEach((x, i, lista) => {
+    const suelta = cortado && x.accion && lista.slice(0, i).every((y) => y.accion) && x.voz === lista[0].voz;
+    if (x.voz && x.voz !== antes && !suelta) html += `${escapeHtml(x.voz)}: `;
+    antes = suelta ? "" : x.voz;
+    html += `${x.accion ? `<i>${escapeHtml(x.frase)}</i>` : escapeHtml(x.frase)} `;
+  });
+  return html.trim();
+}
 function renderMisChats() {
-  const container = document.getElementById("characters-container");
-  container.innerHTML = `<div class="mischats-vista"><div class="personas-buscador mischats-buscador">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" class="form-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats" value="${escapeHtml(misChatsEstado.q)}"></div><div class="mischats-lista" id="mischats-lista" aria-live="polite">${misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length ? "" : Array(4).fill('<div class="mischat mischat-esqueleto" aria-hidden="true"><span class="mischat-avatar"></span><span class="mischat-cuerpo"><span class="skeleton-line short"></span><span class="skeleton-line"></span></span></div>').join("")}</div></div>`;
+  const container = document.getElementById("characters-container"), hueso = '<div class="mh-fila mh-hueso"><span class="mh-cara"></span><span class="mh-cuerpo"><span class="skeleton-line short"></span><span class="skeleton-line"></span></span></div>';
+  misChatsEstado.ver = "";
+  misChatsEstado.escena = "";
+  misChatsEstado.q = "";
+  container.innerHTML = `<div class="mh" id="mh"><section class="mh-escena" id="mh-escena" aria-label="Historia elegida"></section><div class="mh-lado"><label class="mh-busca">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats"></label><div id="mischats-lista">${hueso.repeat(4)}</div></div></div>`;
   let timer = null;
   document.getElementById("mischats-input").addEventListener("input", (e) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       misChatsEstado.q = e.target.value.trim();
+      misChatsEstado.ver = "";
       pintarMisChats();
     }, 200);
   });
@@ -1173,7 +1206,7 @@ async function cargarMisChats() {
     const idsMiembros = [...grupos.values()].flatMap((g) => g.grupoId ? (gruposConocidos.get(g.grupoId)?.miembros || []).map((m) => m.id) : []);
     const faltan = [...new Set([...[...grupos.values()].filter((g) => g.personajeId).map((g) => g.personajeId), ...idsMiembros])].filter((id) => !conocidos.has(id));
     if (faltan.length) {
-      const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico").in("id", faltan);
+      const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico,color_aura").in("id", faltan);
       if (r.error) throw r.error;
       for (const p of r.data || []) conocidos.set(p.id, p);
     }
@@ -1207,64 +1240,164 @@ async function cargarMisChats() {
     if (peticion !== misChatsEstado.peticion) return;
     console.error("Error cargando Mis chats:", err);
     const out = document.getElementById("mischats-lista");
+    if (misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length) return;
+    document.getElementById("mh")?.classList.add("sola");
     if (out) out.innerHTML = '<div class="personas-vacio"><strong>No se pudieron cargar tus chats</strong>Intenta de nuevo en un momento.</div>';
   }
 }
+function datosHistoria(g) {
+  const p = g.personaje, iso = g.ultimo.actualizado_en, dia = cuandoChat(iso);
+  const hoy = dia === "Hoy", semana = dia === "Ayer" || dia.startsWith("Hace ");
+  const base = { clave: g.grupoId ? `g:${g.grupoId}` : g.personajeId, cuando: hoy || dia === "Ayer" ? tiempoRelativoAnuncio(iso) : semana ? dia.toLowerCase() : dia, seccion: hoy || dia === "Ayer" ? dia : semana ? "Esta semana" : "Antes", n: g.n, previa: g.previa, ids: `data-chat="${escapeHtml(g.ultimo.id)}" ${g.grupoId ? `data-grupo="${escapeHtml(g.grupoId)}"` : `data-personaje="${escapeHtml(g.personajeId)}"`}` };
+  if (g.grupoId && g.grupo) {
+    const nombres = textoListaNombres(g.miembros.map((pj) => pj.nombre || "Personaje"));
+    return { ...base, nombre: g.grupo.nombre || "Grupo", color: "#a855f7", pjs: g.miembros, esGrupo: true, de: nombres ? `Grupo con ${nombres}` : "Grupo", sinPrevia: "Sin mensajes todavía" };
+  }
+  if (!p) return null;
+  return { ...base, nombre: p.nombre || "Personaje", color: colorAuraDe(p), pjs: [p], esGrupo: false, de: p.user_id === currentUser.id ? "Creado por ti" : g.autor ? `De ${g.autor}` : "De la Comunidad", sinPrevia: p.descripcion_corta || "Sin mensajes todavía" };
+}
+function htmlPreviaHistoria(h, max) {
+  return h.previa && htmlFinalMensaje(h.previa, h.esGrupo ? "" : h.nombre, h.esGrupo, max) || escapeHtml(h.sinPrevia);
+}
+function htmlCarasHistoria(pjs, carga = "lazy") {
+  return pjs.map((pj) => {
+    const img = sanitizeImageUrl(pj.avatar_url);
+    return img ? `<img src="${escapeHtml(img)}" alt="" loading="${carga}">` : `<span>${escapeHtml(String(pj.nombre || "?").charAt(0).toUpperCase())}</span>`;
+  }).join("");
+}
+function verHistoria(clave) {
+  const escena = document.getElementById("mh-escena"), g = misChatsEstado.lista.find((x) => (x.grupoId ? `g:${x.grupoId}` : x.personajeId) === clave), h = g && datosHistoria(g);
+  if (!escena || !h) return;
+  const cambia = !!misChatsEstado.ver && misChatsEstado.ver !== clave;
+  misChatsEstado.ver = clave;
+  document.querySelectorAll("#mischats-lista .mh-fila").forEach((f) => f.classList.toggle("ve", f.dataset.clave === clave));
+  const html = `<div class="mh-foto" aria-hidden="true">${htmlCarasHistoria(h.pjs.slice(0, 3), "eager")}</div><div class="mh-texto"><h2>${escapeHtml(h.nombre)}</h2><p class="mh-de"><span>${escapeHtml(h.de)}</span><time>${escapeHtml(h.cuando)}</time></p><p class="mh-cita">${htmlPreviaHistoria(h, 240)}</p><div class="mh-acciones"><button type="button" class="mh-seguir" data-historia ${h.ids}>${ICONOS.chat}Continuar</button>${h.n > 1 ? `<button type="button" class="mh-todos" data-historia data-todos="1" ${h.ids}>Ver ${h.n} chats</button>` : ""}</div></div>`;
+  if (html === misChatsEstado.escena) return;
+  misChatsEstado.escena = html;
+  escena.style.setProperty("--c", h.color);
+  escena.dataset.id = h.esGrupo ? "" : clave;
+  escena.innerHTML = html;
+  escena.classList.remove("cambia");
+  if (cambia) {
+    void escena.offsetWidth;
+    escena.classList.add("cambia");
+  }
+}
 function pintarMisChats() {
-  const out = document.getElementById("mischats-lista");
-  if (!out) return;
-  const todos = misChatsEstado.lista;
+  const out = document.getElementById("mischats-lista"), vista = document.getElementById("mh");
+  if (!out || !vista) return;
+  const todos = misChatsEstado.lista, q = normalizarParaBuscar(misChatsEstado.q), disponibles = todos.filter((g) => datosHistoria(g));
+  vista.classList.toggle("sola", !disponibles.length);
+  vista.classList.toggle("una", todos.length === 1);
+  vista.classList.toggle("buscando", !!q);
   if (!todos.length) {
     out.innerHTML = '<div class="personas-vacio"><strong>Aún no tienes chats</strong>Cuando chatees con un personaje, tuyo o de la Comunidad, aparecerá aquí para que retomes la historia.</div>';
     return;
   }
-  const q = normalizarParaBuscar(misChatsEstado.q);
-  const lista = q ? todos.filter((g) => [g.personaje?.nombre, g.grupo?.nombre, ...(g.miembros || []).map((p) => p.nombre)].some((n) => normalizarParaBuscar(n || "").includes(q))) : todos;
+  const lista = q ? todos.filter((g) => [g.personaje?.nombre, g.grupo?.nombre, ...(g.miembros || []).map((p) => p.nombre)].some((x) => normalizarParaBuscar(x || "").includes(q))) : todos;
   if (!lista.length) {
     out.innerHTML = '<div class="personas-vacio"><strong>Ningún personaje coincide</strong>Prueba con otra parte del nombre.</div>';
     return;
   }
-  out.innerHTML = lista.map((g, i) => {
-    const p = g.personaje, cuando = tiempoRelativoAnuncio(g.ultimo.actualizado_en);
-    const chats = `${g.n} ${g.n === 1 ? "chat" : "chats"}`;
-    if (g.grupoId && g.grupo) {
-      const nombreG = escapeHtml(g.grupo.nombre || "Grupo");
-      const previaG = g.previa ? `${g.previa.rol === "user" ? '<span class="mischat-tu">Tú:</span> ' : ""}${escapeHtml(textoPreviaMisChats(g.previa.contenido, ""))}` : escapeHtml(textoListaNombres(g.miembros.map((pj) => pj.nombre || "Personaje")));
-      return `<div class="mischat" style="animation-delay:${Math.min(i, 8) * 30}ms"><button type="button" class="mischat-abrir" data-grupo="${escapeHtml(g.grupoId)}" aria-label="Ver tus chats del grupo ${nombreG}"><span class="mischat-avatar mischat-avatar-grupo">${htmlMosaicoGrupo(g.miembros)}</span><span class="mischat-cuerpo"><span class="mischat-fila"><strong class="mischat-nombre">${nombreG}</strong><time datetime="${escapeHtml(g.ultimo.actualizado_en || "")}">${escapeHtml(cuando)}</time></span><span class="mischat-previa">${previaG}</span><span class="mischat-meta"><span>${escapeHtml(chats)}</span><span>Grupo</span></span></span></button><button type="button" class="btn btn-primary btn-small mischat-seguir" data-grupo="${escapeHtml(g.grupoId)}" data-chat="${escapeHtml(g.ultimo.id)}">${ICONOS.chat}<span>Continuar</span></button></div>`;
-    }
-    if (!p) {
-      return `<div class="mischat no-disponible" style="animation-delay:${Math.min(i, 8) * 30}ms"><span class="mischat-avatar">?</span><span class="mischat-cuerpo"><span class="mischat-fila"><strong class="mischat-nombre">Personaje no disponible</strong><time>${escapeHtml(cuando)}</time></span><span class="mischat-previa">Su creador lo hizo privado o lo eliminó, o está en revisión. Tus ${escapeHtml(chats)} siguen guardados.</span></span></div>`;
-    }
-    const avatar = sanitizeImageUrl(p.avatar_url), nombre = escapeHtml(p.nombre || "Personaje");
-    const avatarHtml = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy">` : escapeHtml((p.nombre || "?").charAt(0).toUpperCase());
-    const previa = g.previa ? `${g.previa.rol === "user" ? '<span class="mischat-tu">Tú:</span> ' : ""}${escapeHtml(textoPreviaMisChats(g.previa.contenido, p.nombre))}` : escapeHtml(p.descripcion_corta || "Sin mensajes todavía");
-    const origen = p.user_id === currentUser.id ? "Tuyo" : g.autor ? `por @${escapeHtml(g.autor)}` : "Comunidad";
-    return `<div class="mischat" style="animation-delay:${Math.min(i, 8) * 30}ms"><button type="button" class="mischat-abrir" data-personaje="${escapeHtml(p.id)}" aria-label="Ver tus chats con ${nombre}"><span class="mischat-avatar">${avatarHtml}</span><span class="mischat-cuerpo"><span class="mischat-fila"><strong class="mischat-nombre">${nombre}</strong><time datetime="${escapeHtml(g.ultimo.actualizado_en || "")}">${escapeHtml(cuando)}</time></span><span class="mischat-previa">${previa}</span><span class="mischat-meta"><span>${escapeHtml(chats)}</span><span>${origen}</span></span></span></button><button type="button" class="btn btn-primary btn-small mischat-seguir" data-personaje="${escapeHtml(p.id)}" data-chat="${escapeHtml(g.ultimo.id)}">${ICONOS.chat}<span>Continuar</span></button></div>`;
-  }).join("");
+  const secciones = new Map();
+  for (const g of lista) {
+    const h = datosHistoria(g), chats = `${g.n} ${g.n === 1 ? "chat" : "chats"}`;
+    const seccion = h ? h.seccion : "No disponibles";
+    const fila = h ? `<div class="mh-fila${h.n > 1 ? " varios" : ""}" data-clave="${escapeHtml(h.clave)}" style="--c:${h.color}"><button type="button" class="mh-ir" data-historia ${h.ids}><span class="mh-cara" aria-hidden="true">${h.esGrupo ? htmlMosaicoGrupo(h.pjs) : htmlCarasHistoria(h.pjs)}</span><span class="mh-cuerpo"><span class="mh-nombre"><strong>${escapeHtml(h.nombre)}</strong><time datetime="${escapeHtml(g.ultimo.actualizado_en || "")}">${escapeHtml(h.cuando)}</time></span><span class="mh-previa">${htmlPreviaHistoria(h, 130)}</span></span></button>${h.n > 1 ? `<button type="button" class="mh-n" data-historia data-todos="1" ${h.ids} aria-label="Ver tus ${chats} con ${escapeHtml(h.nombre)}">${chats}</button>` : ""}</div>` : `<div class="mh-fila mh-perdida"><span class="mh-cara" aria-hidden="true"><span>?</span></span><span class="mh-cuerpo"><span class="mh-nombre"><strong>Personaje no disponible</strong></span><span class="mh-previa">Su creador lo hizo privado o lo eliminó, o está en revisión. ${g.n === 1 ? "Tu chat sigue guardado" : `Tus ${chats} siguen guardados`}.</span></span></div>`;
+    secciones.set(seccion, (secciones.get(seccion) || "") + fila);
+  }
+  const orden = ["Hoy", "Ayer", "Esta semana", "Antes", "No disponibles"].filter((x) => secciones.has(x));
+  out.innerHTML = orden.map((x) => `<section class="mh-dia"><h3>${x}</h3>${secciones.get(x)}</section>`).join("");
+  const claves = [...out.querySelectorAll(".mh-fila[data-clave]")].map((f) => f.dataset.clave);
+  if (claves.length) verHistoria(claves.includes(misChatsEstado.ver) ? misChatsEstado.ver : claves[0]);
 }
+document.getElementById("characters-container").addEventListener("pointerover", (e) => {
+  const fila = e.target.closest(".mh-fila[data-clave]");
+  if (fila && fila.dataset.clave !== misChatsEstado.ver && e.pointerType === "mouse" && window.innerWidth > 860) verHistoria(fila.dataset.clave);
+});
+document.getElementById("characters-container").addEventListener("focusin", (e) => {
+  const fila = e.target.closest(".mh-fila[data-clave]");
+  if (fila && window.innerWidth > 860) verHistoria(fila.dataset.clave);
+});
 document.getElementById("characters-container").addEventListener("click", async (e) => {
-  const seguir = e.target.closest(".mischat-seguir[data-chat]");
-  const abrir = seguir || e.target.closest(".mischat-abrir[data-personaje], .mischat-abrir[data-grupo]");
+  const abrir = e.target.closest("[data-historia]");
   if (!abrir || abrir.disabled) return;
   abrir.disabled = true;
   try {
-    if (abrir.dataset.grupo) {
-      await abrirChatGrupo(abrir.dataset.grupo);
-      if (seguir && currentGrupo?.id === abrir.dataset.grupo && currentChatId !== seguir.dataset.chat) await seleccionarChat(seguir.dataset.chat);
-      return;
-    }
-    await abrirChatConPersonaje(abrir.dataset.personaje);
-    if (seguir && currentCharacter?.id === seguir.dataset.personaje) await seleccionarChat(seguir.dataset.chat);
+    await abrirHistoria(abrir.dataset);
   } finally {
     abrir.disabled = false;
   }
 });
+async function abrirHistoria({ grupo, personaje, chat, todos }) {
+  if (todos) {
+    await (grupo ? abrirChatGrupo(grupo) : abrirChatConPersonaje(personaje));
+    if (currentCharacter?.id === (grupo || personaje) && window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.add("open");
+    return;
+  }
+  if (grupo) {
+    await abrirChatGrupo(grupo);
+    if (chat && currentGrupo?.id === grupo && currentChatId !== chat) await seleccionarChat(chat);
+    return;
+  }
+  await abrirChatConPersonaje(personaje);
+  if (chat && currentCharacter?.id === personaje) await seleccionarChat(chat);
+}
+const historiasMenu = { peticion: 0, personajes: new Map(), html: "" };
+function limpiarHistoriasMenu() {
+  historiasMenu.peticion++;
+  historiasMenu.personajes.clear();
+  pintarHistoriasMenu([]);
+}
+function pintarHistoriasMenu(lista) {
+  const caja = document.getElementById("mp-historias");
+  if (!caja) return;
+  const html = lista.map(({ chat, grupo, pjs }) => {
+    const p = pjs[0], avatar = sanitizeImageUrl(p?.avatar_url), nombre = (grupo ? grupo.nombre : p.nombre) || (grupo ? "Grupo" : "Personaje");
+    const foto = grupo ? htmlMosaicoGrupo(pjs) : avatar ? `<img src="${escapeHtml(avatar)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
+    const ultimo = chat.mensajes?.[0], previa = ultimo ? `${ultimo.rol === "user" ? "Tú: " : ""}${textoPreviaMisChats(ultimo.contenido, grupo ? "" : p.nombre)}` : "Sin mensajes todavía";
+    return `<button type="button" class="mp-historia" data-chat="${escapeHtml(chat.id)}" ${grupo ? `data-grupo="${escapeHtml(grupo.id)}"` : `data-personaje="${escapeHtml(p.id)}"`}><span class="mp-cara" aria-hidden="true">${foto}</span><span class="mp-linea"><strong>${escapeHtml(nombre)}</strong><em>${escapeHtml(previa)}</em></span></button>`;
+  }).join("");
+  if (html === historiasMenu.html) return;
+  historiasMenu.html = html;
+  caja.innerHTML = html;
+  document.getElementById("mp-sigue").hidden = !html;
+}
+async function cargarHistoriasMenu() {
+  if (!currentUser || !sbClient) return;
+  const peticion = ++historiasMenu.peticion, conocidos = historiasMenu.personajes;
+  try {
+    const { data, error } = await sbClient.from("chats").select("id,personaje_id,grupo_id,grupos(id,nombre,miembros),mensajes(rol,contenido)").eq("user_id", currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" }).order("actualizado_en", { ascending: false }).limit(15);
+    if (error) throw error;
+    if (peticion !== historiasMenu.peticion) return;
+    const vistos = new Set(), recientes = (data || []).filter((c) => {
+      const clave = c.personaje_id || c.grupos?.id;
+      if (!clave || vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    });
+    const idsDe = (c) => c.personaje_id ? [c.personaje_id] : (c.grupos.miembros || []).map((m) => m.id);
+    for (const p of CACHE.personajes || []) if (p?.id) conocidos.set(p.id, p);
+    const faltan = [...new Set(recientes.slice(0, 4).flatMap(idsDe))].filter((id) => !conocidos.has(id));
+    if (faltan.length) {
+      const r = await sbClient.from("personajes").select("id,nombre,avatar_url").in("id", faltan);
+      if (r.error) throw r.error;
+      if (peticion !== historiasMenu.peticion) return;
+      for (const p of r.data || []) conocidos.set(p.id, p);
+    }
+    pintarHistoriasMenu(recientes.map((chat) => ({ chat, grupo: chat.personaje_id ? null : chat.grupos, pjs: idsDe(chat).map((id) => conocidos.get(id)).filter(Boolean) })).filter((h) => h.pjs.length).slice(0, 2));
+  } catch (err) {
+    console.warn("⚠️ Historias del menú:", err);
+  }
+}
 function abrirMenuPrincipal() {
   const menu = document.getElementById("menu-principal"), fondo = document.getElementById("menu-principal-fondo"), btn = document.getElementById("btn-menu-principal");
   if (!menu || menu.classList.contains("abierto")) return;
   fondo.hidden = false;
   requestAnimationFrame(() => fondo.classList.add("abierto"));
   menu.classList.add("abierto");
+  menu.querySelector(".mp-sube").scrollTop = 0;
+  cargarHistoriasMenu();
   menu.setAttribute("aria-hidden", "false");
   btn?.setAttribute("aria-expanded", "true");
   document.body.classList.add("menu-abierto");
@@ -1293,12 +1426,13 @@ document.getElementById("menu-principal")?.addEventListener("click", (e) => {
   if (accion === "rol") abrirAjustesRol();
   else if (accion === "ajustes") {
     cerrarMenuPrincipal(false);
-    openModal("settings-modal");
-  } else if (e.target.closest("#menu-cr-saldo")) {
+    abrirAjustes();
+  } else if (accion === "perfil") {
     cerrarMenuPrincipal(false);
-    const total = (crSaldo.flash || 0) + (crSaldo.pro || 0);
-    if (crSaldo.cargado && total > 0 && !usaCR()) abrirAjustesRol();
-    else irATiendaCR();
+    document.getElementById("user-badge").click();
+  } else if (e.target.closest(".mp-historia")) {
+    cerrarMenuPrincipal(false);
+    abrirHistoria(e.target.closest(".mp-historia").dataset);
   } else if (e.target.closest("#logout-btn")) cerrarMenuPrincipal(false);
 });
 document.getElementById("menu-principal-fondo")?.addEventListener("click", () => cerrarMenuPrincipal());
@@ -1324,50 +1458,69 @@ document.addEventListener("keydown", (e) => {
     }
   }
 }, true);
+const VISTAS_DASHBOARD = {
+  "my-characters": { titulo: "Tus personajes", pintar: () => renderCharacters() },
+  "community": { titulo: "Comunidad", pintar: () => renderCharacters() },
+  "announcements": { titulo: "Anuncios", pintar: () => renderAnuncios() },
+  "mis-chats": { titulo: "Mis chats", pintar: () => renderMisChats() },
+  "grupos": { titulo: "Grupos", pintar: () => renderGrupos() },
+  "personas": { titulo: "Personas", pintar: () => renderPersonas() },
+  "creditos": { titulo: "Créditos de Rol", pintar: () => renderTiendaCR() }
+};
+function moverMarcaBarra() {
+  const nav = document.getElementById("bs-sec"), marca = document.getElementById("bs-marca"), actual = nav.querySelector("[aria-current]");
+  if (!actual?.offsetWidth) return;
+  const antes = parseFloat(marca.style.getPropertyValue("--l")) || 0;
+  marca.classList.toggle("atras", actual.offsetLeft < antes);
+  marca.style.setProperty("--l", `${actual.offsetLeft}px`);
+  marca.style.setProperty("--r", `${nav.clientWidth - actual.offsetLeft - actual.offsetWidth}px`);
+  if (!marca.classList.contains("lista")) requestAnimationFrame(() => marca.classList.add("lista"));
+}
+function marcarSeccionBarra(titulo) {
+  const h1 = document.getElementById("dashboard-title"), nav = document.getElementById("bs-sec"), otra = document.getElementById("bs-otra");
+  const propia = nav.querySelector(`[data-ir="${currentView}"]:not(#bs-otra)`);
+  if (h1.textContent !== titulo) {
+    h1.textContent = titulo;
+    if (animacionesCompletas()) h1.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  otra.hidden = !!propia;
+  if (!propia) {
+    otra.textContent = titulo;
+    otra.dataset.ir = currentView;
+  }
+  nav.querySelectorAll("[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
+  (propia || otra).setAttribute("aria-current", "page");
+  document.querySelectorAll("#bi [data-ir]").forEach((b, i) => {
+    const activa = b.dataset.ir === currentView;
+    if (!activa) return b.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "page");
+    b.parentElement.style.setProperty("--i", i);
+  });
+  moverMarcaBarra();
+}
+["bs-sec", "bi"].forEach((id) => document.getElementById(id).addEventListener("click", (e) => {
+  const ir = e.target.closest("[data-ir]")?.dataset.ir;
+  if (!ir) return;
+  if (ir === currentView && window.scrollY > 4) window.scrollTo({ top: 0, behavior: animacionesCompletas() ? "smooth" : "auto" });
+  else document.querySelector(`.dashboard-tab[data-view="${ir}"]`)?.click();
+}));
+if ("ResizeObserver" in window) new ResizeObserver(moverMarcaBarra).observe(document.getElementById("bs-sec"));
+window.addEventListener("scroll", () => document.getElementById("bs").classList.toggle("baja", window.scrollY > 4), { passive: true });
 document.querySelectorAll(".dashboard-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     if (!tab.dataset.view) return;
     cerrarMenuPrincipal(false);
-    document.querySelectorAll(".dashboard-tab").forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
+    document.querySelectorAll(".dashboard-tab").forEach((t) => {
+      t.classList.toggle("active", t === tab);
+      if (t === tab) t.setAttribute("aria-current", "page");
+      else t.removeAttribute("aria-current");
+    });
     currentView = tab.dataset.view;
-    const title = document.getElementById("dashboard-title"), subtitle = document.getElementById("dashboard-subtitle"), btnNuevo = document.getElementById("btn-nuevo-personaje");
-    if (currentView === "my-characters") {
-      title.textContent = "Tus personajes";
-      subtitle.textContent = "Crea, edita y chatea con tus personajes de IA";
-      btnNuevo.style.display = "inline-flex";
-      renderCharacters();
-    } else if (currentView === "community") {
-      title.textContent = "Comunidad";
-      subtitle.textContent = "Descubre personajes creados por otros usuarios";
-      btnNuevo.style.display = "none";
-      renderCharacters();
-    } else if (currentView === "announcements") {
-      title.textContent = "Anuncios";
-      subtitle.textContent = isOwner() ? "Publica anuncios para toda la comunidad" : "Anuncios oficiales del Owner";
-      btnNuevo.style.display = "none";
-      renderAnuncios();
-    } else if (currentView === "mis-chats") {
-      title.textContent = "Mis chats";
-      subtitle.textContent = "Retoma tus historias justo donde las dejaste";
-      btnNuevo.style.display = "none";
-      renderMisChats();
-    } else if (currentView === "grupos") {
-      title.textContent = "Grupos";
-      subtitle.textContent = "Varios personajes en la misma historia, cada uno con su propia mente";
-      btnNuevo.style.display = "none";
-      renderGrupos();
-    } else if (currentView === "personas") {
-      title.textContent = "Personas";
-      subtitle.textContent = "Encuentra a otros roleros de SAIR y mira sus perfiles";
-      btnNuevo.style.display = "none";
-      renderPersonas();
-    } else if (currentView === "creditos") {
-      title.textContent = "Créditos de Rol";
-      subtitle.textContent = "Rolea sin API Key: tu personaje responde con DeepSeek";
-      btnNuevo.style.display = "none";
-      renderTiendaCR();
-    }
+    const vista = VISTAS_DASHBOARD[currentView];
+    document.getElementById("btn-nuevo-personaje").style.display = currentView === "my-characters" ? "" : "none";
+    marcarSeccionBarra(vista.titulo);
+    window.scrollTo(0, 0);
+    vista.pintar();
   });
 });
 async function abrirChatConPersonaje(personajeId) {
@@ -1419,7 +1572,7 @@ function pintarVistaChat() {
   mostrarChatVacio();
 }
 async function conVueloDePortada(personajeId, pintar) {
-  const foto = document.querySelector(`#characters-container .pj[data-id="${CSS.escape(String(personajeId))}"] .pj-foto`), r = foto?.getBoundingClientRect();
+  const id = CSS.escape(String(personajeId)), foto = document.querySelector(`#characters-container .pj[data-id="${id}"] .pj-foto, #mh-escena[data-id="${id}"] .mh-foto`), r = foto?.getBoundingClientRect();
   if (!document.startViewTransition || !animacionesCompletas() || !r?.width || r.bottom < 0 || r.top > window.innerHeight) {
     pintar();
     return;
@@ -1587,6 +1740,7 @@ async function renderChatList() {
     if (currentCharacter?.id !== personajeId) return;
     chatsCache = chats;
     pintarListaChats();
+    if (!chats.length && !currentChatId) ofrecerPrimerChat();
   } catch (err) {
     console.error("Error en renderChatList:", err);
     list.innerHTML = '<p class="lat-vacio">No se pudieron cargar tus chats. Vuelve a entrar al personaje para intentarlo.</p>';
@@ -1598,6 +1752,14 @@ function mostrarChatVacio() {
   pintarModoChat();
   const messages = document.getElementById("chat-messages");
   messages.innerHTML = `<div class="chat-empty" id="chat-empty"><div class="chat-empty-icon">💬</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Comienza una conversación</h3><p>Selecciona un chat o crea uno nuevo</p></div>`;
+}
+function ofrecerPrimerChat() {
+  const vacio = document.getElementById("chat-empty");
+  if (!vacio) return;
+  vacio.querySelector("h3").textContent = currentCharacter.nombre;
+  vacio.querySelector("p").textContent = "Todavía no tienes chats aquí.";
+  vacio.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-primary chat-empty-empezar">Empezar a chatear</button>');
+  vacio.querySelector("button").addEventListener("click", () => chatNewBtn.click());
 }
 async function seleccionarChat(chatId, { historialConocido = null } = {}) {
   guardarBorradorAhora();
@@ -1910,6 +2072,7 @@ function renderizarChatPaginado(opciones = {}) {
   if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
     messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
   }));
+  else if (document.getElementById("sugerencias")) messages.scrollTop = 0;
   else if (scrollToBottom) scrollChatToBottom(true);
 }
 function agregarBubble(texto, rol, conTyping = false, mensajeId = null, autoScroll = true, parent = null, mensaje = null) {
@@ -2028,38 +2191,3 @@ function mostrarErrorRateLimit(bubble, errorMessage, actionType, actionData) {
   document.addEventListener("click", retryHandler);
 }
 let ultimoMensajeEnviado = "";
-(function prepararBarraFijaDashboard() {
-  const cabecera = document.querySelector("#dashboard .dashboard-header"), barra = document.getElementById("dash-barra"), dashboard = document.getElementById("dashboard");
-  if (!cabecera || !barra || !dashboard || !("IntersectionObserver" in window)) return;
-  const sincronizar = () => {
-    document.getElementById("dash-barra-titulo").textContent = document.getElementById("dashboard-title")?.textContent.trim() || "SAIR";
-    const avatar = document.getElementById("user-badge-avatar");
-    if (avatar) document.getElementById("dash-barra-avatar").innerHTML = avatar.innerHTML;
-    const crear = document.getElementById("btn-nuevo-personaje");
-    document.getElementById("dash-barra-crear").hidden = !crear || crear.hidden || getComputedStyle(crear).display === "none";
-  };
-  let visible = false;
-  const mostrar = (v) => {
-    if (v) sincronizar();
-    if (v === visible) return;
-    visible = v;
-    barra.classList.toggle("visible", v);
-    barra.toggleAttribute("inert", !v);
-    barra.setAttribute("aria-hidden", v ? "false" : "true");
-  };
-  new IntersectionObserver(([entrada]) => mostrar(!entrada.isIntersecting && dashboard.classList.contains("visible") && entrada.boundingClientRect.bottom < 0), { threshold: 0 }).observe(cabecera);
-  new MutationObserver(() => {
-    if (!dashboard.classList.contains("visible")) mostrar(false);
-  }).observe(dashboard, { attributes: true, attributeFilter: ["class"] });
-  const espejo = new MutationObserver(() => {
-    if (visible) sincronizar();
-  });
-  ["dashboard-title", "user-badge-avatar"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) espejo.observe(el, { childList: true, characterData: true, subtree: true });
-  });
-  barra.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-dash-clic]");
-    if (b) document.getElementById(b.dataset.dashClic)?.click();
-  });
-})();
