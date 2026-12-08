@@ -358,6 +358,7 @@ function showToast(message, type = "success") {
   if (!toast) return;
   let safeMessage = String(message || "");
   if (/violates row-level security|permission denied for|(relation|column|table) ("[^"]*"|[\w.]+) (of relation "[^"]*" )?does not exist|schema cache/i.test(safeMessage)) safeMessage = "Error de permisos. Contacta al administrador.";
+  else if (/PERSONAJE_RETIRADO/.test(safeMessage)) safeMessage = "Este personaje se retiró de la Comunidad por incumplir las normas y no se puede volver a publicar. Desactiva «Publicar» para guardarlo en privado.";
   else if (/LIMITE_CUENTA/.test(safeMessage)) safeMessage = "Llegaste al máximo que permite una cuenta. Borra algo que ya no uses e inténtalo de nuevo.";
   else if (/violates check constraint/i.test(safeMessage)) safeMessage = "Es demasiado largo para guardarlo. Acórtalo e inténtalo de nuevo.";
   const tipo = ["success", "error", "info"].includes(type) ? type : "success";
@@ -843,9 +844,9 @@ function construirPlanesEscalada(nivelBase, modeloBase) {
   }
   return finales;
 }
-async function generarConGeminiResiliente({ systemPrompt, sistemaNeutro = null, contenido, mensajes, instruccion, instruccionNeutra = null, maxOutputTokens = 4096, temperature = 0.3, nivelInicial = null, modelo = null, maxIntentos = null, accionCR = "resumen" }) {
+async function generarConGeminiResiliente({ systemPrompt, sistemaNeutro = null, contenido, mensajes, instruccion, instruccionNeutra = null, maxOutputTokens = 4096, temperature = 0.3, nivelInicial = null, modelo = null, maxIntentos = null, accionCR = "resumen", chatId = currentChatId }) {
   if (usaCR()) {
-    const r = await peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion: accionCR });
+    const r = await peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion: accionCR, chatId });
     return { texto: r.texto, modelo: `deepseek-${modeloCR()}`, nivel: "cr", forma: "normal", intentos: 1, parcial: false, cortado: r.cortado };
   }
   const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
@@ -948,7 +949,7 @@ Reglas:
 - Menciona los nombres de los personajes que aparecen.
 - No copies diálogos largos ni inventes nada que no aparezca en el fragmento.
 - Responde solo con la descripción, en un máximo de 200 palabras.`;
-async function digestoTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null, maxIntentosPorTramo = 3 } = {}) {
+async function digestoTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null, maxIntentosPorTramo = 3, chatId = currentChatId } = {}) {
   const texto = textoDeMensajes(mensajes);
   const tramos = dividirTextoEnTramos(texto, DIGESTO_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (!tramos.length) return { partes: [], omitidos: 0, total: 0, texto };
@@ -972,7 +973,8 @@ ${tramos[i]}`,
         maxOutputTokens: 1200,
         temperature: 0.25,
         nivelInicial,
-        maxIntentos: maxIntentosPorTramo
+        maxIntentos: maxIntentosPorTramo,
+        chatId
       });
       if (String(parte || "").trim()) partes.push(parte.trim());
       else omitidos++;
@@ -1034,7 +1036,7 @@ const RESUMEN_PROMPT_TRAMO = `${RESUMEN_PROMPT_SISTEMA}
 
 IMPORTANTE: este texto es solo un tramo de una conversación más larga. Resume lo que ocurre en este tramo manteniendo nombres, decisiones y emociones, con lenguaje descriptivo y neutro.`;
 const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con cuatro secciones (## Personajes, ## Datos fijos, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él (relaciones, lo que sabe, cambios reales); en «Datos fijos», todos los datos concretos sin repetir; en «Historia», todo en orden cronológico, sin repeticiones y diciendo quién hizo cada cosa; en «Ahora mismo», el estado del último tramo, con quién tiene cada objeto importante. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
-async function resumirPorTramos(texto, nivel, avisoOmitidos = "") {
+async function resumirPorTramos(texto, nivel, chatId = currentChatId) {
   const tramos = dividirTextoEnTramos(texto, RESUMEN_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (tramos.length <= 1) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon el resumen de esta conversación.", null, { tipo: "bloqueo" });
   console.warn(`🛡️ Resumiendo por tramos: ${tramos.length} partes.`);
@@ -1050,7 +1052,8 @@ ${tramos[i]}`,
         maxOutputTokens: 2048,
         temperature: 0.25,
         nivelInicial: "bloqueo_minimo",
-        maxIntentos: 3
+        maxIntentos: 3,
+        chatId
       });
       if (String(parte || "").trim()) partes.push(parte.trim());
       else omitidos++;
@@ -1065,7 +1068,7 @@ ${tramos[i]}`,
   let resumen = utiles.length === 1 ? utiles[0] : unirDigestoTramos(utiles);
   if (utiles.length > 1) {
     try {
-      const { texto: unido } = await generarConGeminiResiliente({ systemPrompt: RESUMEN_PROMPT_UNIR, contenido: resumen, maxOutputTokens: 4096, temperature: 0.25, nivelInicial: "bloqueo_minimo", maxIntentos: 3 });
+      const { texto: unido } = await generarConGeminiResiliente({ systemPrompt: RESUMEN_PROMPT_UNIR, contenido: resumen, maxOutputTokens: 4096, temperature: 0.25, nivelInicial: "bloqueo_minimo", maxIntentos: 3, chatId });
       if (String(unido || "").trim()) resumen = unido.trim();
     } catch (err) {
       if (!esErrorDeBloqueo(err)) throw err;
@@ -1074,7 +1077,7 @@ ${tramos[i]}`,
   }
   if (omitidos > 0) resumen += `
 
-(Nota: ${omitidos} tramo${omitidos !== 1 ? "s" : ""} de la conversación no se pudo resumir por los filtros del modelo.)${avisoOmitidos}`;
+(Nota: ${omitidos} tramo${omitidos !== 1 ? "s" : ""} de la conversación no se pudo resumir por los filtros del modelo.)`;
   return resumen;
 }
 const RESUMEN_MAX_SISTEMA = 11800, MEMORIA_HISTORIA_MAX = 6000, MEMORIA_HISTORIA_RECIENTE = 2500, MEMORIA_DATOS_MAX = 3500, MEMORIA_ENTRADA_MAX = 600;
@@ -1163,7 +1166,7 @@ function fusionarMemoria(previo, salida) {
     ahora: n.ahora || v.ahora
   });
 }
-async function compactarHistoriaMemoria(memoria, nivel) {
+async function compactarHistoriaMemoria(memoria, nivel, chatId = currentChatId) {
   const s = seccionesMemoria(memoria);
   if (!s.ok || s.historia.length <= MEMORIA_HISTORIA_MAX) return memoria;
   let corte = s.historia.length - MEMORIA_HISTORIA_RECIENTE;
@@ -1172,7 +1175,7 @@ async function compactarHistoriaMemoria(memoria, nivel) {
   const antigua = s.historia.slice(0, corte).trim(), reciente = s.historia.slice(corte).trim();
   const palabras = antigua.split(/\s+/).length;
   try {
-    const { texto } = await generarConGeminiResiliente({ systemPrompt: RESUMEN_PROMPT_CONDENSAR, sistemaNeutro: SISTEMA_NEUTRO, contenido: `Parte más antigua de la historia (escríbela en ${Math.max(6, Math.min(25, Math.round(palabras / 70)))} viñetas como máximo):\n\n${antigua}`, maxOutputTokens: 2048, temperature: 0.2, nivelInicial: nivel });
+    const { texto } = await generarConGeminiResiliente({ systemPrompt: RESUMEN_PROMPT_CONDENSAR, sistemaNeutro: SISTEMA_NEUTRO, contenido: `Parte más antigua de la historia (escríbela en ${Math.max(6, Math.min(25, Math.round(palabras / 70)))} viñetas como máximo):\n\n${antigua}`, maxOutputTokens: 2048, temperature: 0.2, nivelInicial: nivel, chatId });
     const condensada = String(texto || "").replace(/^##[^\n]*\n/, "").trim();
     if (!condensada || condensada.length > antigua.length * 0.9) return memoria;
     return componerMemoria({ ...s, historia: `${condensada}\n\n${reciente}` });
@@ -1216,7 +1219,7 @@ function sistemaParaResumen(resumenPrevio = "") {
   const ficha = ref.texto && libre > 600 ? ref.texto.slice(0, Math.min(2500, libre)) : "";
   return [RESUMEN_PROMPT_ACTUALIZAR, ficha, contexto].filter(Boolean).join("\n\n").slice(0, RESUMEN_MAX_SISTEMA);
 }
-async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null } = {}) {
+async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null, chatId = currentChatId } = {}) {
   const lista = (Array.isArray(mensajes) ? mensajes.filter((m) => m && (m.rol === "user" || m.rol === "assistant")) : []).map((m) => m.rol === "user" ? { ...m, contenido: `[Escribe {{user}}] ${String(m.contenido || "")}` } : m);
   const limpio = String(contenido || "").trim() || lista.map((m) => String(m.contenido || "")).join("\n\n").trim();
   if (!limpio) throw new Error("No hay texto para resumir");
@@ -1226,9 +1229,9 @@ async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = 
   const terminar = async (salida) => {
     const texto = String(salida || "").trim();
     if (!previo) return texto;
-    return await compactarHistoriaMemoria(fusionarMemoria(previo, texto), nivelBase);
+    return await compactarHistoriaMemoria(fusionarMemoria(previo, texto), nivelBase, chatId);
   };
-  if (usaCR() && limpio.length > 6e4) return await terminar(await resumirPorTramos(limpio, nivelBase));
+  if (usaCR() && limpio.length > 6e4) return await terminar(await resumirPorTramos(limpio, nivelBase, chatId));
   const sistemaResumen = sistemaParaResumen(previo);
   try {
     const { texto: resumen } = await generarConGeminiResiliente({
@@ -1240,12 +1243,13 @@ async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = 
       instruccionNeutra: lista.length ? "Resume de forma objetiva la conversación anterior: hechos, decisiones, promesas y relaciones." : void 0,
       maxOutputTokens: 4096,
       temperature: 0.3,
-      nivelInicial: nivelBase
+      nivelInicial: nivelBase,
+      chatId
     });
     return await terminar(resumen);
   } catch (err) {
     if (!esErrorDeBloqueo(err)) throw err;
-    return await terminar(await resumirPorTramos(limpio, nivelBase));
+    return await terminar(await resumirPorTramos(limpio, nivelBase, chatId));
   }
 }
 const RECAP_PROMPT_SISTEMA = `Analiza una conversación de ficción (turnos "user" y "model") y entrega un informe estructurado en EXACTAMENTE DOS PARTES, separadas por el marcador "===ACTUALMENTE===" (escríbelo tal cual, en mayúsculas y con tres guiones a cada lado).
@@ -1450,7 +1454,8 @@ async function avisarResumenPendiente(chatId, mensajesConocidos = null) {
     }
   });
 }
-async function procesarHistorialSiEsNecesario(historial, { forzar = false } = {}) {
+async function procesarHistorialSiEsNecesario(historial, { forzar = false, origen = null } = {}) {
+  const chatId = origen ? origen.chatId : currentChatId;
   const { resumen: resumenActual, activos, todos } = contextoActivoHistorial(historial);
   const paraGemini = [...resumenActual ? [resumenActual] : [], ...activos];
   if (!forzar && !chatNecesitaResumen(historial)) return { historialProcesado: paraGemini, necesitaActualizacion: false };
@@ -1492,7 +1497,7 @@ async function procesarHistorialSiEsNecesario(historial, { forzar = false } = {}
         modal.classList.remove("visible");
         return { historialProcesado: paraGemini, necesitaActualizacion: false };
       }
-      const nuevoResumen = await resumirHistorialConGemini({ mensajes: mensajesAntiguos, resumenPrevio });
+      const nuevoResumen = await conOrigen(origen, () => resumirHistorialConGemini({ mensajes: mensajesAntiguos, resumenPrevio, chatId }));
       const ultimo = mensajesAntiguos[mensajesAntiguos.length - 1];
       const hasta = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(ultimo?.id || "")) ? String(ultimo.id) : null;
       const mensajeResumen = {

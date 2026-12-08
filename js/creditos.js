@@ -167,7 +167,7 @@ function mensajesParaCR(sistema, turnos) {
 function caracteresCR(lista) {
   return lista.reduce((n, m) => n + m.content.length, 0);
 }
-async function* streamCR({ accion, mensajes, onFin = null, conAbort = false }) {
+async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, chatId = currentChatId }) {
   if (caracteresCR(mensajes) > CR_MAX_CARACTERES) throw new Error("La conversación es demasiado larga para enviarla de una vez. Resume el chat (🧠) e inténtalo de nuevo.");
   const controller = new AbortController();
   if (conAbort) abortarGeneracion = controller;
@@ -181,7 +181,7 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false }) {
   };
   let res;
   try {
-    res = await llamarFuncionCR("cr-chat", { modelo: modeloCR(), accion, mensajes, chat_id: currentChatId || null }, controller.signal);
+    res = await llamarFuncionCR("cr-chat", { modelo: modeloCR(), accion, mensajes, chat_id: chatId || null }, controller.signal);
   } catch (err) {
     clearTimeout(timeoutId);
     if (conAbort && abortarGeneracion === controller) abortarGeneracion = null;
@@ -255,18 +255,18 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false }) {
     throw e;
   }
 }
-async function* enviarCRStream(systemPrompt, mensajes, nuevoMensaje) {
+async function* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
   const accion = crAccionSiguiente;
   crAccionSiguiente = "mensaje";
-  const { sistema, turnos } = prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje);
+  const { sistema, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
   const lista = mensajesParaCR(sistema, turnos.map((t) => ({ rol: t.rol, texto: t.partes.join("\n\n") })));
   lastGeminiFinishReason = "";
-  yield* streamCR({ accion, mensajes: lista, conAbort: true, onFin: (fin) => {
+  yield* streamCR({ accion, mensajes: lista, conAbort: true, chatId: origen ? origen.chatId : currentChatId, onFin: (fin) => {
     const m = String(fin?.motivo || "");
     lastGeminiFinishReason = !fin ? "SIN_FINAL" : m === "length" ? "MAX_TOKENS" : m === "content_filter" ? "FILTRO" : "STOP";
   } });
 }
-async function peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion = "resumen" }) {
+async function peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion = "resumen", chatId = currentChatId }) {
   const turnos = [];
   if (Array.isArray(mensajes) && mensajes.length) {
     for (const m of mensajes) if (m && (m.rol === "user" || m.rol === "assistant")) turnos.push({ rol: m.rol, texto: m.contenido });
@@ -281,7 +281,7 @@ ${texto2}` }, { rol: "user", texto: instruccion || "" }]);
   }
   let texto = "", fin = null;
   try {
-    for await (const t of streamCR({ accion, mensajes: lista, onFin: (f) => {
+    for await (const t of streamCR({ accion, mensajes: lista, chatId, onFin: (f) => {
       fin = f;
     } })) texto += t;
   } catch (err) {

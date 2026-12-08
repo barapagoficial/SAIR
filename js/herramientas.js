@@ -725,7 +725,7 @@ async function borrarMiCuenta() {
   }
   const saldo = (Number(crSaldo?.flash) || 0) + (Number(crSaldo?.pro) || 0);
   const avisoCR = saldo > 0 ? ` También pierdes tus ${saldo} CR sin usar.` : "";
-  const seguro = await confirmarSAIR("¿Eliminar tu cuenta?", `Se borran tu perfil, tus personajes, tus chats, tus grupos y tus notas. Los chats de otras personas con tus personajes públicos también se borran.${avisoCR} No se puede deshacer.`, { aceptar: "Continuar", peligro: true });
+  const seguro = await confirmarSAIR("¿Eliminar tu cuenta?", `Se borran tu perfil, tus personajes, tus chats, tus grupos y tus notas. Quien ya chateaba con tus personajes públicos conserva una copia privada, para no perder sus chats.${avisoCR} No se puede deshacer.`, { aceptar: "Continuar", peligro: true });
   if (!seguro) return;
   const ok = await dialogoSAIR({ titulo: "Confirma con tu contraseña", texto: "Escribe tu contraseña para eliminar la cuenta.", campo: "", tipoCampo: "password", placeholder: "Tu contraseña", aceptar: "Eliminar mi cuenta", peligro: true });
   const input = document.getElementById("sair-dialogo-campo");
@@ -1127,7 +1127,8 @@ async function continuarRespuesta(bubble) {
     showToast("No se puede continuar esta respuesta", "error");
     return;
   }
-  empezarGeneracion();
+  const origen = empezarGeneracion();
+  origen.bubble = bubble;
   chatSendBtn.disabled = true;
   const btn = bubble.querySelector(".btn-continuar-respuesta");
   if (btn) {
@@ -1135,24 +1136,30 @@ async function continuarRespuesta(bubble) {
     btn.textContent = "Continuando...";
   }
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const { mensajes } = await cargarHistorialCompleto(origen.chatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "assistant") throw new Error("Respuesta no encontrada");
     if (idx !== mensajes.length - 1) throw new Error("Solo puedes continuar la última respuesta del chat");
     const parcial = String(mensajes[idx].contenido || "");
-    const procesado = await procesarHistorialSiEsNecesario(mensajes.slice(0, idx + 1));
+    const procesado = await procesarHistorialSiEsNecesario(mensajes.slice(0, idx + 1), { origen });
     const historialProcesado = procesado.historialProcesado;
     const historialFinal = (procesado.necesitaActualizacion ? procesado.historialGuardar || historialProcesado : mensajes.slice(0, idx + 1)).slice();
     let objetivo = historialFinal.findIndex((m) => m.id === mensajeId);
     if (objetivo < 0) objetivo = historialFinal.length - 1;
     prepararAccionCR("continuar");
-    const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, INSTRUCCION_CONTINUACION);
-    const extra = await transmitirStream(bubble, generator, parcial);
+    const generator = enviarAGeminiStream(origen.contexto.personaje.system_prompt, historialProcesado, INSTRUCCION_CONTINUACION, origen);
+    const extra = await transmitirStream(bubble, generator, parcial, origen);
     const completo = parcial + extra;
     if (!extra.trim()) throw new Error("La IA no añadió contenido nuevo. Intenta de nuevo.");
     historialFinal[objetivo] = { ...historialFinal[objetivo], id: mensajeId, rol: "assistant", contenido: completo };
-    await actualizarHistorialChat(currentChatId, historialFinal);
+    await actualizarHistorialChat(origen.chatId, historialFinal);
     respuestasIncompletas.delete(String(mensajeId));
+    if (!origenEnVista(origen)) {
+      marcarRespuestaIncompleta(mensajeId);
+      await cerrarFueraDeVista(origen, "✅ Respuesta completada en el otro chat");
+      return;
+    }
+    origen.bubble = null;
     establecerHistorialChat(historialFinal);
     if (marcarRespuestaIncompleta(mensajeId)) showToast("⚠️ La respuesta sigue incompleta", "error");
     else showToast("✅ Respuesta completada", "success");
@@ -1175,8 +1182,7 @@ async function continuarRespuesta(bubble) {
     }
     showToast(`❌ ${err.message}`, "error");
   } finally {
-    terminarGeneracion();
-    actualizarEstadoBotonEnviar();
+    finalizarGeneracionUI(origen);
   }
 }
 const enviarAGeminiStreamOriginal = enviarAGeminiStream;
@@ -1193,7 +1199,7 @@ function combinarContinuacion(previo, extra) {
   }
   return limpio;
 }
-enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje) {
+enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, origen = null) {
   motivoIncompletaUltimaGeneracion = null;
   let historial = Array.isArray(mensajes) ? mensajes.slice() : [];
   let pendiente = nuevoMensaje;
@@ -1206,7 +1212,7 @@ enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje) {
     let textoVuelta = "", emitidoVuelta = "", bufferPrefijo = "", corte = null;
     let prefijoListo = vuelta === 0;
     try {
-      for await (const chunk of enviarAGeminiStreamOriginal(systemPrompt, historial, pendiente)) {
+      for await (const chunk of enviarAGeminiStreamOriginal(systemPrompt, historial, pendiente, origen)) {
         textoVuelta += chunk;
         if (prefijoListo) {
           emitidoVuelta += chunk;

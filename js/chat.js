@@ -8,13 +8,86 @@ let streamTextoActual = "";
 let streamUltimoPintado = 0;
 const STREAM_PINTADO_MS = 60;
 const chatStopBtn = document.getElementById("chat-stop-btn");
+let generacionEnCurso = null, vistaChat = 0;
+function fotoContextoChat() {
+  return { chatId: currentChatId, personaje: currentCharacter, grupo: currentGrupo, mentes: mentesGrupo, notas: notasRolCache, fijados: fijadosCache, excluidos: fijadosExcluidos, loreId: lore.personajeId, loreEntradas: lore.entradas, historial: historialCompleto };
+}
+function ponerContextoChat(c) {
+  currentChatId = c.chatId;
+  currentCharacter = c.personaje;
+  currentGrupo = c.grupo;
+  mentesGrupo = c.mentes;
+  notasRolCache = c.notas;
+  fijadosCache = c.fijados;
+  fijadosExcluidos = c.excluidos;
+  lore.personajeId = c.loreId;
+  lore.entradas = c.loreEntradas;
+  historialCompleto = c.historial;
+}
+function origenEnVista(origen) {
+  return currentChatId === origen.chatId && vistaChat === origen.vista;
+}
+function conOrigen(origen, fn) {
+  if (!origen || origenEnVista(origen)) return fn();
+  const ahora = fotoContextoChat();
+  ponerContextoChat(origen.contexto);
+  try {
+    return fn();
+  } finally {
+    ponerContextoChat(ahora);
+  }
+}
+function dejarVistaChat() {
+  if (generacionEnCurso && origenEnVista(generacionEnCurso)) generacionEnCurso.contexto = fotoContextoChat();
+  return ++vistaChat;
+}
+function excluirFijadosDe(origen, ids) {
+  const excluidos = new Set(ids);
+  if (origenEnVista(origen)) fijadosExcluidos = excluidos;
+  origen.contexto.excluidos = excluidos;
+}
+function nuevaBurbujaRespuesta(origen) {
+  const aqui = currentChatId === origen.chatId;
+  origen.bubble = agregarBubble("", "assistant", true, null, aqui, aqui ? null : document.createDocumentFragment());
+  return origen.bubble;
+}
+function reponerBurbujaEnCurso() {
+  const bubble = generacionEnCurso?.bubble;
+  if (!bubble || generacionEnCurso.chatId !== currentChatId || bubble.isConnected) return;
+  const id = bubble.dataset.mensajeId, igual = id && document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(id)}"]`);
+  if (igual) igual.replaceWith(bubble);
+  else document.getElementById("chat-messages").appendChild(bubble);
+}
+async function cerrarFueraDeVista(origen, aviso, tipo) {
+  origen.bubble = null;
+  if (currentChatId !== origen.chatId) {
+    showToast(aviso, tipo);
+    if (currentCharacter && currentCharacter.id === origen.contexto.personaje?.id) renderChatList();
+    return;
+  }
+  const vista = dejarVistaChat();
+  if (currentGrupo) cargarMentesGrupo(origen.chatId);
+  try {
+    const { mensajes } = await cargarHistorialCompleto(origen.chatId);
+    if (vista !== vistaChat) return;
+    establecerHistorialChat(mensajes);
+    refrescarMedidorContexto(origen.chatId, mensajes);
+  } catch (err) {
+    console.warn("⚠️ No se pudo recargar el chat:", err?.message || err);
+  }
+}
+function nombreOrigen(origen) {
+  return String(origen.contexto.personaje?.nombre || "").trim() || "El personaje";
+}
 function empezarGeneracion() {
   detenerLectura();
+  generacionEnCurso = { chatId: currentChatId, vista: vistaChat, contexto: fotoContextoChat(), bubble: null };
   isStreaming = true;
   generacionCancelada = false;
   streamTextoActual = "";
   streamUltimoPintado = 0;
   mostrarBotonDetener(true);
+  return generacionEnCurso;
 }
 let detenerSalidaTimer = 0;
 function mostrarBotonDetener(v) {
@@ -36,6 +109,7 @@ function mostrarBotonDetener(v) {
 }
 function terminarGeneracion() {
   isStreaming = false;
+  generacionEnCurso = null;
   prepararAccionCR("mensaje");
   abortarGeneracion = null;
   mostrarBotonDetener(false);
@@ -50,30 +124,37 @@ function pintarStreaming(bubble, texto) {
   streamUltimoPintado = ahora;
   if (/^\s*\[\[?[a-z]{0,6}$/i.test(texto)) return;
   bubble.innerHTML = renderMarkdown(texto) + '<span class="streaming-cursor"></span>';
-  scrollChatToBottom();
+  if (bubble.isConnected) scrollChatToBottom();
 }
-async function guardarRespuestaParcial(bubble) {
+async function guardarRespuestaParcial(origen, bubble) {
   const parcial = String(streamTextoActual || "").trim();
   if (!parcial) {
+    origen.bubble = null;
     if (bubble) bubble.remove();
     showToast(textoDetenido("⏹️ Generación detenida."));
     return;
   }
   try {
-    const mensaje = await guardarMensaje(currentChatId, "assistant", parcial);
+    const mensaje = await guardarMensaje(origen.chatId, "assistant", parcial);
     if (bubble) {
       bubble.dataset.mensajeId = mensaje.id;
       bubble.dataset.originalText = parcial;
       bubble.innerHTML = renderMarkdown(parcial);
       agregarBotones(bubble, "assistant");
     }
-    if (!historialCompleto.some((m) => m.id === mensaje.id)) historialCompleto.push(mensaje);
     motivoIncompletaUltimaGeneracion = "DETENIDA";
     marcarRespuestaIncompleta(mensaje.id);
+    const aviso = textoDetenido("⏹️ Generación detenida. Se guardó lo que se alcanzó a escribir.");
+    if (!origenEnVista(origen)) {
+      await cerrarFueraDeVista(origen, aviso);
+      return;
+    }
+    origen.bubble = null;
+    if (!historialCompleto.some((m) => m.id === mensaje.id)) historialCompleto.push(mensaje);
     historialTotalMensajes = Math.max(historialTotalMensajes + 1, historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length);
     chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
     renderizarChatPaginado();
-    showToast(textoDetenido("⏹️ Generación detenida. Se guardó lo que se alcanzó a escribir."));
+    showToast(aviso);
   } catch (err) {
     if (bubble) bubble.innerHTML = renderMarkdown(parcial);
     showToast(textoDetenido("⏹️ Generación detenida."));
@@ -151,8 +232,8 @@ async function cambiarVariante(bubble, dir) {
   anunciarEstado(`Versión ${nuevo + 1} de ${lista.length}`);
   await persistirVariantes(mensaje);
 }
-async function fijarVariantesElegidas() {
-  const pendientes = historialCompleto.filter((m) => m && m.rol === "assistant" && variantesDe(m).length > 1);
+async function fijarVariantesElegidas(historial = historialCompleto) {
+  const pendientes = historial.filter((m) => m && m.rol === "assistant" && variantesDe(m).length > 1);
   if (!pendientes.length) return 0;
   for (const mensaje of pendientes) {
     const elegida = contenidoVariante(mensaje);
@@ -165,7 +246,7 @@ async function fijarVariantesElegidas() {
   }
   return pendientes.length;
 }
-async function transmitirStream(bubble, generator, prefijo = "") {
+async function transmitirStream(bubble, generator, prefijo = "", origen = null) {
   let texto = "";
   for await (const chunk of generator) {
     texto += chunk;
@@ -176,7 +257,7 @@ async function transmitirStream(bubble, generator, prefijo = "") {
   }
   if (bubble) bubble.innerHTML = renderMarkdown(prefijo + texto);
   const razonNormas = razonAvisoNormas(texto);
-  if (razonNormas !== null && !avisoNormasEsDelPedido(texto)) registrarAvisoNormas(razonNormas);
+  if (razonNormas !== null && !avisoNormasEsDelPedido(texto)) conOrigen(origen, () => registrarAvisoNormas(razonNormas));
   anunciarEstado("Respuesta lista");
   return texto;
 }
@@ -215,34 +296,40 @@ async function seguirEscena() {
   if (!currentChatId || isStreaming || !currentCharacter || chatInput.value.trim() || !puedeSeguirEscena()) return;
   if (!exigirIA()) return;
   detenerDictado();
-  await fijarVariantesElegidas();
-  empezarGeneracion();
+  const origen = empezarGeneracion();
   actualizarEstadoBotonEnviar();
-  const bubbleIA = agregarBubble("", "assistant", true);
+  const bubbleIA = nuevaBurbujaRespuesta(origen);
   try {
-    const mensajeAssistant = await responderAlUltimoMensaje(bubbleIA, INSTRUCCION_SEGUIR);
-    if (!historialCompleto.some((m) => m.id === mensajeAssistant.id)) historialCompleto.push(mensajeAssistant);
-    cerrarRespuestaEnChat(mensajeAssistant, bubbleIA);
+    await fijarVariantesElegidas(origen.contexto.historial);
+    await responderAlUltimoMensaje(origen, bubbleIA, INSTRUCCION_SEGUIR);
   } catch (err) {
     if (generacionCancelada) {
       generacionCancelada = false;
-      await guardarRespuestaParcial(bubbleIA);
+      await guardarRespuestaParcial(origen, bubbleIA);
       return;
     }
+    origen.bubble = null;
     bubbleIA.remove();
     showToast(`❌ ${esErrorRateLimit(err) ? "Vas muy rápido. Espera unos segundos e inténtalo de nuevo." : err.message}`, "error");
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
-function finalizarGeneracionUI() {
-  fijadosExcluidos = new Set();
-  terminarGeneracion();
+function finalizarGeneracionUI(origen) {
+  if (generacionEnCurso === origen) {
+    fijadosExcluidos = new Set();
+    terminarGeneracion();
+  }
   actualizarEstadoBotonEnviar();
-  refrescarPreviaChat(true);
+  if (currentChatId === origen.chatId) refrescarPreviaChat(true);
 }
 const ICONO_REINTENTAR = '<svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>';
-function mostrarErrorEnBurbuja(bubbleIA, err, textoUsuario) {
+function mostrarErrorEnBurbuja(origen, bubbleIA, err, textoUsuario) {
+  origen.bubble = null;
+  if (currentChatId !== origen.chatId || !bubbleIA.isConnected) {
+    showToast(`❌ ${nombreOrigen(origen)} no pudo responder${currentChatId === origen.chatId ? "" : " en el otro chat"}: ${err.message}`, "error");
+    return;
+  }
   bubbleIA.querySelector(".typing-indicator")?.remove();
   ultimoMensajeEnviado = textoUsuario;
   if (esErrorRateLimit(err)) {
@@ -256,36 +343,42 @@ function mostrarErrorEnBurbuja(bubbleIA, err, textoUsuario) {
   actionsDiv.innerHTML = `<button type="button" class="btn-message btn-retry-send" style="background:rgba(255,77,143,.15);border-color:var(--pink);color:var(--pink);">${ICONO_REINTENTAR}Reintentar</button>`;
   bubbleIA.appendChild(actionsDiv);
 }
-async function generarEnBurbuja(bubbleIA, historialProcesado, textoUsuario) {
-  const generator = enviarAGeminiStream(currentCharacter.system_prompt, historialProcesado, textoUsuario);
-  return transmitirStream(bubbleIA, generator);
+async function generarEnBurbuja(origen, bubbleIA, historialProcesado, textoUsuario) {
+  const generator = enviarAGeminiStream(origen.contexto.personaje.system_prompt, historialProcesado, textoUsuario, origen);
+  return transmitirStream(bubbleIA, generator, "", origen);
 }
-async function responderAlUltimoMensaje(bubbleIA, textoUsuario) {
-  const { mensajes } = await cargarHistorialCompleto(currentChatId);
-  const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(mensajes);
-  if (necesitaActualizacion) await actualizarHistorialChat(currentChatId, historialGuardar || historialProcesado);
-  const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, textoUsuario);
+async function responderAlUltimoMensaje(origen, bubbleIA, textoUsuario) {
+  const { mensajes } = await cargarHistorialCompleto(origen.chatId);
+  const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(mensajes, { origen });
+  if (necesitaActualizacion) await actualizarHistorialChat(origen.chatId, historialGuardar || historialProcesado);
+  const textoCompleto = await generarEnBurbuja(origen, bubbleIA, historialProcesado, textoUsuario);
   if (!textoCompleto.trim()) bubbleIA.innerHTML = '<em style="color:var(--text-3)">Respuesta vacía</em>';
-  const mensajeAssistant = await guardarMensaje(currentChatId, "assistant", textoCompleto);
+  const mensajeAssistant = await guardarMensaje(origen.chatId, "assistant", textoCompleto);
   bubbleIA.dataset.mensajeId = mensajeAssistant.id;
   bubbleIA.dataset.originalText = textoCompleto;
   bubbleIA.innerHTML = renderMarkdown(textoCompleto);
   agregarBotones(bubbleIA, "assistant");
-  return mensajeAssistant;
-}
-function cerrarRespuestaEnChat(mensajeAssistant, bubbleIA) {
+  if (!origenEnVista(origen)) {
+    marcarRespuestaIncompleta(mensajeAssistant.id);
+    await cerrarFueraDeVista(origen, `💬 ${nombreOrigen(origen)} te respondió en el otro chat`);
+    return;
+  }
+  origen.bubble = null;
+  if (!historialCompleto.some((m) => m.id === mensajeAssistant.id)) historialCompleto.push(mensajeAssistant);
   historialTotalMensajes = Math.max(historialTotalMensajes + 1, contarMensajesVisibles());
   chatOffset = contarMensajesVisibles();
   renderizarChatPaginado();
-  marcarRespuestaIncompleta(mensajeAssistant?.id || bubbleIA.dataset.mensajeId);
-  leerRespuestaNueva(mensajeAssistant?.id, mensajeAssistant?.contenido);
+  marcarRespuestaIncompleta(mensajeAssistant.id);
+  leerRespuestaNueva(mensajeAssistant.id, mensajeAssistant.contenido);
   refrescarMedidorContexto();
 }
-async function restaurarTrasFallo(err, historialOriginal, contexto) {
+async function restaurarTrasFallo(origen, err, historialOriginal, contexto) {
+  origen.bubble = null;
   if (historialOriginal) {
-    await actualizarHistorialChat(currentChatId, historialOriginal).catch(() => {
+    await actualizarHistorialChat(origen.chatId, historialOriginal).catch(() => {
     });
-    establecerHistorialChat(historialOriginal);
+    if (origenEnVista(origen)) establecerHistorialChat(historialOriginal);
+    else if (currentChatId === origen.chatId) await cerrarFueraDeVista(origen);
   }
   if (generacionCancelada) {
     generacionCancelada = false;
@@ -304,27 +397,21 @@ async function reintentarRespuestaAsistente(bubbleIA, textoUsuario) {
   }
   if (!currentChatId || isStreaming || !textoUsuario) return;
   if (!exigirIA()) return;
-  empezarGeneracion();
+  const origen = empezarGeneracion();
+  origen.bubble = bubbleIA;
   bubbleIA.className = "message-bubble assistant";
   bubbleIA.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
   try {
-    const mensajeAssistant = await responderAlUltimoMensaje(bubbleIA, textoUsuario);
-    const idxUser = historialCompleto.findIndex((m) => m.contenido === textoUsuario && m.rol === "user");
-    if (idxUser !== -1 && historialCompleto[idxUser + 1]) historialCompleto[idxUser + 1] = mensajeAssistant;
-    else {
-      if (!historialCompleto.some((m) => m.rol === "user" && m.contenido === textoUsuario)) historialCompleto.push({ rol: "user", contenido: textoUsuario });
-      historialCompleto.push(mensajeAssistant);
-    }
-    cerrarRespuestaEnChat(mensajeAssistant, bubbleIA);
+    await responderAlUltimoMensaje(origen, bubbleIA, textoUsuario);
   } catch (err) {
     if (generacionCancelada) {
       generacionCancelada = false;
-      await guardarRespuestaParcial(bubbleIA);
+      await guardarRespuestaParcial(origen, bubbleIA);
       return;
     }
-    mostrarErrorEnBurbuja(bubbleIA, err, textoUsuario);
+    mostrarErrorEnBurbuja(origen, bubbleIA, err, textoUsuario);
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 async function enviarMensaje() {
@@ -344,44 +431,45 @@ async function enviarMensaje() {
   const userBubble = agregarBubble(texto, "user");
   chatInput.value = "";
   chatInput.style.height = "auto";
+  const origen = empezarGeneracion();
   chatSendBtn.disabled = true;
   try {
-    const mensajeUser = await guardarMensaje(currentChatId, "user", texto);
+    const mensajeUser = await guardarMensaje(origen.chatId, "user", texto);
     userBubble.dataset.mensajeId = mensajeUser.id;
     agregarBotones(userBubble, "user");
-    borrarBorrador(currentChatId);
-    if (!historialCompleto.some((m) => m.id === mensajeUser.id)) historialCompleto.push(mensajeUser);
-    historialTotalMensajes = Math.max(historialTotalMensajes + 1, contarMensajesVisibles());
+    if (origenEnVista(origen)) {
+      borrarBorrador(origen.chatId);
+      if (!historialCompleto.some((m) => m.id === mensajeUser.id)) historialCompleto.push(mensajeUser);
+      historialTotalMensajes = Math.max(historialTotalMensajes + 1, contarMensajesVisibles());
+    }
   } catch (err) {
     showToast("Error al guardar mensaje: " + err.message, "error");
     userBubble.remove();
-    isStreaming = false;
-    chatInput.value = texto;
-    chatInput.style.height = "auto";
-    chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
-    actualizarEstadoBotonEnviar();
+    if (origenEnVista(origen) && !chatInput.value.trim()) {
+      chatInput.value = texto;
+      chatInput.style.height = "auto";
+      chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
+    } else if (currentChatId !== origen.chatId) guardarBorradorDe(origen.chatId, texto);
+    finalizarGeneracionUI(origen);
     return;
   }
-  if (currentGrupo) {
-    await ejecutarTurnoGrupo({ textoUsuario: texto });
+  if (origen.contexto.grupo) {
+    await ejecutarTurnoGrupo({ textoUsuario: texto, origen });
     return;
   }
-  await fijarVariantesElegidas();
-  empezarGeneracion();
-  const bubbleIA = agregarBubble("", "assistant", true);
+  const bubbleIA = nuevaBurbujaRespuesta(origen);
   try {
-    const mensajeAssistant = await responderAlUltimoMensaje(bubbleIA, texto);
-    if (!historialCompleto.some((m) => m.id === mensajeAssistant.id)) historialCompleto.push(mensajeAssistant);
-    cerrarRespuestaEnChat(mensajeAssistant, bubbleIA);
+    await fijarVariantesElegidas(origen.contexto.historial);
+    await responderAlUltimoMensaje(origen, bubbleIA, texto);
   } catch (err) {
     if (generacionCancelada) {
       generacionCancelada = false;
-      await guardarRespuestaParcial(bubbleIA);
+      await guardarRespuestaParcial(origen, bubbleIA);
       return;
     }
-    mostrarErrorEnBurbuja(bubbleIA, err, texto);
+    mostrarErrorEnBurbuja(origen, bubbleIA, err, texto);
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 function iniciarEdicionMensaje(bubble) {
@@ -418,15 +506,16 @@ document.getElementById("chat-messages").addEventListener("click", async (e) => 
   const btnDelMensaje = e.target.closest(".btn-delete-msg");
   if (btnDelMensaje) {
     const bubble = btnDelMensaje.closest(".message-bubble"), id = bubble && bubble.dataset ? bubble.dataset.mensajeId : "";
-    const avisoFijado = estaFijado(id) ? " También se quita de los mensajes fijados." : "";
+    const chatId = currentChatId, avisoFijado = estaFijado(id) ? " También se quita de los mensajes fijados." : "";
     if (id && !isStreaming && await confirmarSAIR("¿Eliminar este mensaje?", `Se borra de este chat y no se puede deshacer.${avisoFijado}`, { aceptar: "Eliminar", peligro: true })) {
       try {
-        await eliminarMensajeDeChat(currentChatId, id);
-        ajustarFijadosTrasCorte([id]);
-        refrescarMedidorContexto();
+        await eliminarMensajeDeChat(chatId, id);
+        ajustarFijadosTrasCorte([id], {}, chatId);
         showToast("🗑️ Mensaje eliminado");
-        const { mensajes } = await cargarHistorialCompleto(currentChatId);
-        establecerHistorialChat(mensajes);
+        if (currentChatId !== chatId) return;
+        refrescarMedidorContexto();
+        const { mensajes } = await cargarHistorialCompleto(chatId);
+        if (currentChatId === chatId) establecerHistorialChat(mensajes);
       } catch (err) {
         showToast(`❌ ${err.message}`, "error");
       }
@@ -493,13 +582,12 @@ function establecerHistorialChat(historial, opciones = {}) {
   chatOffset = historialTotalMensajes;
   renderizarChatPaginado({ scrollToBottom: opciones.scrollToBottom !== false });
 }
-async function confirmarCorteChat(titulo, cuantos, aceptar) {
-  const chatId = currentChatId;
+async function confirmarCorteChat(origen, titulo, cuantos, aceptar) {
   terminarGeneracion();
+  if (currentChatId !== origen.chatId) return null;
   const texto = cuantos === 1 ? "El mensaje que viene después se borra, porque la historia cambia desde aquí." : `Los ${cuantos} mensajes que vienen después se borran, porque la historia cambia desde aquí.`;
-  if (!await confirmarSAIR(titulo, texto, { aceptar, peligro: true }) || currentChatId !== chatId || isStreaming) return false;
-  empezarGeneracion();
-  return true;
+  if (!await confirmarSAIR(titulo, texto, { aceptar, peligro: true }) || currentChatId !== origen.chatId || isStreaming) return null;
+  return empezarGeneracion();
 }
 async function regenerarRespuesta(mensajeId, bubbleElement) {
   if (currentGrupo) return regenerarMensajeGrupo(mensajeId, bubbleElement);
@@ -508,11 +596,11 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
     return;
   }
   if (!exigirIA()) return;
-  empezarGeneracion();
+  let origen = empezarGeneracion();
   let historialOriginal = null;
   let modoVariante = false;
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const { mensajes } = await cargarHistorialCompleto(origen.chatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "assistant") throw new Error("Mensaje no encontrado o inválido");
     const objetivo = mensajes[idx];
@@ -525,34 +613,46 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       showToast(`Esta respuesta ya tiene ${MAX_VARIANTES} versiones. Elige una o edita tu mensaje`, "error");
       return;
     }
-    if (!modoVariante && !await confirmarCorteChat("¿Regenerar esta respuesta?", mensajes.length - idx - 1, "Regenerar")) return;
+    if (!modoVariante) {
+      const sigue = await confirmarCorteChat(origen, "¿Regenerar esta respuesta?", mensajes.length - idx - 1, "Regenerar");
+      if (!sigue) return;
+      origen = sigue;
+    }
     historialOriginal = copiarHistorial(mensajes);
     const cortados = mensajes.slice(idx).map((m) => String(m.id));
-    fijadosExcluidos = new Set(modoVariante ? [String(mensajeId)] : cortados);
+    excluirFijadosDe(origen, modoVariante ? [String(mensajeId)] : cortados);
     if (!modoVariante) {
-      establecerHistorialChat(historialBase);
-      await actualizarHistorialChat(currentChatId, historialBase);
+      if (currentChatId === origen.chatId) establecerHistorialChat(historialBase);
+      await actualizarHistorialChat(origen.chatId, historialBase);
     }
-    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(historialBase);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(historialBase, { origen });
     if (necesitaActualizacion) {
       const conResumen = [...historialGuardar || historialProcesado, ...modoVariante ? [objetivo] : []];
-      await actualizarHistorialChat(currentChatId, conResumen);
-      if (!modoVariante) establecerHistorialChat(conResumen);
+      await actualizarHistorialChat(origen.chatId, conResumen);
+      if (!modoVariante && currentChatId === origen.chatId) establecerHistorialChat(conResumen);
     }
-    const bubbleIA = modoVariante ? bubbleElement || document.querySelector(`.message-bubble[data-mensaje-id="${mensajeId}"]`) : agregarBubble("", "assistant", true);
+    const bubbleIA = modoVariante ? bubbleElement || document.querySelector(`.message-bubble[data-mensaje-id="${mensajeId}"]`) : nuevaBurbujaRespuesta(origen);
     if (!bubbleIA) throw new Error("No se encontró la respuesta en pantalla");
+    origen.bubble = bubbleIA;
+    reponerBurbujaEnCurso();
     bubbleIA.className = "message-bubble assistant";
     prepararAccionCR("regenerar");
-    const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, textoTurno);
+    const textoCompleto = await generarEnBurbuja(origen, bubbleIA, historialProcesado, textoTurno);
     if (!textoCompleto.trim()) throw new Error("La IA no generó ninguna respuesta");
     if (modoVariante) {
-      const enMemoria = historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
+      const enMemoria = origenEnVista(origen) && historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
       const lista = variantesDe(enMemoria).slice();
       lista.push(textoCompleto);
       enMemoria.variantes = lista;
       enMemoria.variante_activa = lista.length - 1;
       enMemoria.contenido = textoCompleto;
       await persistirVariantes(enMemoria);
+      if (!origenEnVista(origen)) {
+        marcarRespuestaIncompleta(mensajeId);
+        await cerrarFueraDeVista(origen, `✅ Versión ${lista.length} generada en el otro chat`);
+        return;
+      }
+      origen.bubble = null;
       actualizarBubbleVariante(bubbleIA, enMemoria);
       marcarRespuestaIncompleta(mensajeId);
       leerRespuestaNueva(mensajeId, textoCompleto);
@@ -560,20 +660,25 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
     } else {
       const nuevoMensaje = { id: nuevoIdMensaje(), rol: "assistant", contenido: textoCompleto };
       const historialFinal = [...necesitaActualizacion ? historialGuardar || historialProcesado : historialBase, nuevoMensaje];
-      await actualizarHistorialChat(currentChatId, historialFinal);
+      await actualizarHistorialChat(origen.chatId, historialFinal);
+      ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMensaje.id, texto: textoCompleto.trim() } }, origen.chatId);
+      if (!origenEnVista(origen)) {
+        marcarRespuestaIncompleta(nuevoMensaje.id);
+        await cerrarFueraDeVista(origen, "✅ Respuesta regenerada en el otro chat");
+        return;
+      }
+      origen.bubble = null;
       establecerHistorialChat(historialFinal);
-      ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMensaje.id, texto: textoCompleto.trim() } });
       marcarRespuestaIncompleta(nuevoMensaje.id);
       leerRespuestaNueva(nuevoMensaje.id, textoCompleto);
       showToast("✅ Respuesta regenerada");
     }
   } catch (err) {
-    fijadosExcluidos = new Set();
-    if (await restaurarTrasFallo(err, historialOriginal, "regenerar")) return;
-    if (esErrorRateLimit(err)) mostrarErrorRateLimit(null, err.message, "regenerate", { mensajeId, bubbleElement: document.querySelector(`[data-mensaje-id="${mensajeId}"]`) });
+    if (await restaurarTrasFallo(origen, err, historialOriginal, "regenerar")) return;
+    if (esErrorRateLimit(err) && currentChatId === origen.chatId) mostrarErrorRateLimit(null, err.message, "regenerate", { mensajeId, bubbleElement: document.querySelector(`[data-mensaje-id="${mensajeId}"]`) });
     else showToast(`❌ ${err.message}`, "error");
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 async function guardarEdicionMensaje(bubble) {
@@ -587,43 +692,53 @@ async function guardarEdicionMensaje(bubble) {
     return;
   }
   if (!exigirIA()) return;
-  empezarGeneracion();
+  let origen = empezarGeneracion();
   let historialOriginal = null;
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const { mensajes } = await cargarHistorialCompleto(origen.chatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "user") throw new Error("Mensaje no encontrado o inválido");
     const despues = mensajes.length - idx - 1;
-    if (despues > 1 && !await confirmarCorteChat("¿Editar y seguir desde aquí?", despues, "Editar")) return;
+    if (despues > 1) {
+      const sigue = await confirmarCorteChat(origen, "¿Editar y seguir desde aquí?", despues, "Editar");
+      if (!sigue) return;
+      origen = sigue;
+    }
     historialOriginal = copiarHistorial(mensajes);
-    fijadosExcluidos = new Set(mensajes.slice(idx).map((m) => String(m.id)));
+    const cortados = mensajes.slice(idx).map((m) => String(m.id));
+    excluirFijadosDe(origen, cortados);
     const nuevoMsg = { id: nuevoIdMensaje(), rol: "user", contenido: nuevoTexto };
     const historialBase = [...mensajes.slice(0, idx), nuevoMsg];
-    establecerHistorialChat(historialBase);
-    await actualizarHistorialChat(currentChatId, historialBase);
-    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(historialBase);
+    if (currentChatId === origen.chatId) establecerHistorialChat(historialBase);
+    await actualizarHistorialChat(origen.chatId, historialBase);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(historialBase, { origen });
     if (necesitaActualizacion) {
-      await actualizarHistorialChat(currentChatId, historialGuardar || historialProcesado);
-      establecerHistorialChat(historialGuardar || historialProcesado);
+      await actualizarHistorialChat(origen.chatId, historialGuardar || historialProcesado);
+      if (currentChatId === origen.chatId) establecerHistorialChat(historialGuardar || historialProcesado);
     }
-    const bubbleIA = agregarBubble("", "assistant", true);
+    const bubbleIA = nuevaBurbujaRespuesta(origen);
     prepararAccionCR("editar");
-    const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, nuevoTexto);
+    const textoCompleto = await generarEnBurbuja(origen, bubbleIA, historialProcesado, nuevoTexto);
     if (!textoCompleto.trim()) throw new Error("La IA no generó ninguna respuesta");
     const mensajeAssistant = { id: nuevoIdMensaje(), rol: "assistant", contenido: textoCompleto };
     const historialFinal = [...necesitaActualizacion ? historialGuardar || historialProcesado : historialBase, mensajeAssistant];
-    await actualizarHistorialChat(currentChatId, historialFinal);
+    await actualizarHistorialChat(origen.chatId, historialFinal);
+    ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } }, origen.chatId);
+    if (!origenEnVista(origen)) {
+      marcarRespuestaIncompleta(mensajeAssistant.id);
+      await cerrarFueraDeVista(origen, `💬 ${nombreOrigen(origen)} te respondió en el otro chat`);
+      return;
+    }
+    origen.bubble = null;
     establecerHistorialChat(historialFinal);
-    ajustarFijadosTrasCorte(mensajes.slice(idx).map((m) => String(m.id)), { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } });
     marcarRespuestaIncompleta(mensajeAssistant.id);
     leerRespuestaNueva(mensajeAssistant.id, textoCompleto);
     showToast("✅ Mensaje editado y respuesta regenerada");
   } catch (err) {
-    fijadosExcluidos = new Set();
-    if (await restaurarTrasFallo(err, historialOriginal, "editar")) return;
+    if (await restaurarTrasFallo(origen, err, historialOriginal, "editar")) return;
     showToast(`❌ ${err.message}`, "error");
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 const authScreen = document.getElementById("auth-screen"), dashboard = document.getElementById("dashboard");
@@ -762,8 +877,8 @@ async function alternarFijado(bubble) {
   await guardarFijados(lista);
   showToast("📌 Mensaje fijado: la IA lo recordará siempre");
 }
-function ajustarFijadosTrasCorte(cortados, reemplazos = {}) {
-  const lista = fijadosActuales();
+function ajustarFijadosTrasCorte(cortados, reemplazos = {}, chatId = currentChatId) {
+  const lista = fijadosCache.chatId === chatId ? fijadosCache.lista : leerFijadosLocal(chatId);
   if (!lista.length || !cortados.length) return;
   const fuera = new Set(cortados.map(String));
   const nueva = [];
@@ -774,7 +889,7 @@ function ajustarFijadosTrasCorte(cortados, reemplazos = {}) {
       if (r.texto && r.texto.length <= MAX_TEXTO_FIJADO) nueva.push({ ...f, id: r.id, texto: r.texto });
     }
   }
-  if (nueva.length !== lista.length || nueva.some((f, i) => f !== lista[i])) guardarFijados(nueva);
+  if (nueva.length !== lista.length || nueva.some((f, i) => f !== lista[i])) guardarFijados(nueva, chatId);
 }
 function bloqueFijadosParaIA(nombre) {
   const lista = fijadosActuales().filter((f) => !fijadosExcluidos.has(f.id));

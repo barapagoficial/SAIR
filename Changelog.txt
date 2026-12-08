@@ -1,5 +1,14 @@
 SAIR — Changelog
 
+[6.2.1] — 2026-12-07
+
+🔧 Arreglos
+- Si cambias de chat o vuelves al menú mientras un personaje responde, su respuesta ya no se pierde ni aparece en otro chat: se guarda donde la pediste y la app te avisa cuando está lista.
+- Lo mismo al regenerar, editar o continuar una respuesta, en los Grupos y en el Diario de Personajes.
+- Si vuelves al chat antes de que termine, ves la respuesta mientras se escribe.
+- Si alguien borra un personaje público o su cuenta, ya no pierdes tus chats con ese personaje: te queda una copia privada para seguir la historia.
+- Un personaje retirado de la Comunidad por incumplir las normas ya no se puede volver a publicar.
+
 [6.2] — 2026-12-07
 
 ✨ Novedades

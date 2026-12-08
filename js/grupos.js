@@ -520,15 +520,16 @@ async function cargarMentesGrupo(chatId) {
     console.warn("⚠️ Mentes del grupo:", err?.message || err);
   }
 }
-async function guardarMentesGrupo(chatId = currentChatId) {
-  if (!chatId || mentesGrupo.chatId !== chatId) return;
-  let datos = mentesGrupo.datos, nubeLeida = false;
+async function guardarMentesGrupo(estado = mentesGrupo) {
+  const chatId = estado.chatId;
+  if (!chatId) return;
+  let datos = estado.datos, nubeLeida = false;
   try {
     const { data, error } = await sbClient.from("chats").select("mentes").eq("id", chatId).eq("user_id", currentUser.id).single();
     if (error) throw error;
     nubeLeida = true;
     const nube = normalizarMentes(data?.mentes);
-    if (Object.keys(nube).length && mentesGrupo.chatId === chatId) datos = mentesGrupo.datos = fusionarMentes(nube, mentesGrupo.datos, mentesGrupo.cortados);
+    if (Object.keys(nube).length) datos = estado.datos = fusionarMentes(nube, estado.datos, estado.cortados);
   } catch (err) {
     console.warn("⚠️ No se pudieron leer los diarios del grupo:", err?.message || err);
   }
@@ -741,7 +742,7 @@ function lineaMensajeGrupo(m) {
   if (m.rol === "user") return `{{user}}: ${c}`;
   return autorMensajeGrupo(c).miembro ? c : `Narración: ${c}`;
 }
-async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsuario) {
+async function generarMensajePersonajeGrupo(origen, miembro, contexto, bubble, textoUsuario) {
   const resumen = contexto.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n");
   const conversacion = contexto.filter((m) => m.rol === "user" || m.rol === "assistant");
   const sistema = promptSistemaPersonajeGrupo(miembro, resumen);
@@ -762,10 +763,10 @@ async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsua
     streamTextoActual = visible;
     if (!final && /^\s*\[\[?[a-z]{0,6}$/i.test(visible)) return;
     bubble.innerHTML = htmlAutorGrupo(miembro) + (visible ? renderMarkdown(visible) : '<div class="typing-indicator"><span></span><span></span><span></span></div>') + (final ? "" : '<span class="streaming-cursor"></span>');
-    scrollChatToBottom();
+    if (bubble.isConnected) scrollChatToBottom();
   };
   pintar(false);
-  for await (const t of streamCR({ accion: "grupo_personaje", mensajes: lista, conAbort: true })) {
+  for await (const t of streamCR({ accion: "grupo_personaje", mensajes: lista, conAbort: true, chatId: origen.chatId })) {
     texto += t;
     const ahora = performance.now();
     if (ahora - ultimoPintado > 70) {
@@ -811,7 +812,7 @@ function miembroPorNombre(nombre, miembros) {
   if (!n) return null;
   return miembros.find((m) => normalizarParaBuscar(nombreMiembro(m)) === n) || miembros.find((m) => normalizarParaBuscar(nombreMiembro(m)).split(" ")[0] === n.split(" ")[0]) || null;
 }
-async function elegirHablantesGrupo(contexto, textoUsuario) {
+async function elegirHablantesGrupo(origen, contexto, textoUsuario) {
   const miembros = miembrosGrupo();
   const maximo = Math.min(Math.max(Number(currentGrupo.por_turno) || 2, 1), 3);
   const conversacion = contexto.filter((m) => m.rol === "user" || m.rol === "assistant");
@@ -850,7 +851,7 @@ async function elegirHablantesGrupo(contexto, textoUsuario) {
   const contenido = `${resumen ? `[MEMORIA]\n${resumen}\n\n` : ""}[CONVERSACIÓN RECIENTE]\n${transcripcion || "(Todavía no ha pasado nada: la escena está por empezar.)"}\n\n${textoUsuario ? "Lo último lo escribió {{user}}." : "{{user}} no escribió nada esta vez: la escena sigue entre los personajes."}\n\nResponde solo con el JSON, con 1 a ${maximo} nombres exactos de la lista de personajes.`;
   let nombres = [];
   try {
-    const { texto } = await peticionCRTexto({ systemPrompt: sistema, contenido, accion: "grupo_director" });
+    const { texto } = await peticionCRTexto({ systemPrompt: sistema, contenido, accion: "grupo_director", chatId: origen.chatId });
     const j = extraerJSONDeTexto(texto);
     nombres = Array.isArray(j?.hablan) ? j.hablan : [];
   } catch (err) {
@@ -880,44 +881,55 @@ function cerrarTurnoGrupoUI() {
   renderizarChatPaginado();
   refrescarMedidorContexto();
 }
-async function ejecutarTurnoGrupo({ textoUsuario = null } = {}) {
-  if (!currentGrupo || !currentChatId) return;
-  await fijarVariantesElegidas();
-  empezarGeneracion();
+function anotarMensajeGrupo(origen, msg) {
+  if (currentChatId === origen.chatId && !historialCompleto.some((m) => m.id === msg.id)) historialCompleto.push(msg);
+}
+async function cerrarTurnoGrupo(origen, aviso) {
+  await conOrigen(origen, () => guardarMentesGrupo());
+  origen.bubble = null;
+  if (origenEnVista(origen)) cerrarTurnoGrupoUI();
+  else await cerrarFueraDeVista(origen, aviso);
+}
+async function ejecutarTurnoGrupo({ textoUsuario = null, origen = null } = {}) {
+  if (!origen && (!currentGrupo || !currentChatId)) return;
+  if (!origen) origen = empezarGeneracion();
   turnoGrupoCancelado = false;
   actualizarEstadoBotonEnviar();
-  const chatId = currentChatId;
-  let bubble = burbujaPensandoGrupo(), escribioAlguien = false, miembroActual = null;
+  const chatId = origen.chatId;
+  let bubble = origenEnVista(origen) ? burbujaPensandoGrupo() : nuevaBurbujaRespuesta(origen), escribioAlguien = false, miembroActual = null;
+  origen.bubble = bubble;
   try {
+    await fijarVariantesElegidas(origen.contexto.historial);
     const { mensajes } = await cargarHistorialCompleto(chatId);
-    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(mensajes);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(mensajes, { origen });
     if (necesitaActualizacion) await actualizarHistorialChat(chatId, historialGuardar || historialProcesado);
     const contexto = historialProcesado.slice();
-    const hablantes = await elegirHablantesGrupo(contexto, textoUsuario);
+    const hablantes = await conOrigen(origen, () => elegirHablantesGrupo(origen, contexto, textoUsuario));
     for (const miembro of hablantes) {
-      if (turnoGrupoCancelado || generacionCancelada || currentChatId !== chatId) break;
+      if (turnoGrupoCancelado || generacionCancelada) break;
       miembroActual = miembro;
       bubble.className = "message-bubble assistant";
       bubble.removeAttribute("data-mensaje-id");
-      const { texto, mente } = await generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsuario);
+      const { texto, mente } = await conOrigen(origen, () => generarMensajePersonajeGrupo(origen, miembro, contexto, bubble, textoUsuario));
       if (!texto.trim()) throw new Error(`${nombreMiembro(miembro)} no alcanzó a responder. Intenta de nuevo.`);
       const msg = await guardarMensaje(chatId, "assistant", `${nombreMiembro(miembro)}: ${texto}`);
       escribioAlguien = true;
       bubble.dataset.mensajeId = msg.id;
       bubble.dataset.originalText = msg.contenido;
-      bubble.innerHTML = htmlBurbujaGrupo(bubble, msg.contenido);
-      agregarBotones(bubble, "assistant");
-      if (!historialCompleto.some((m) => m.id === msg.id)) historialCompleto.push(msg);
+      conOrigen(origen, () => {
+        bubble.innerHTML = htmlBurbujaGrupo(bubble, msg.contenido);
+        agregarBotones(bubble, "assistant");
+        aplicarMenteGrupo(miembro, mente, msg.id);
+      });
+      anotarMensajeGrupo(origen, msg);
       contexto.push(msg);
-      aplicarMenteGrupo(miembro, mente, msg.id);
       if (razonAvisoNormas(texto) !== null) break;
       miembroActual = null;
-      if (hablantes.indexOf(miembro) < hablantes.length - 1 && !turnoGrupoCancelado) bubble = agregarBubble("", "assistant", true);
+      if (hablantes.indexOf(miembro) < hablantes.length - 1 && !turnoGrupoCancelado) bubble = nuevaBurbujaRespuesta(origen);
     }
     if (!escribioAlguien) bubble.remove();
     else if (bubble && !bubble.dataset.mensajeId) bubble.remove();
-    await guardarMentesGrupo(chatId);
-    cerrarTurnoGrupoUI();
+    await cerrarTurnoGrupo(origen, `💬 «${nombreOrigen(origen)}» te respondió en el otro chat`);
   } catch (err) {
     const cancelado = generacionCancelada || turnoGrupoCancelado;
     generacionCancelada = false;
@@ -926,22 +938,21 @@ async function ejecutarTurnoGrupo({ textoUsuario = null } = {}) {
       if (miembroActual && parcial && bubble && !bubble.dataset.mensajeId) {
         try {
           const msg = await guardarMensaje(chatId, "assistant", `${nombreMiembro(miembroActual)}: ${parcial}`);
-          if (!historialCompleto.some((m) => m.id === msg.id)) historialCompleto.push(msg);
+          anotarMensajeGrupo(origen, msg);
         } catch {
         }
       }
-      await guardarMentesGrupo(chatId);
-      cerrarTurnoGrupoUI();
-      showToast("⏹️ Turno detenido");
+      await cerrarTurnoGrupo(origen, "⏹️ Turno detenido");
+      if (currentChatId === chatId) showToast("⏹️ Turno detenido");
       return;
     }
-    if (escribioAlguien) await guardarMentesGrupo(chatId);
-    if (!bubble || bubble.dataset.mensajeId) bubble = agregarBubble("", "assistant", false);
+    if (escribioAlguien) await conOrigen(origen, () => guardarMentesGrupo());
+    if (!bubble || bubble.dataset.mensajeId) bubble = nuevaBurbujaRespuesta(origen);
     bubble.classList.remove("grupo-pensando", "grupo-msg");
-    mostrarErrorEnBurbuja(bubble, err, textoUsuario || "");
+    mostrarErrorEnBurbuja(origen, bubble, err, textoUsuario || "");
   } finally {
     turnoGrupoCancelado = false;
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
@@ -950,10 +961,9 @@ async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
     return;
   }
   if (!exigirCRGrupo()) return;
-  let historialOriginal = null;
-  empezarGeneracion();
+  let historialOriginal = null, origen = empezarGeneracion();
   turnoGrupoCancelado = false;
-  const chatId = currentChatId;
+  const chatId = origen.chatId;
   try {
     const { mensajes } = await cargarHistorialCompleto(chatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
@@ -964,51 +974,56 @@ async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
     const esUltimo = idx === mensajes.length - 1;
     if (esUltimo && variantesDe(objetivo).length >= MAX_VARIANTES) throw new Error(`Este mensaje ya tiene ${MAX_VARIANTES} versiones. Elige una`);
     if (!esUltimo) {
-      terminarGeneracion();
-      if (!await confirmarSAIR("¿Regenerar este mensaje?", "Los mensajes que vienen después se borran, porque la historia cambia desde aquí.", { aceptar: "Regenerar" })) return;
-      empezarGeneracion();
+      const sigue = await confirmarCorteChat(origen, "¿Regenerar este mensaje?", mensajes.length - idx - 1, "Regenerar");
+      if (!sigue) return;
+      origen = sigue;
       historialOriginal = copiarHistorial(mensajes);
       const cortados = mensajes.slice(idx + 1).map((m) => String(m.id));
       const conservar = mensajes.slice(0, idx + 1);
-      establecerHistorialChat(conservar);
+      if (currentChatId === chatId) establecerHistorialChat(conservar);
       await actualizarHistorialChat(chatId, conservar);
-      ajustarFijadosTrasCorte(cortados);
-      podarMentesGrupo(cortados);
+      ajustarFijadosTrasCorte(cortados, {}, chatId);
+      conOrigen(origen, () => podarMentesGrupo(cortados));
     }
     const base = mensajes.slice(0, idx);
-    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(base);
+    const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(base, { origen });
     if (necesitaActualizacion) {
       const conResumen = [...historialGuardar || historialProcesado, objetivo];
       await actualizarHistorialChat(chatId, conResumen);
-      establecerHistorialChat(conResumen);
+      if (currentChatId === chatId) establecerHistorialChat(conResumen);
     }
     const bubble = document.querySelector(`.message-bubble[data-mensaje-id="${mensajeId}"]`) || bubbleElement;
     if (!bubble) throw new Error("No se encontró el mensaje en pantalla");
-    fijadosExcluidos = new Set([String(mensajeId)]);
+    origen.bubble = bubble;
+    excluirFijadosDe(origen, [String(mensajeId)]);
     const ultimoUser = [...base].reverse().find((m) => m.rol === "user");
-    const { texto, mente } = await generarMensajePersonajeGrupo(autor, historialProcesado, bubble, ultimoUser ? contenidoVariante(ultimoUser) : null);
+    const { texto, mente } = await conOrigen(origen, () => generarMensajePersonajeGrupo(origen, autor, historialProcesado, bubble, ultimoUser ? contenidoVariante(ultimoUser) : null));
     if (!texto.trim()) throw new Error("La IA no generó ninguna respuesta");
-    const enMemoria = historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
+    const enMemoria = origenEnVista(origen) && historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
     const lista = variantesDe(enMemoria).slice();
     lista.push(`${nombreMiembro(autor)}: ${texto}`);
     enMemoria.variantes = lista.slice(-MAX_VARIANTES);
     enMemoria.variante_activa = enMemoria.variantes.length - 1;
     enMemoria.contenido = enMemoria.variantes[enMemoria.variante_activa];
     await persistirVariantes(enMemoria);
+    conOrigen(origen, () => aplicarMenteGrupo(autor, mente, mensajeId));
+    await conOrigen(origen, () => guardarMentesGrupo());
+    if (!origenEnVista(origen)) {
+      await cerrarFueraDeVista(origen, `✅ Versión ${enMemoria.variantes.length} generada en el otro chat`);
+      return;
+    }
+    origen.bubble = null;
     actualizarBubbleVariante(bubble, enMemoria);
-    aplicarMenteGrupo(autor, mente, mensajeId);
-    await guardarMentesGrupo(chatId);
     showToast(`✅ Versión ${enMemoria.variantes.length} generada · usa ‹ › para comparar`);
   } catch (err) {
-    fijadosExcluidos = new Set();
-    const restaurado = await restaurarTrasFallo(err, historialOriginal, "regenerar");
+    const restaurado = await restaurarTrasFallo(origen, err, historialOriginal, "regenerar");
     if (!historialOriginal && currentChatId === chatId) {
       const { mensajes } = await cargarHistorialCompleto(chatId).catch(() => ({ mensajes: null }));
-      if (mensajes) establecerHistorialChat(mensajes, { scrollToBottom: false });
+      if (mensajes && currentChatId === chatId) establecerHistorialChat(mensajes, { scrollToBottom: false });
     }
     if (!restaurado) showToast(`❌ ${err.message}`, "error");
   } finally {
-    finalizarGeneracionUI();
+    finalizarGeneracionUI(origen);
   }
 }
 async function guardarEdicionGrupo(bubble) {
@@ -1020,22 +1035,30 @@ async function guardarEdicionGrupo(bubble) {
     return;
   }
   if (!exigirCRGrupo()) return;
+  let origen = empezarGeneracion();
+  const chatId = origen.chatId;
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const { mensajes } = await cargarHistorialCompleto(chatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "user") throw new Error("Mensaje no encontrado");
     const cortados = mensajes.slice(idx).map((m) => String(m.id));
-    if (cortados.length > 1 && !await confirmarSAIR("¿Editar y seguir desde aquí?", "Las respuestas que vienen después se borran y el grupo vuelve a reaccionar a tu mensaje editado.", { aceptar: "Editar" })) return;
+    if (cortados.length > 1) {
+      const sigue = await confirmarCorteChat(origen, "¿Editar y seguir desde aquí?", cortados.length - 1, "Editar");
+      if (!sigue) return;
+      origen = sigue;
+    }
     const nuevoMsg = { id: nuevoIdMensaje(), rol: "user", contenido: nuevoTexto };
     const base = [...mensajes.slice(0, idx), nuevoMsg];
-    establecerHistorialChat(base);
-    await actualizarHistorialChat(currentChatId, base);
-    ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } });
-    podarMentesGrupo(cortados);
+    if (currentChatId === chatId) establecerHistorialChat(base);
+    await actualizarHistorialChat(chatId, base);
+    ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMsg.id, texto: nuevoTexto } }, chatId);
+    conOrigen(origen, () => podarMentesGrupo(cortados));
     ultimoMensajeEnviado = nuevoTexto;
-    await ejecutarTurnoGrupo({ textoUsuario: nuevoTexto });
+    await ejecutarTurnoGrupo({ textoUsuario: nuevoTexto, origen });
   } catch (err) {
     showToast(`❌ ${err.message}`, "error");
+  } finally {
+    finalizarGeneracionUI(origen);
   }
 }
 function fechaDiarioGrupo(iso) {
@@ -1074,5 +1097,5 @@ document.addEventListener("click", (e) => {
   }
 }, true);
 document.getElementById("chat-stop-btn")?.addEventListener("click", () => {
-  if (currentGrupo && isStreaming) turnoGrupoCancelado = true;
+  if (generacionEnCurso?.contexto.grupo) turnoGrupoCancelado = true;
 });

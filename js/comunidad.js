@@ -353,7 +353,7 @@ document.getElementById("reportes-lista")?.addEventListener("click", async (e) =
   const item = btn.closest(".reporte-item"), pid = item?.dataset.personajeId;
   if (!pid) return;
   const retirar = btn.dataset.accion === "retirar";
-  if (retirar && !await confirmarSAIR("¿Retirar este personaje de la Comunidad?", "Pasará a ser privado para su autor.", { aceptar: "Retirar", peligro: true })) return;
+  if (retirar && !await confirmarSAIR("¿Retirar este personaje de la Comunidad?", "Pasará a ser privado y su autor no podrá volver a publicarlo.", { aceptar: "Retirar", peligro: true })) return;
   item.querySelectorAll("button").forEach((b) => b.disabled = true);
   try {
     const { error } = retirar ? await sbClient.rpc("retirar_personaje_reportado", { p_personaje_id: pid }) : await sbClient.from("reportes_personajes").delete().eq("personaje_id", pid);
@@ -1372,6 +1372,7 @@ document.querySelectorAll(".dashboard-tab").forEach((tab) => {
 });
 async function abrirChatConPersonaje(personajeId) {
   guardarBorradorAhora();
+  dejarVistaChat();
   salirModoGrupo();
   try {
     const personaje = await obtenerPersonaje(personajeId), sigue = () => currentCharacter === personaje;
@@ -1517,6 +1518,7 @@ async function borrarChatDeLista(chatId) {
     borrarDatosLocalesChat(chatId);
     await animarSalida(document.querySelector(`#chat-list .lat-chat[data-id="${chatId}"]`));
     if (currentChatId === chatId) {
+      dejarVistaChat();
       currentChatId = null;
       notasRolCache = { chatId: null, texto: "" };
       diarioCache = { chatId: null, diario: null };
@@ -1578,9 +1580,12 @@ document.getElementById("lat-eliminar").addEventListener("click", () => {
   if (id) borrarChatDeLista(id);
 });
 async function renderChatList() {
-  const list = document.getElementById("chat-list");
+  const list = document.getElementById("chat-list"), personajeId = currentCharacter?.id;
+  if (!personajeId) return;
   try {
-    chatsCache = await listarChats(currentCharacter.id);
+    const chats = await listarChats(personajeId);
+    if (currentCharacter?.id !== personajeId) return;
+    chatsCache = chats;
     pintarListaChats();
   } catch (err) {
     console.error("Error en renderChatList:", err);
@@ -1596,7 +1601,10 @@ function mostrarChatVacio() {
 }
 async function seleccionarChat(chatId, { historialConocido = null } = {}) {
   guardarBorradorAhora();
+  const vista = dejarVistaChat(), personaje = currentCharacter;
   currentChatId = chatId;
+  historialCompleto = [];
+  historialCargandoMas = false;
   restaurarBorrador(chatId);
   pintarModoChat();
   actualizarIndicadorUso();
@@ -1623,11 +1631,13 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
   messages.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:2rem">Cargando mensajes...</div>';
   try {
     const resultadoInicial = await cargarHistorialChat(chatId, { paginado: true });
+    if (vista !== vistaChat) return;
     let { mensajes } = resultadoInicial;
-    if (mensajes.filter((m) => m.rol === "user" || m.rol === "assistant").length === 0 && currentCharacter.saludo) {
-      const saludoMsg = { id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: currentCharacter.saludo };
+    if (mensajes.filter((m) => m.rol === "user" || m.rol === "assistant").length === 0 && personaje.saludo && generacionEnCurso?.chatId !== chatId) {
+      const saludoMsg = { id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: personaje.saludo };
       mensajes.push(saludoMsg);
       await actualizarHistorialChat(chatId, mensajes);
+      if (vista !== vistaChat) return;
       resultadoInicial.totalMensajes = 1;
       resultadoInicial.hasMore = false;
     }
@@ -1639,6 +1649,7 @@ async function seleccionarChat(chatId, { historialConocido = null } = {}) {
     avisarResumenPendiente(chatId);
   } catch (err) {
     console.error("Error en seleccionarChat:", err);
+    if (vista !== vistaChat) return;
     messages.innerHTML = `<p style="color:#fca5a5;text-align:center;padding:2rem">Error al cargar mensajes</p>`;
   }
 }
@@ -1647,18 +1658,20 @@ chatNewBtn.addEventListener("click", async () => {
   if (chatNewBtn.dataset.creando) return;
   chatNewBtn.dataset.creando = "1";
   chatNewBtn.disabled = true;
+  const personajeId = currentCharacter?.id;
   try {
     let historialInicial = [];
     if (currentCharacter.saludo) {
       historialInicial = [{ id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: currentCharacter.saludo }];
     }
     const modoAnterior = leerModoChat();
-    const chat = await crearNuevoChat(currentCharacter.id);
+    const chat = await crearNuevoChat(personajeId);
     guardarModoChat(chat.id, modoAnterior);
     const [, notasHeredadas] = await Promise.all([
       historialInicial.length ? ejecutarConRefresh(() => reemplazarHistorialNormalizado(chat.id, historialInicial)) : null,
-      heredarNotasRol(currentCharacter.id, chat.id)
+      heredarNotasRol(personajeId, chat.id)
     ]);
+    if (currentCharacter?.id !== personajeId) return;
     chatsCache = [chat, ...chatsCache.filter((c) => c.id !== chat.id)];
     pintarListaChats();
     document.querySelector(`#chat-list .lat-chat[data-id="${chat.id}"]`)?.classList.add("recien");
@@ -1684,6 +1697,7 @@ document.getElementById("chat-back-btn").addEventListener("click", () => {
   document.getElementById("chat-view").classList.remove("visible");
   document.getElementById("dashboard").style.display = "block";
   document.body.style.overflow = "";
+  dejarVistaChat();
   currentCharacter = null;
   currentChatId = null;
   salirModoGrupo();
@@ -1843,9 +1857,11 @@ async function cargarMensajesAnteriores() {
   if (!currentChatId || historialCargandoMas || !historialTieneMas) return;
   historialCargandoMas = true;
   renderizarChatPaginado({ scrollToBottom: false });
+  const vista = vistaChat;
   try {
     const actuales = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
     const resultado = await cargarHistorialChat(currentChatId, { paginado: true, offset: actuales.length, limit: CHAT_LIMITE });
+    if (vista !== vistaChat) return;
     const anteriores = resultado.mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
     const resumen = historialCompleto.find((m) => m.rol === "summary") || resultado.mensajes.find((m) => m.rol === "summary");
     const idsActuales = new Set(actuales.filter((m) => m.id).map((m) => m.id));
@@ -1858,8 +1874,10 @@ async function cargarMensajesAnteriores() {
     console.error("Error cargando mensajes anteriores:", err);
     showToast(`❌ ${err.message}`, "error");
   } finally {
-    historialCargandoMas = false;
-    renderizarChatPaginado({ scrollToBottom: false, preserveScroll: true });
+    if (vista === vistaChat) {
+      historialCargandoMas = false;
+      renderizarChatPaginado({ scrollToBottom: false, preserveScroll: true });
+    }
   }
 }
 function renderizarChatPaginado(opciones = {}) {
@@ -1885,9 +1903,10 @@ function renderizarChatPaginado(opciones = {}) {
   if (currentGrupo && !mensajesAMostrar.length && !historialTieneMas) fragment.appendChild(tarjetaInicioGrupo());
   mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
   messages.appendChild(fragment);
+  reponerBurbujaEnCurso();
   pintarFijados(true);
   actualizarEstadoBotonEnviar();
-  refrescarPreviaChat(isStreaming);
+  refrescarPreviaChat(generacionEnCurso?.chatId === currentChatId);
   if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
     messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
   }));

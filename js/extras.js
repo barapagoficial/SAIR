@@ -265,9 +265,9 @@ function sumarUso(chatId, entrada, salida, peticion) {
   }
   actualizarIndicadorUso();
 }
-function iniciarPeticionUso() {
+function iniciarPeticionUso(chatId = currentChatId) {
   const id = ++usoSiguienteId;
-  usoPeticiones.set(id, { chatId: currentChatId, entrada: 0, salida: 0, contada: false });
+  usoPeticiones.set(id, { chatId, entrada: 0, salida: 0, contada: false });
   return id;
 }
 function anotarUso(id, meta) {
@@ -328,16 +328,17 @@ document.getElementById("uso-reiniciar")?.addEventListener("click", async () => 
 });
 const BORRADOR_PREFIX = "sair1_borrador_";
 let borradorTimer = null;
+function guardarBorradorDe(chatId, t) {
+  try {
+    if (t.trim()) localStorage.setItem(BORRADOR_PREFIX + chatId, JSON.stringify({ t: t.slice(0, 8e3), f: Date.now() }));
+    else localStorage.removeItem(BORRADOR_PREFIX + chatId);
+  } catch {
+  }
+}
 function guardarBorradorAhora() {
   clearTimeout(borradorTimer);
   borradorTimer = null;
-  if (!currentChatId) return;
-  try {
-    const t = chatInput.value;
-    if (t.trim()) localStorage.setItem(BORRADOR_PREFIX + currentChatId, JSON.stringify({ t: t.slice(0, 8e3), f: Date.now() }));
-    else localStorage.removeItem(BORRADOR_PREFIX + currentChatId);
-  } catch {
-  }
+  if (currentChatId) guardarBorradorDe(currentChatId, chatInput.value);
 }
 function borrarBorrador(chatId) {
   clearTimeout(borradorTimer);

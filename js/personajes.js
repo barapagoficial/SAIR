@@ -665,19 +665,20 @@ ${contextoDinamico}
   }
   return { sistema, turnos };
 }
-async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje) {
+async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
   if (usaCR()) {
-    yield* enviarCRStream(systemPrompt, mensajes, nuevoMensaje);
+    yield* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen);
     return;
   }
-  const idUso = iniciarPeticionUso();
+  const idUso = iniciarPeticionUso(origen ? origen.chatId : currentChatId);
   const apiKey = getGeminiKey();
   if (!apiKey) throw new Error("⚠️ " + CR_AVISO_SIN_IA);
-  const { sistema: systemPromptFinal, turnos } = prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje);
+  const personaje = origen ? origen.contexto.personaje : currentCharacter;
+  const { sistema: systemPromptFinal, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
   const model = getGeminiModel();
   const historialGemini = turnos.map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
-  const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
-  const intensidadVal = currentCharacter?.intensidad || parsed.intensidad || "suave";
+  const parsed = parsearSystemPrompt(personaje?.system_prompt);
+  const intensidadVal = personaje?.intensidad || parsed.intensidad || "suave";
   const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: 8192 } }, url = geminiUrl(model, true), controller = new AbortController();
   abortarGeneracion = controller;
   let timeoutId = setTimeout(() => controller.abort("timeout"), 3e5);
@@ -909,7 +910,7 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
   grid.querySelectorAll(".btn-delete").forEach((btn) => {
     btn.addEventListener("click", async () => {
       cerrarMenusTarjetas();
-      if (await confirmarSAIR("¿Eliminar este personaje?", "Se borrarán también todos sus chats. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) {
+      if (await confirmarSAIR("¿Eliminar este personaje?", "Se borran también tus chats con él. Si era público, quien ya chateaba con él conserva una copia privada. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) {
         try {
           await fetchWithRetry(() => eliminarPersonaje(btn.dataset.id));
           await animarSalida(btn.closest(".pj"));

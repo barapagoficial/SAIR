@@ -118,6 +118,7 @@ function showAuth() {
   dashboard.classList.remove("visible");
   document.getElementById("chat-view").classList.remove("visible");
   settingsBtn.classList.add("hidden");
+  dejarVistaChat();
   currentCharacter = null;
   currentChatId = null;
   const loginBtn = document.querySelector('#login-form button[type="submit"]');

@@ -8,7 +8,7 @@ const DIARIO_MAX_TEXTO = 6e4;
 const DIARIO_COLORES = ["#ff4d8f", "#a855f7", "#4d79ff", "#22c1a6", "#f59e0b", "#ef4444", "#06b6d4", "#84cc16"];
 let diarioCache = { chatId: null, diario: null };
 let diarioEnNube = true;
-let diarioGenerando = false;
+let diarioGenerando = null;
 let diarioMensajesTimer = null;
 const DIARIO_ESQUEMA_JSON = '{"personajes":[{"nombre":"Nombre del personaje","rol":"personaje principal / secundario / aliado / rival…","opina":"...","gustaria_saber":"...","siente":"...","como_se_siente":"..."}]}';
 const DIARIO_INSTRUCCION = 'Escribe ahora el "Diario de Personajes" de los personajes que han compartido escena con el usuario. Responde ÚNICAMENTE con el JSON indicado, sin texto antes ni después.';
@@ -298,7 +298,7 @@ async function guardarDiario(chatId, diario) {
   const limpio = normalizarDiario(diario);
   if (!limpio) return false;
   guardarDiarioLocal(chatId, limpio);
-  diarioCache = { chatId, diario: limpio };
+  if (currentChatId === chatId || diarioCache.chatId === chatId) diarioCache = { chatId, diario: limpio };
   actualizarIndicadorDiario();
   try {
     const { error } = await sbClient.from("chats").update({ diario_personajes: limpio }).eq("id", chatId).eq("user_id", currentUser.id);
@@ -419,8 +419,8 @@ function detenerMensajesDiario() {
   }
   diarioProgresoTexto = "";
 }
-async function generarDiarioDesdeDigesto({ cabecera, utiles, nivelBase, onProgreso, prompt = DIARIO_PROMPT, instruccion = DIARIO_INSTRUCCION, instruccionNeutra = DIARIO_INSTRUCCION_NEUTRA }) {
-  const { partes, omitidos, total } = await digestoTramos(utiles, { nivelInicial: "bloqueo_minimo", onProgreso, maxIntentosPorTramo: 3 });
+async function generarDiarioDesdeDigesto({ cabecera, utiles, nivelBase, onProgreso, prompt = DIARIO_PROMPT, instruccion = DIARIO_INSTRUCCION, instruccionNeutra = DIARIO_INSTRUCCION_NEUTRA, chatId = currentChatId }) {
+  const { partes, omitidos, total } = await digestoTramos(utiles, { nivelInicial: "bloqueo_minimo", onProgreso, maxIntentosPorTramo: 3, chatId });
   if (!partes.length) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon toda la conversación.", null, { tipo: "bloqueo" });
   const { texto, modelo, parcial, intentos } = await generarConGeminiResiliente({
     systemPrompt: `${prompt}
@@ -434,7 +434,8 @@ ${unirDigestoTramos(partes)}`,
     instruccionNeutra,
     maxOutputTokens: 8192,
     temperature: 0.85,
-    nivelInicial: "bloqueo_minimo"
+    nivelInicial: "bloqueo_minimo",
+    chatId
   });
   return { texto, modelo, parcial, omitidos, total, intentos };
 }
@@ -576,18 +577,23 @@ function diarioATextoPlano(diario) {
   return lineas.join("\n");
 }
 async function generarDiarioPersonajes() {
-  if (diarioGenerando) return;
-  if (!currentChatId) {
+  const chatId = currentChatId;
+  if (diarioGenerando) {
+    if (diarioGenerando !== chatId) mostrarDiarioError("Se está escribiendo el diario de otro chat. Espera a que termine e inténtalo de nuevo.");
+    return;
+  }
+  if (!chatId) {
     showToast("⚠️ Selecciona un chat primero", "error");
     return;
   }
   if (!exigirIA(mostrarDiarioError)) return;
-  const existente = diarioCache.chatId === currentChatId ? diarioCache.diario : obtenerDiarioActual();
+  const existente = diarioCache.chatId === chatId ? diarioCache.diario : obtenerDiarioActual();
   if (existente) return actualizarDiarioPersonajes(existente);
-  diarioGenerando = true;
+  diarioGenerando = chatId;
   mostrarDiarioCargando();
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    if (currentChatId !== chatId) return;
     const utiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
     const tuyos = utiles.filter((m) => m.rol === "user").length;
     if (!utiles.length || !tuyos) {
@@ -612,7 +618,8 @@ ${cabecera}`,
         maxOutputTokens: 8192,
         temperature: 0.85,
         nivelInicial: nivelDiario,
-        accionCR: "diario"
+        accionCR: "diario",
+        chatId
       });
       texto = respuesta.texto;
       modelo = respuesta.modelo;
@@ -624,6 +631,7 @@ ${cabecera}`,
         cabecera,
         utiles: mensajesLimitados,
         nivelBase: nivelDiario,
+        chatId,
         onProgreso: (i, n) => actualizarProgresoDiario(`Leyendo la historia por partes… (${i}/${n})`)
       });
       texto = respuesta.texto;
@@ -641,7 +649,11 @@ ${cabecera}`,
       p.ronda = 1;
       p.desde_ronda = 1;
     });
-    const sincronizado = await guardarDiario(currentChatId, diario);
+    const sincronizado = await guardarDiario(chatId, diario);
+    if (currentChatId !== chatId) {
+      showToast("📖 Listo el diario del otro chat", "success");
+      return;
+    }
     renderizarDiario(diario);
     if (omitidosDiario > 0) showToast(`📖 Diario escrito (no se pudieron leer ${omitidosDiario} fragmento${omitidosDiario !== 1 ? "s" : ""} por los filtros)`, "success");
     else if (parcial) showToast("📖 Diario escrito (puede haber quedado algo corto por los filtros)", "success");
@@ -649,9 +661,10 @@ ${cabecera}`,
     else showToast("📖 Diario guardado solo en este dispositivo", "success");
   } catch (err) {
     console.error("Error generando el Diario de Personajes:", err);
-    mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
+    if (currentChatId !== chatId) showToast("❌ No se pudo escribir el diario del otro chat", "error");
+    else mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   } finally {
-    diarioGenerando = false;
+    diarioGenerando = null;
   }
 }
 function parsearCambiosDiario(texto) {
@@ -665,9 +678,10 @@ function parsearCambiosDiario(texto) {
 async function actualizarDiarioPersonajes(actual) {
   if (diarioGenerando) return;
   const chatId = currentChatId;
-  diarioGenerando = true;
+  diarioGenerando = chatId;
   try {
     const { mensajes } = await cargarHistorialCompleto(chatId);
+    if (currentChatId !== chatId) return;
     const utiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
     let nuevos = mensajesNuevosDiario(actual, utiles);
     const sinMarca = nuevos === null;
@@ -700,7 +714,8 @@ ${cabecera}`,
         maxOutputTokens: 8192,
         temperature: 0.75,
         nivelInicial: nivelDiario,
-        accionCR: "diario"
+        accionCR: "diario",
+        chatId
       });
       texto = respuesta.texto;
       modelo = respuesta.modelo;
@@ -711,6 +726,7 @@ ${cabecera}`,
         cabecera,
         utiles: nuevosLimitados,
         nivelBase: nivelDiario,
+        chatId,
         prompt: DIARIO_PROMPT_ACTUALIZAR,
         instruccion: DIARIO_INSTRUCCION_ACTUALIZAR,
         instruccionNeutra: DIARIO_INSTRUCCION_ACTUALIZAR_NEUTRA,
@@ -726,9 +742,11 @@ ${cabecera}`,
     diario.leido_hasta = marcaLecturaDiario(utiles);
     if (currentChatId !== chatId) {
       await guardarDiario(chatId, diario);
+      showToast("📖 Listo el diario del otro chat", "success");
       return;
     }
     const sincronizado = await guardarDiario(chatId, diario);
+    if (currentChatId !== chatId) return;
     renderizarDiario(diarioCache.diario || diario);
     const partes = [];
     if (actualizados) partes.push(`${actualizados} actualizado${actualizados !== 1 ? "s" : ""}`);
@@ -740,23 +758,25 @@ ${cabecera}`,
     showToast(aviso, "success");
   } catch (err) {
     console.error("Error actualizando el Diario de Personajes:", err);
-    mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido", true);
+    if (currentChatId !== chatId) showToast("❌ No se pudo actualizar el diario del otro chat", "error");
+    else mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido", true);
   } finally {
-    diarioGenerando = false;
+    diarioGenerando = null;
   }
 }
 async function quitarPersonajeDiario(indice) {
-  const diario = obtenerDiarioActual();
+  const chatId = currentChatId, diario = obtenerDiarioActual();
   const personaje = diario?.personajes?.[indice];
   if (!personaje || diario.personajes.length <= 1) return;
   if (!await confirmarSAIR(`¿Quitar a ${personaje.nombre} del diario?`, "Su página se borra de este diario. Si vuelve a aparecer en la historia, una próxima actualización puede escribirla de nuevo.", { aceptar: "Quitar", peligro: true })) return;
   const copia = { ...diario, personajes: diario.personajes.filter((_, i) => i !== indice) };
-  await guardarDiario(currentChatId, copia);
-  renderizarDiario(diarioCache.diario || copia);
+  await guardarDiario(chatId, copia);
+  if (currentChatId === chatId) renderizarDiario(diarioCache.diario || copia);
   showToast(`🗑️ ${personaje.nombre} ya no está en el diario`);
 }
 async function abrirDiario() {
-  if (!currentChatId) {
+  const chatId = currentChatId;
+  if (!chatId) {
     showToast("⚠️ Selecciona un chat primero", "error");
     return;
   }
@@ -766,13 +786,15 @@ async function abrirDiario() {
     openModal("diario-modal");
     const contenedor = diarioContenido();
     if (contenedor) contenedor.innerHTML = '<div class="recap-loading"><div class="recap-spinner"><div class="recap-spinner-core"></div></div><div class="recap-loading-text">Abriendo el diario…</div></div>';
-    const enNube2 = await cargarDiario(currentChatId);
+    const enNube2 = await cargarDiario(chatId);
+    if (currentChatId !== chatId) return;
     renderizarDiario(enNube2 || guardado);
     return;
   }
   openModal("diario-modal");
   mostrarDiarioCargando();
-  const enNube = await cargarDiario(currentChatId);
+  const enNube = await cargarDiario(chatId);
+  if (currentChatId !== chatId) return;
   if (enNube) {
     renderizarDiario(enNube);
     return;
@@ -838,13 +860,14 @@ function descargarDiario() {
   showToast("⬇️ Diario descargado");
 }
 async function borrarDiarioActual() {
-  if (!currentChatId || !obtenerDiarioActual()) return;
+  const chatId = currentChatId;
+  if (!chatId || !obtenerDiarioActual()) return;
   if (!await confirmarSAIR("¿Borrar el Diario de Personajes?", "Se borra el diario de este chat. Podrás generar otro después.", { aceptar: "Borrar", peligro: true })) return;
-  borrarDiarioLocal(currentChatId);
-  diarioCache = { chatId: currentChatId, diario: null };
+  borrarDiarioLocal(chatId);
+  if (diarioCache.chatId === chatId) diarioCache = { chatId, diario: null };
   actualizarIndicadorDiario();
   try {
-    const { error } = await sbClient.from("chats").update({ diario_personajes: null }).eq("id", currentChatId).eq("user_id", currentUser.id);
+    const { error } = await sbClient.from("chats").update({ diario_personajes: null }).eq("id", chatId).eq("user_id", currentUser.id);
     if (error) throw new Error(error.message);
     diarioEnNube = true;
   } catch (err) {
