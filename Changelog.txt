@@ -1,5 +1,27 @@
 SAIR — Changelog
 
+[6.2] — 2026-12-07
+
+✨ Novedades
+- 💬 Modos de chat: elige cómo te responde el personaje desde el botón que está sobre la barra de escribir. Puedes cambiarlo cuando quieras, sin empezar otro chat.
+- Rápido: una o dos frases y casi sin acciones, para rolear ágil.
+- Clásico: el de siempre, con diálogo y acciones.
+- Adaptativo: sigue tu ritmo. Si escribes corto, responde corto; si narras, narra contigo.
+- 🖼️ Nuevo menú del chat, en PC y en el celular: la foto del personaje como portada y cada chat con su último mensaje y la última vez que lo usaste.
+- Cada chat tiene un botón «···» para cambiarle el nombre o eliminarlo. Exportar e importar están en el «···» de la portada.
+- 🎴 Nuevas tarjetas de personajes: foto grande, el color de cada personaje y más descripción a la vista. Toca cualquier parte de la tarjeta para chatear; lo demás está en su botón «···». Las etiquetas llevan su emoji, como en el creador.
+- 🎨 Nuevo creador de personajes, en una sola pantalla: escribes el nombre y la frase sobre la foto, todo toma el color que elijas y puedes ver el primer mensaje como saldrá en el chat. Los detalles opcionales van en fichas que muestran lo que ya escribiste.
+- ✨ Animaciones nuevas en las tarjetas, en el menú del chat y en el creador. En el celular se ven con el modo visual Completo (Ajustes).
+
+🔧 Arreglos
+- En el celular, la tecla Enter del teclado ahora baja de renglón en vez de enviar el mensaje. Para enviar, usa el botón. En PC sigue igual: Enter envía y Shift + Enter baja de renglón.
+- Ya puedes regenerar las respuestas que salen con el botón «Seguir».
+- Si regeneras o editas un mensaje que no es de los últimos, ahora la app te pregunta antes de borrar lo que viene después.
+- El chat ahora usa el mismo color que la tarjeta del personaje.
+- En el celular, el aviso de instalar la app ya no tapa los botones del creador.
+- Al crear o completar un personaje con IA, la ficha sale en español latinoamericano, más completa, y cada personaje tiene su propia forma de hablar.
+- En el chat, los personajes ya no imitan las palabras de España que hayan quedado en su ficha.
+
 [6.1 Fix 1] — 2026-12-06
 
 🔧 Arreglos

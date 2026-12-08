@@ -796,15 +796,15 @@ document.getElementById("chat-role-btn").addEventListener("click", () => {
 const hamburgerBtn = document.getElementById("btn-hamburger"), sidebar = document.getElementById("chat-sidebar");
 hamburgerBtn.addEventListener("click", (e) => {
   e.stopPropagation();
-  sidebar.classList.toggle("open");
+  if (sidebar.classList.toggle("open")) animarLateral(1200);
 });
 document.addEventListener("click", (e) => {
   if (window.innerWidth <= 768 && sidebar.classList.contains("open")) {
-    if (!sidebar.contains(e.target) && !hamburgerBtn.contains(e.target)) sidebar.classList.remove("open");
+    if (e.target.isConnected && !e.target.closest("#chat-sidebar, #btn-hamburger, #sair-dialogo")) sidebar.classList.remove("open");
   }
 });
-document.getElementById("chat-list").addEventListener("click", () => {
-  if (window.innerWidth <= 768) setTimeout(() => sidebar.classList.remove("open"), 300);
+document.getElementById("chat-list").addEventListener("click", (e) => {
+  if (window.innerWidth <= 768 && e.target.closest(".lat-abrir")) setTimeout(() => sidebar.classList.remove("open"), 300);
 });
 const scrollBtn = document.getElementById("scroll-to-bottom-btn");
 const messagesContainer = document.getElementById("chat-messages");

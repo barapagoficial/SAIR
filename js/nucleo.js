@@ -36,6 +36,9 @@ let scrollChatPending = false;
 function sanitizeThemeColor(color) {
   return AURA_COLORS.includes(color) ? color : "#ff4d8f";
 }
+function colorHexValido(color) {
+  return /^#[0-9a-f]{6}$/i.test(color || "") ? color.toLowerCase() : AURA_COLORS[0];
+}
 function scrollChatToBottom(force = false) {
   const messages = document.getElementById("chat-messages");
   if (!messages) return;
@@ -88,7 +91,7 @@ document.addEventListener("visibilitychange", () => {
 });
 registrarServiceWorker();
 const CACHE = { personajes: null, personajesComunidad: null, anuncios: null, usernames: {}, cacheTime: { personajes: 0, personajesComunidad: 0, anuncios: 0 }, TTL: 3e4 }, LOADING = { personajes: false, personajesComunidad: false, anuncios: false };
-const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_"];
+const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_", "sair1_modo_chat_"];
 function borrarDatosLocalesChat(chatId) {
   if (!chatId) return;
   for (const prefijo of PREFIJOS_LOCALES_CHAT) {
@@ -617,9 +620,6 @@ function obtenerIntensidadPersonaje(personaje = currentCharacter) {
   if (!personaje) return "suave";
   const parsed = parsearSystemPrompt(personaje.system_prompt || "");
   return normalizarIntensidad(personaje.intensidad || parsed.intensidad || "suave");
-}
-function etiquetaIntensidad(value) {
-  return { suave: "🟢 Suave", mediana: "🟡 Mediana", maxima: "🔥 Máxima" }[normalizarIntensidad(value)];
 }
 function estimarTokens(texto) {
   return Math.ceil((texto || "").length / 3.5);
@@ -1773,6 +1773,14 @@ function aplicarModoVisual(mode) {
   });
 }
 aplicarModoVisual(localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto");
+function animacionesCompletas() {
+  return !document.body.classList.contains("performance-light") && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+async function animarSalida(el) {
+  if (!el || !animacionesCompletas()) return;
+  el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.9)" }], { duration: 220, easing: "ease-in", fill: "forwards" });
+  await new Promise((r) => setTimeout(r, 220));
+}
 document.querySelectorAll(".display-mode-option").forEach((btn) => btn.addEventListener("click", () => {
   aplicarModoVisual(btn.dataset.displayMode);
   showToast(`Modo ${btn.dataset.displayMode === "auto" ? "automático" : btn.dataset.displayMode === "light" ? "ligero" : "completo"} activado`);
@@ -2021,14 +2029,11 @@ document.getElementById("clear-api-key").addEventListener("click", async () => {
 const BG_STORAGE_KEY = "sair1_chat_bg";
 function actualizarIndicadoresChat() {
   const sub = document.getElementById("chat-char-sub");
-  if (!sub) return;
-  const intensidad = obtenerIntensidadPersonaje(currentCharacter), modelo = getGeminiModel(), count = document.getElementById("chat-count-label")?.textContent || "Chats";
-  sub.innerHTML = `<span id="chat-count-label">${escapeHtml(count)}</span><span id="chat-intensity-indicator" class="chat-status-badge intensity-${intensidad}">${etiquetaIntensidad(intensidad)}</span><span id="chat-model-indicator" class="chat-status-badge${usaCR() ? " cr" : ""}">${usaCR() ? "⚡" : "🤖"} ${escapeHtml(etiquetaMotorChat())}</span>`;
+  if (!sub || !currentCharacter) return;
+  const intensidad = obtenerIntensidadPersonaje(currentCharacter);
+  const primero = currentCharacter.esGrupo ? `<span class="lat-dato">${miembrosGrupo().length} personajes</span>` : `<span class="lat-dato intensidad-${intensidad}" title="Intensidad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1-5 1-8z"/></svg>${{ suave: "Suave", mediana: "Mediana", maxima: "Máxima" }[intensidad]}</span>`;
+  sub.innerHTML = `${primero}<span class="lat-dato motor" title="Modelo de IA"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>${escapeHtml(etiquetaMotorChat())}</span>`;
 }
-const chatSubObserver = new MutationObserver(() => {
-  if (!document.getElementById("chat-intensity-indicator")) actualizarIndicadoresChat();
-});
-chatSubObserver.observe(document.getElementById("chat-char-sub"), { childList: true });
 const modelSelector = document.getElementById("gemini-model");
 if (modelSelector) {
   modelSelector.value = getGeminiModel();
@@ -2278,23 +2283,23 @@ if (bgImgEl) bgImgEl.addEventListener("error", () => {
 });
 let avatarData = { original: null };
 let avatarModificado = false;
-const avatarContainer = document.getElementById("avatar-preview-container"), avatarPreview = document.getElementById("avatar-preview"), avatarPlaceholder = document.getElementById("avatar-placeholder"), avatarControls = document.getElementById("avatar-controls");
+const avatarContainer = document.getElementById("avatar-preview-container"), avatarPreview = document.getElementById("avatar-preview");
 function mostrarAvatarPersonaje(url) {
   const safe = sanitizeImageUrl(url);
   avatarData.original = safe || null;
   if (safe) avatarPreview.src = safe;
   else avatarPreview.removeAttribute("src");
-  avatarPreview.style.display = safe ? "block" : "none";
-  avatarPlaceholder.style.display = safe ? "none" : "block";
   avatarContainer.classList.toggle("has-image", !!safe);
-  avatarControls.classList.toggle("visible", !!safe);
   actualizarVistaPersonaje();
 }
 async function elegirAvatarPersonaje() {
   const ruta = await elegirDeBiblioteca("personaje", avatarData.original);
   if (!ruta) return;
   avatarModificado = true;
+  avatarContainer.classList.remove("asienta");
   mostrarAvatarPersonaje(ruta);
+  void avatarContainer.offsetWidth;
+  avatarContainer.classList.add("asienta");
 }
 avatarContainer.addEventListener("click", elegirAvatarPersonaje);
 avatarContainer.addEventListener("keydown", (e) => {
@@ -2302,7 +2307,6 @@ avatarContainer.addEventListener("keydown", (e) => {
   e.preventDefault();
   elegirAvatarPersonaje();
 });
-document.getElementById("avatar-change").addEventListener("click", elegirAvatarPersonaje);
 document.getElementById("avatar-remove").addEventListener("click", () => {
   avatarModificado = true;
   mostrarAvatarPersonaje(null);
@@ -2363,7 +2367,7 @@ function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, them
   }
   if (themeColor) {
     partes.push(`[ConfiguracionTema]`);
-    partes.push(sanitizeThemeColor(themeColor));
+    partes.push(colorHexValido(themeColor));
     partes.push(``);
   }
   if (intensidad) {

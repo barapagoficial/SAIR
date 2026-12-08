@@ -239,6 +239,7 @@ function finalizarGeneracionUI() {
   fijadosExcluidos = new Set();
   terminarGeneracion();
   actualizarEstadoBotonEnviar();
+  refrescarPreviaChat(true);
 }
 const ICONO_REINTENTAR = '<svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>';
 function mostrarErrorEnBurbuja(bubbleIA, err, textoUsuario) {
@@ -492,6 +493,14 @@ function establecerHistorialChat(historial, opciones = {}) {
   chatOffset = historialTotalMensajes;
   renderizarChatPaginado({ scrollToBottom: opciones.scrollToBottom !== false });
 }
+async function confirmarCorteChat(titulo, cuantos, aceptar) {
+  const chatId = currentChatId;
+  terminarGeneracion();
+  const texto = cuantos === 1 ? "El mensaje que viene después se borra, porque la historia cambia desde aquí." : `Los ${cuantos} mensajes que vienen después se borran, porque la historia cambia desde aquí.`;
+  if (!await confirmarSAIR(titulo, texto, { aceptar, peligro: true }) || currentChatId !== chatId || isStreaming) return false;
+  empezarGeneracion();
+  return true;
+}
 async function regenerarRespuesta(mensajeId, bubbleElement) {
   if (currentGrupo) return regenerarMensajeGrupo(mensajeId, bubbleElement);
   if (isStreaming) {
@@ -508,13 +517,15 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
     if (idx < 0 || mensajes[idx].rol !== "assistant") throw new Error("Mensaje no encontrado o inválido");
     const objetivo = mensajes[idx];
     const historialBase = mensajes.slice(0, idx);
-    const ultimoUser = historialBase[historialBase.length - 1];
-    if (!ultimoUser || ultimoUser.rol !== "user") throw new Error("No se encontró el mensaje del usuario correspondiente");
+    const anterior = historialBase.filter((m) => m.rol === "user" || m.rol === "assistant").at(-1);
+    if (!anterior) throw new Error("El saludo no se puede regenerar");
+    const textoTurno = anterior.rol === "user" ? anterior.contenido : INSTRUCCION_SEGUIR;
     modoVariante = idx === mensajes.length - 1;
     if (modoVariante && variantesDe(objetivo).length >= MAX_VARIANTES) {
       showToast(`Esta respuesta ya tiene ${MAX_VARIANTES} versiones. Elige una o edita tu mensaje`, "error");
       return;
     }
+    if (!modoVariante && !await confirmarCorteChat("¿Regenerar esta respuesta?", mensajes.length - idx - 1, "Regenerar")) return;
     historialOriginal = copiarHistorial(mensajes);
     const cortados = mensajes.slice(idx).map((m) => String(m.id));
     fijadosExcluidos = new Set(modoVariante ? [String(mensajeId)] : cortados);
@@ -532,7 +543,7 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
     if (!bubbleIA) throw new Error("No se encontró la respuesta en pantalla");
     bubbleIA.className = "message-bubble assistant";
     prepararAccionCR("regenerar");
-    const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, ultimoUser.contenido);
+    const textoCompleto = await generarEnBurbuja(bubbleIA, historialProcesado, textoTurno);
     if (!textoCompleto.trim()) throw new Error("La IA no generó ninguna respuesta");
     if (modoVariante) {
       const enMemoria = historialCompleto.find((m) => String(m.id) === String(mensajeId)) || objetivo;
@@ -582,6 +593,8 @@ async function guardarEdicionMensaje(bubble) {
     const { mensajes } = await cargarHistorialCompleto(currentChatId);
     const idx = mensajes.findIndex((m) => m.id === mensajeId);
     if (idx < 0 || mensajes[idx].rol !== "user") throw new Error("Mensaje no encontrado o inválido");
+    const despues = mensajes.length - idx - 1;
+    if (despues > 1 && !await confirmarCorteChat("¿Editar y seguir desde aquí?", despues, "Editar")) return;
     historialOriginal = copiarHistorial(mensajes);
     fijadosExcluidos = new Set(mensajes.slice(idx).map((m) => String(m.id)));
     const nuevoMsg = { id: nuevoIdMensaje(), rol: "user", contenido: nuevoTexto };

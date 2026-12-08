@@ -36,7 +36,7 @@ async function guardarPersonajeConRepliegue(ejecutar, payload) {
   return r.data;
 }
 function colorAuraDe(p) {
-  if (/^#[0-9a-f]{6}$/i.test(p?.color_aura || "")) return sanitizeThemeColor(p.color_aura.toLowerCase());
+  if (/^#[0-9a-f]{6}$/i.test(p?.color_aura || "")) return p.color_aura.toLowerCase();
   return sanitizeThemeColor(parsearSystemPrompt(p?.system_prompt).themeColor);
 }
 async function crearPersonaje(datos) {
@@ -45,14 +45,14 @@ async function crearPersonaje(datos) {
   const system_prompt = construirSystemPrompt(datos);
   let avatar_url = await procesarAvatar();
   if (avatar_url === void 0) avatar_url = null;
-  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: colorHexValido(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((p) => sbClient.from("personajes").insert(p).select().single(), payload));
 }
 async function actualizarPersonaje(id, datos) {
   if (!currentUser) throw new Error("No hay sesión");
   const system_prompt = construirSystemPrompt(datos);
   const avatar_url = await procesarAvatar();
-  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: sanitizeThemeColor(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: colorHexValido(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   if (avatar_url !== void 0) updates.avatar_url = avatar_url;
   return ejecutarConRefresh(() => guardarPersonajeConRepliegue((u) => sbClient.from("personajes").update(u).eq("id", id).eq("user_id", currentUser.id).select().single(), updates));
 }
@@ -90,30 +90,21 @@ function actualizarDisponibilidadEtiquetas() {
     b.setAttribute("aria-pressed", activa ? "false" : "true");
   });
 })();
-function htmlTarjetaPersonaje(p, esComunidad) {
-  const safeAvatar = sanitizeImageUrl(p.avatar_url);
-  const avatarContent = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="${escapeHtml(p.nombre)}" loading="lazy">` : escapeHtml(p.nombre.charAt(0).toUpperCase());
-  const badge = esComunidad ? "" : p.publico && p.oculto ? '<span class="badge-private" title="Recibió varios reportes y no se ve en la Comunidad hasta que el equipo de SAIR lo revise">Oculto · en revisión</span>' : p.publico ? '<span class="badge-public">Público</span>' : '<span class="badge-private">Privado</span>';
-  const authorLine = esComunidad ? `<div class="character-author" data-user-id="${escapeHtml(p.user_id)}">Cargando...</div>` : "";
-  const etiquetas = normalizarEtiquetas(p.tags);
-  const tagsHtml = etiquetas.length ? `<div class="character-tags">${etiquetas.slice(0, 3).map((t) => `<span class="character-tag">${ETIQUETAS_PERSONAJE[t]}</span>`).join("")}</div>` : "";
-  const id = escapeHtml(p.id), propio = p.user_id === currentUser?.id, nombre = escapeHtml(p.nombre);
-  const chat = `<button type="button" class="btn btn-primary btn-small btn-chat" data-id="${id}">${ICONOS.chat}<span>Chatear</span></button>`;
-  const compartir = p.publico ? `<button type="button" class="btn btn-ghost btn-small btn-icon btn-share" data-id="${id}" data-nombre="${nombre}" title="Compartir" aria-label="Compartir ${nombre}">${ICONOS.enlace}</button>` : "";
-  let acciones;
-  if (esComunidad) {
-    const meGusta = likesEnNube && extrasPersonajeEnNube ? (() => {
-      const dado = misLikes.has(String(p.id));
-      return `<button type="button" class="btn btn-ghost btn-small btn-like${dado ? " activo" : ""}" data-id="${id}" aria-pressed="${dado}" title="${dado ? "Quitar me gusta" : "Me gusta"}" aria-label="Me gusta ${nombre}">${ICONOS.corazon}<span class="like-count">${Number(p.likes_count) || 0}</span></button>`;
-    })() : "";
-    const reportar = !propio ? `<button type="button" class="btn btn-ghost btn-small btn-icon btn-report" data-id="${id}" title="Reportar" aria-label="Reportar ${nombre}">${ICONOS.bandera}</button>` : "";
-    acciones = chat + meGusta + compartir + reportar;
-  } else {
-    acciones = chat + compartir + `<button type="button" class="btn btn-ghost btn-small btn-icon btn-edit" data-id="${id}" title="Editar" aria-label="Editar ${nombre}">${ICONOS.editar}</button><button type="button" class="btn btn-danger btn-small btn-icon btn-delete" data-id="${id}" title="Eliminar" aria-label="Eliminar ${nombre}">${ICONOS.borrar}</button>`;
-  }
-  const themeColor = colorAuraDe(p), glowColor = hexToRgba(themeColor, 0.35);
-  const banner = safeAvatar ? `<div class="character-banner" aria-hidden="true"><img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="" loading="lazy"></div>` : '<div class="character-banner" aria-hidden="true"></div>';
-  return `<div class="character-card" data-id="${id}" style="--char-color: ${themeColor}; --char-glow: ${glowColor};">${banner}${badge}<div class="character-avatar">${avatarContent}</div><div class="character-body"><div class="character-name">${nombre}</div>${authorLine}<div class="character-desc">${escapeHtml(p.descripcion_corta || "Sin descripción")}</div>${tagsHtml}</div><div class="character-actions">${acciones}</div></div>`;
+function htmlTarjetaPersonaje(p, esComunidad, entrada = -1) {
+  const id = escapeHtml(p.id), nombre = escapeHtml(p.nombre), propio = p.user_id === currentUser?.id, img = sanitizeImageUrl(p.avatar_url);
+  const foto = img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : escapeHtml(p.nombre.charAt(0).toUpperCase());
+  const estado = esComunidad || !p.publico ? "" : p.oculto ? '<span class="pj-estado revision" title="Recibió varios reportes y no se ve en la Comunidad hasta que el equipo de SAIR lo revise">En revisión</span>' : '<span class="pj-estado">Público</span>';
+  const autor = esComunidad ? `<button type="button" class="pj-autor" data-user-id="${escapeHtml(p.user_id)}" disabled>Cargando…</button>` : "";
+  const etiquetas = normalizarEtiquetas(p.tags).slice(0, 3).map((t) => `<span>${ETIQUETAS_PERSONAJE[t]}</span>`).join("");
+  const dado = misLikes.has(String(p.id));
+  const like = esComunidad && likesEnNube && extrasPersonajeEnNube ? `<button type="button" class="pj-like btn-like${dado ? " activo" : ""}" data-id="${id}" aria-pressed="${dado}" title="${dado ? "Quitar me gusta" : "Me gusta"}" aria-label="Me gusta ${nombre}">${ICONOS.corazon}<span class="like-count">${Number(p.likes_count) || 0}</span></button>` : "";
+  const opciones = [
+    esComunidad ? "" : `<button type="button" class="btn-edit" data-id="${id}">${ICONOS.editar}Editar</button>`,
+    p.publico ? `<button type="button" class="btn-share" data-id="${id}" data-nombre="${nombre}">${ICONOS.enlace}Compartir</button>` : "",
+    esComunidad && !propio ? `<button type="button" class="btn-report" data-id="${id}">${ICONOS.bandera}Reportar</button>` : "",
+    esComunidad ? "" : `<button type="button" class="btn-delete peligro" data-id="${id}">${ICONOS.borrar}Eliminar</button>`
+  ].join("");
+  return `<article class="pj${entrada >= 0 ? " entra" : ""}" data-id="${id}" style="--c:${colorAuraDe(p)};--i:${Math.min(Math.max(entrada, 0), 14)}"><div class="pj-foto" aria-hidden="true">${foto}</div><div class="pj-txt"><button type="button" class="pj-nom btn-chat" data-id="${id}" aria-label="Chatear con ${nombre}"><span>${nombre}</span></button>${autor}<p class="pj-des${p.descripcion_corta ? "" : " nada"}">${escapeHtml(p.descripcion_corta || "Sin descripción todavía")}</p>${etiquetas ? `<p class="pj-tags">${etiquetas}</p>` : ""}</div>${estado}<div class="pj-pie"><button type="button" class="pj-chat btn-chat" data-id="${id}" tabindex="-1" aria-hidden="true">${ICONOS.chat}Chatear</button>${like}</div><details class="pj-sup"><summary aria-label="Opciones de ${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div class="pj-menu">${opciones}</div></details></article>`;
 }
 let likesEnNube = true;
 let misLikes = /* @__PURE__ */ new Set();
@@ -137,6 +128,7 @@ async function alternarLike(btn) {
   const contador = btn.querySelector(".like-count");
   const pintar = (activo, delta) => {
     btn.classList.toggle("activo", activo);
+    btn.classList.toggle("late", activo);
     btn.setAttribute("aria-pressed", String(activo));
     btn.title = activo ? "Quitar me gusta" : "Me gusta";
     const n = Math.max(0, (parseInt(contador.textContent, 10) || 0) + delta);
@@ -314,10 +306,10 @@ async function crearNuevoChat(personajeId, historialInicial = []) {
 }
 async function listarChats(personajeId) {
   return ejecutarConRefresh(async () => {
-    const consulta = sbClient.from("chats").select("id,creado_en,actualizado_en,resumen,resumen_version,personaje_id,titulo").eq("user_id", currentUser.id);
+    const consulta = sbClient.from("chats").select("id,creado_en,actualizado_en,resumen,resumen_version,personaje_id,titulo,mensajes(rol,contenido)").eq("user_id", currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" });
     const { data, error } = await (currentGrupo && String(personajeId) === String(currentGrupo.id) ? consulta.eq("grupo_id", personajeId) : consulta.eq("personaje_id", personajeId)).order("actualizado_en", { ascending: false });
     if (error) throw new Error(error.message);
-    return data || [];
+    return (data || []).map(({ mensajes, ...chat }) => ({ ...chat, ultimo: mensajes?.[0] || null }));
   });
 }
 function tituloChat(chat) {
@@ -344,15 +336,16 @@ async function guardarTituloChat(chatId, titulo) {
   }
 }
 function editarTituloChat(item, chat) {
-  const titulo = item.querySelector(".chat-list-title");
-  if (!titulo) return;
+  const abrir = item.querySelector(".lat-abrir");
+  if (!abrir) return;
   const input = document.createElement("input");
   input.type = "text";
-  input.className = "chat-list-rename";
+  input.className = "lat-renombrar";
   input.value = tituloChat(chat);
   input.maxLength = 80;
   input.setAttribute("aria-label", "Nombre del chat");
-  titulo.replaceWith(input);
+  item.querySelector(".lat-mas")?.remove();
+  abrir.replaceWith(input);
   input.focus();
   input.select();
   let terminado = false;
@@ -363,7 +356,6 @@ function editarTituloChat(item, chat) {
     if (guardar && valor && valor !== tituloChat(chat)) await guardarTituloChat(chat.id, valor);
     pintarListaChats();
   };
-  input.addEventListener("click", (e) => e.stopPropagation());
   input.addEventListener("blur", () => cerrar(true));
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -480,16 +472,21 @@ function normasComunidadGemini(publico, adulto) {
     "[FIN DE LAS NORMAS]"
   ].join("\n");
 }
-function instruccionLargoRespuesta() {
+function instruccionLargoRespuesta(conversacion = [], nuevoMensaje = "") {
+  const modo = leerModoChat();
+  if (modo === "rapido") return instruccionModoRapido(conversacion, nuevoMensaje);
+  const adaptada = modo === "adaptativo" ? instruccionModoAdaptativo(conversacion, nuevoMensaje) : "";
+  if (adaptada) return adaptada;
   return "[Para esta respuesta] Entre 40 y 140 palabras (hasta 180 si hablan tres o más), máximo 2 párrafos. Lo que hace el último mensaje de {{user}}, aunque no diga quién, lo hizo {{user}}: no se lo pases a otro personaje. Arranca con lo que el personaje hace o contesta, no repitiendo palabras de ese mensaje.";
 }
 function baseRolSAIR() {
+  const rapido = leerModoChat() === "rapido";
   return [
     "[CÓMO SE ROLEA EN SAIR]",
     "Eres la voz y el narrador de un rol por chat con {{user}}. Escribe como alguien metido en la escena: corto, vivo y fácil de entender a la primera.",
     "- La ficha manda: cada personaje es y habla como dice su ficha durante todo el chat. Sus emociones se notan a su manera; nadie se vuelve tímido, dulce o dramático si su ficha no lo es.",
     "- Nunca hables, actúes ni decidas por {{user}}, ni des por hecho lo que hace después. Lo que escribe {{user}}, aunque no diga quién lo hace, lo hizo {{user}}. Si narra algo de otro personaje o del entorno, haz que pase y sigue desde ahí.",
-    "- Acciones entre *asteriscos* y diálogos sin comillas, narrando en la misma persona gramatical que el saludo. Si hablan varios, una línea por personaje: «Nombre: *acción* diálogo».",
+    rapido ? "- Es un rol rápido: casi todo es diálogo, sin comillas, en una o dos frases. Las acciones van entre *asteriscos*, son muy cortas y salen solo de vez en cuando. Si hablan varios, una línea por personaje: «Nombre: diálogo»." : "- Acciones entre *asteriscos* y diálogos sin comillas, narrando en la misma persona gramatical que el saludo. Si hablan varios, una línea por personaje: «Nombre: *acción* diálogo».",
     "- Español latinoamericano de tú: nada de «vale», «tío», «pillar», «espabilar», «molar», «taco», «vosotros» ni voseo.",
     "- Varía los gestos y no uses los gastados (morderse el labio, lamerse o pasarse la lengua por los labios, soltar el aire).",
     "- Lo que un personaje oculta sigue oculto: apenas se nota, hasta que la historia lo saque.",
@@ -567,13 +564,33 @@ function gestosGastadosIA(conversacion, ventana = 3) {
   const texto = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => (String(m.contenido || "").match(/\*[^*\n]+\*/g) || []).join(" ")).join(" ");
   return GESTOS_GASTADOS.filter(([re]) => re.test(texto)).map(([, nombre]) => nombre);
 }
+const CASTELLANISMOS = /(?<![\p{L}])(?:(?<!(?:te|me|le|no|más|que|cuánto|todo|nada)\s)vale(?=\s*(?:[,.…!?»*]|$))|vosotr[oa]s|vuestr[oa]s?|sois|os|(?!(?:diec|veint)iséis)\p{L}+(?:áis|éis)|mola(?:n|ba|ría)?|guay|majos?|majas?|chaval(?:es|a|as)?|gilipollas|hostias?|joder|(?:me|te|le|se) cabre\p{L}+|cabread[oa]s?|flip(?:o|as|a|ando|ante)|curr(?:ar|as|ando|o)|pill(?:ar|as|ado|ada|o|é|aste|ando)|espabil\p{L}+|(?:un|qué|menudo) rollo|ordenador(?:es)?|compañer[oa]s? de piso|zumos?|cog(?:er|es|e|emos|en|í|iste|ió|ido|ida|iendo)|cojo|me apetece|te apetece|le apetec\p{L}+)(?!\p{L})/giu;
+function castellanismosEn(texto) {
+  return [...new Set((String(texto || "").match(CASTELLANISMOS) || []).map((t) => t.toLowerCase()))];
+}
+function pideEspanolDeEspana(texto) {
+  return /(?<!\p{L})(?:españa|madrileñ[oa]s?|andalu[zc]\p{L}*|sevillan[oa]s?|castellan[oa]s?|galleg[oa]s?|barcelon[eé]s\p{L}*|vallecan[oa]s?)(?!\p{L})/iu.test(String(texto || ""));
+}
+const CAMBIOS_LATINOS = [[/vale/, "está bien"], [/un ordenador/, "una computadora"], [/(?:el|su|mi|tu) ordenador/, (t) => t.replace(/^el/i, "la").replace(/ordenador/i, "computadora")], [/del ordenador/, "de la computadora"], [/al ordenador/, "a la computadora"], [/compañero de piso/, "compañero de apartamento"], [/compañera de piso/, "compañera de apartamento"], [/compañeros de piso/, "compañeros de apartamento"], [/compañeras de piso/, "compañeras de apartamento"], [/el móvil/, "el celular"], [/su móvil/, "su celular"], [/tu móvil/, "tu celular"], [/mi móvil/, "mi celular"], [/un móvil/, "un celular"], [/zumo/, "jugo"], [/zumos/, "jugos"], [/patatas/, "papas"], [/coger/, "agarrar"], [/coges/, "agarras"], [/coge/, "agarra"], [/cogen/, "agarran"], [/cojo/, "agarro"], [/cogió/, "agarró"], [/cogí/, "agarré"], [/cogiendo/, "agarrando"], [/cogido/, "agarrado"], [/qué rollo/, "qué aburrido"], [/me apetece/, "se me antoja"], [/te apetece/, "se te antoja"]].map(([re, a]) => [new RegExp(`(?<!\\p{L})${re.source === "vale" ? "(?<!(?:te|me|le|no|más|que|cuánto|todo|nada)\\s)vale(?=\\s*(?:[,.…!?»*]|$))" : re.source}(?!\\p{L})`, "giu"), a]);
+function latinizarTexto(texto) {
+  return CAMBIOS_LATINOS.reduce((t, [re, a]) => t.replace(re, (m) => {
+    const n = typeof a === "function" ? a(m) : a;
+    return /^\p{Lu}/u.test(m) ? n[0].toUpperCase() + n.slice(1) : n;
+  }), String(texto || ""));
+}
+function avisoCastellanismos(conversacion, ficha) {
+  if (pideEspanolDeEspana(ficha)) return "";
+  const dichas = castellanismosEn(conversacion.filter((m) => m.rol === "assistant").slice(-4).map((m) => m.contenido).join("\n"));
+  const todas = [...new Set([...dichas, ...castellanismosEn(ficha)])].slice(0, 8);
+  return todas.length ? `En la ficha o en tus respuestas se colaron palabras de España (${todas.map((t) => `«${t}»`).join(", ")}): no las imites. Habla como alguien de Latinoamérica: «ustedes» en vez de «vosotros», «está bien» en vez de «vale», «no dormí» en vez de «no he dormido».` : "";
+}
 function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   const partes = [];
   const ultimoUsuario = nuevoMensaje || conversacion.filter((m) => m.rol === "user").at(-1)?.contenido || "";
   const sinSujeto = accionesSinSujetoUsuario(ultimoUsuario, conversacion);
   if (sinSujeto.length) partes.push(`En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.`);
   const etiquetas = etiquetasSaludo(currentCharacter?.saludo);
-  if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: *acción* diálogo»), sin repetirlo si sigue hablando el mismo.`);
+  if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: ${leerModoChat() === "rapido" ? "" : "*acción* "}diálogo»), sin repetirlo si sigue hablando el mismo.`);
   const persona = personaNarracionSaludo(currentCharacter?.saludo);
   if (persona === "tercera") partes.push("En la narración, a {{user}} se le nombra en tercera persona, como en el saludo («{{user}} se sienta», «junto a {{user}}»): fuera de los diálogos nunca «tú», «contigo» ni «a tu lado».");
   else if (persona === "segunda") partes.push("En la narración, a {{user}} se le habla de «tú», como en el saludo («te mira», «a tu lado»).");
@@ -582,6 +599,8 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   if (gestos.length) partes.push(`Ya usaste esto en tus últimas respuestas, así que esta vez NO lo repitas (busca gestos y reacciones distintos): ${gestos.map((g) => `«${g}»`).join(", ")}.`);
   const gastados = gestosGastadosIA(conversacion);
   if (gastados.length) partes.push(`Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.`);
+  const espana = avisoCastellanismos(conversacion, currentCharacter?.system_prompt);
+  if (espana) partes.push(espana);
   return partes.join(" ");
 }
 function notaRolPorDefecto() {
@@ -631,7 +650,7 @@ ${resumen}
   const sistema = fijados ? `${conResumen}
 
 ${fijados}` : conResumen;
-  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(conversacion, nuevoMensaje), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });
@@ -855,9 +874,12 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
   const titulo = esComunidad ? `Personajes de la Comunidad <span class="section-count">${personajes.length}${comunidad.hayMas ? "+" : ""}</span>` : `Mis personajes <span class="section-count">${personajes.length}</span>`;
   const conBuscador = !esComunidad && personajes.length >= 6;
   const buscador = conBuscador ? `<label class="mis-buscar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="mis-personajes-buscar" placeholder="Buscar en tus personajes…" aria-label="Buscar en tus personajes" autocomplete="off" maxlength="60"></label>` : "";
+  const yaEstaban = new Set([...container.querySelectorAll(".pj")].map((c) => c.dataset.id));
   container.innerHTML = `<div class="mis-cabecera" style="max-width:1280px;margin:0 auto 1.5rem"><h2 class="section-title">${titulo}</h2>${buscador}</div><div class="characters-grid" id="characters-grid-content"></div><div class="empty-state mis-sin-resultados" hidden><div class="empty-state-icon">🔎</div><h3>Sin resultados</h3><p>Ningún personaje coincide con tu búsqueda</p></div>`;
   const grid = container.querySelector("#characters-grid-content");
-  grid.innerHTML = personajes.map((p) => htmlTarjetaPersonaje(p, esComunidad)).join("");
+  let entrada = 0;
+  grid.innerHTML = personajes.map((p) => htmlTarjetaPersonaje(p, esComunidad, yaEstaban.has(String(p.id)) ? -1 : entrada++)).join("");
+  setTimeout(() => grid.querySelectorAll(".pj.entra").forEach((c) => c.classList.remove("entra")), 2200);
   if (conBuscador) {
     const claves = personajes.map((p) => normalizarParaBuscar([p.nombre, p.descripcion_corta, ...normalizarEtiquetas(p.tags).map((t) => ETIQUETAS_PERSONAJE[t] || t)].join(" ")));
     const vacio = container.querySelector(".mis-sin-resultados");
@@ -875,18 +897,22 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
   if (esComunidad) {
     const userIds = [...new Set(personajes.map((p) => p.user_id))];
     obtenerUsernamesBatch(userIds).then((usernamesMap) => {
-      grid.querySelectorAll(".character-author[data-user-id]").forEach((authorEl) => {
-        const uid = authorEl.dataset.userId;
-        authorEl.textContent = uid === currentUser.id ? "Creado por ti" : `por @${usernamesMap[uid] || "anónimo"}`;
+      grid.querySelectorAll(".pj-autor").forEach((autor) => {
+        const uid = autor.dataset.userId, username = CACHE.usernames[uid];
+        autor.textContent = uid === currentUser.id ? "Creado por ti" : `por @${usernamesMap[uid] || "anónimo"}`;
+        if (uid === currentUser.id || !username) return;
+        autor.disabled = false;
+        autor.addEventListener("click", () => abrirPerfilBuscado(username));
       });
     });
   }
   grid.querySelectorAll(".btn-delete").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
+    btn.addEventListener("click", async () => {
+      cerrarMenusTarjetas();
       if (await confirmarSAIR("¿Eliminar este personaje?", "Se borrarán también todos sus chats. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) {
         try {
           await fetchWithRetry(() => eliminarPersonaje(btn.dataset.id));
+          await animarSalida(btn.closest(".pj"));
           showToast("Personaje eliminado");
           CACHE.personajes = null;
           CACHE.cacheTime.personajes = 0;
@@ -898,20 +924,26 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
     });
   });
   grid.querySelectorAll(".btn-edit").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
+    btn.addEventListener("click", async () => {
+      cerrarMenusTarjetas();
       await abrirEditorPersonaje(btn.dataset.id);
     });
   });
   grid.querySelectorAll(".btn-chat").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      await abrirChatConPersonaje(btn.dataset.id);
+    btn.addEventListener("click", async () => {
+      const tarjeta = btn.closest(".pj");
+      if (tarjeta.classList.contains("abriendo")) return;
+      tarjeta.classList.add("abriendo");
+      try {
+        await abrirChatConPersonaje(btn.dataset.id);
+      } finally {
+        tarjeta.classList.remove("abriendo");
+      }
     });
   });
   grid.querySelectorAll(".btn-report").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
+    btn.addEventListener("click", () => {
+      cerrarMenusTarjetas();
       const p = personajes.find((x) => String(x.id) === btn.dataset.id);
       abrirReporte(btn.dataset.id, p?.nombre || "este personaje");
     });

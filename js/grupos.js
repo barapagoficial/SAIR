@@ -423,7 +423,8 @@ async function abrirChatGrupo(grupoId) {
     const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
     if (mAv) mAv.innerHTML = avatarEl.innerHTML;
     if (mNom) mNom.textContent = g.nombre;
-    document.getElementById("chat-char-sub").textContent = "Chats";
+    actualizarIndicadoresChat();
+    prepararLateral();
     const chatViewEl = document.getElementById("chat-view");
     chatViewEl.classList.add("visible", "es-grupo");
     document.getElementById("dashboard").style.display = "none";
@@ -436,6 +437,7 @@ async function abrirChatGrupo(grupoId) {
     aplicarAvataresMensajes();
     aplicarFondoChat();
     await renderChatList();
+    animarLateral(1200);
     if (chatsCache.length) await seleccionarChat(chatsCache[0].id);
     else document.getElementById("chat-new-btn")?.click();
   } catch (err) {
@@ -703,7 +705,7 @@ function promptSistemaPersonajeGrupo(miembro, resumen) {
   partes.push(`[Final] Eres solo ${nombre}. Escribe solo lo que hace y dice ${nombre}. Cada respuesta tuya empieza con [[MENTE]] y tu JSON secreto, y sigue con [[DICE]] y tu mensaje.`);
   return partes.join("\n\n");
 }
-function instruccionTurnoGrupo(miembro, sinUsuario, gestos, { sinSujeto = [], gastados = [] } = {}) {
+function instruccionTurnoGrupo(miembro, sinUsuario, gestos, { sinSujeto = [], gastados = [], espana = "" } = {}) {
   const nombre = nombreMiembro(miembro);
   return [
     `[TU TURNO · ${nombre}] Reacciona ahora como ${nombre} a lo último que pasó${sinUsuario ? " (nadie te habló a ti en particular: sigue la escena por tu cuenta, háblale a quien quieras o reacciona a los demás)" : ""}. Escribe solo el mensaje de ${nombre} y arranca con lo que hace o contesta, no repitiendo palabras de lo último que se dijo.`,
@@ -711,6 +713,7 @@ function instruccionTurnoGrupo(miembro, sinUsuario, gestos, { sinSujeto = [], ga
     sinSujeto.length ? `En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.` : "",
     gestos.length ? `Ya usaste esto en tus últimos mensajes, así que NO lo repitas: ${gestos.map((g) => `«${g}»`).join(", ")}.` : "",
     gastados.length ? `Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.` : "",
+    espana,
     `FORMATO OBLIGATORIO, siempre en este orden:`,
     `1) Primero ${nombre} piensa en secreto: escribe exactamente [[MENTE]] y, en una sola línea, este JSON:`,
     '{"ahora":"una frase con dónde está cada uno y quién tiene ahora cada objeto importante, según lo último que pasó","diario":"1 a 3 frases en primera persona, como en un diario íntimo: lo que acaba de pasar, lo que sientes de verdad aunque no lo digas y lo que vas a hacer","animo":"2 a 4 palabras","quiere":"lo que quieres lograr ahora, en una frase corta","opina":{"Nombre":"lo que piensas ahora de esa persona, en una frase"}}',
@@ -747,7 +750,7 @@ async function generarMensajePersonajeGrupo(miembro, contexto, bubble, textoUsua
   const contextoDinamico = anexarLorebookAlPrompt(plano, textoUsuario || "", "").trim();
   const propios = propiosDeMiembro(miembro, conversacion);
   const gestos = gestosRepetidosIA(propios);
-  const extras = { sinSujeto: textoUsuario ? accionesSinSujetoUsuario(textoUsuario, conversacion) : [], gastados: gestosGastadosIA(propios) };
+  const extras = { sinSujeto: textoUsuario ? accionesSinSujetoUsuario(textoUsuario, conversacion) : [], gastados: gestosGastadosIA(propios), espana: avisoCastellanismos(propios, miembro.pj?.system_prompt) };
   const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos, extras)}`;
   turnos.push({ rol: "user", texto: cierre });
   const lista = mensajesParaCR(sistema, turnos);
