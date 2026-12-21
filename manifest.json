@@ -2,7 +2,7 @@
   "name": "SAIR — Roleplay con IA",
   "short_name": "SAIR",
   "id": "sair2",
-  "description": "Crea personajes, chatea con ellos y vive historias con IA. Gratis con tu API Key de Gemini o con Créditos de Rol, sin configurar nada.",
+  "description": "Chatea con personajes de IA en español, crea los tuyos y vive historias con memoria. Gratis con tu clave de Gemini o con Créditos de Rol desde $57 COP.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -34,7 +34,7 @@
   "screenshots": [],
   "shortcuts": [
     {
-      "name": "Mis Personajes",
+      "name": "Personajes",
       "short_name": "Personajes",
       "description": "Ver tus personajes de IA",
       "url": "./index.html"

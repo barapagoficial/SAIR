@@ -1,5 +1,25 @@
 SAIR — Changelog
 
+[6.4] — 2026-12-20
+
+✨ Novedades
+- Portada nueva: elige un personaje, lee cómo empieza su historia y respóndele ahí mismo. Al crear tu cuenta, la conversación sigue en tu chat.
+- Crear cuenta en un toque: «Empezar con» y el personaje que elegiste abre el registro, y «Entrar» abre el inicio de sesión. En la computadora ves la escena y el acceso al mismo tiempo.
+- La portada explica qué es SAIR, cómo empezar gratis con tu clave de Gemini o con Créditos de Rol, y trae un ejemplo de conversación.
+- Puedes leer la Privacidad y los Términos antes de registrarte, y entrar al Discord desde la portada.
+- Al crear tu cuenta, una pantalla te dice a qué correo llegó el enlace de confirmación, dónde buscarlo si no aparece y te deja reenviarlo. Si intentas entrar sin haber confirmado, te lleva ahí mismo.
+- Si tu contraseña no tiene letras y números, la app te lo dice antes de enviarla.
+- Modelos de Gemini actualizados: 3.6 Flash por defecto, 3.8 Flash y 3.5 Flash Lite. Si tenías guardado un modelo anterior, se cambia solo por el que lo reemplaza.
+- El nombre ahora es SAIR en todos lados.
+- Las secciones se llaman igual en el menú, en la barra de arriba y en la de abajo (Personajes, Mis chats, Grupos y Comunidad).
+
+🔧 Arreglos
+- Los lectores de pantalla ya no leen los emojis de los títulos de las ventanas.
+- Los mensajes de inicio de sesión y registro se anuncian solos a quien usa lector de pantalla.
+- La app carga un poco más rápido al abrirse.
+- Se quitó un símbolo que se veía como «?» en algunas fuentes de la portada.
+- Si cambiabas de sección mientras cargaba otra, a veces aparecía el contenido equivocado (por ejemplo, tus personajes dentro de Grupos).
+
 [6.3] — 2026-12-08
 
 ✨ Novedades

@@ -4,19 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SAIR — Roleplay con IA</title>
-<meta name="description" content="SAIR: roleplay con personajes de IA. Crea personajes, chatea con ellos y vive historias con IA. Gratis con tu API Key de Gemini o con Créditos de Rol, sin configurar nada.">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-n9iQcHIR83nizZd/3unV3tfnj953GNWKKKt4eYO2r3o=' 'sha256-uzK0hlDe/EvMVTHCFp/FYf9toWHqKHuEbcKlDyNty30='; worker-src 'self'; connect-src 'self' https://tcnzimhqjyivlrvqzwpb.supabase.co wss://tcnzimhqjyivlrvqzwpb.supabase.co https://generativelanguage.googleapis.com; img-src 'self' data: blob: https:; frame-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+<meta name="description" content="Chatea con personajes de IA en español, crea los tuyos y vive historias con memoria. Gratis con tu clave de Gemini o con Créditos de Rol desde $57 COP.">
+<link rel="canonical" href="https://barapagoficial.github.io/SAIR/">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-n9iQcHIR83nizZd/3unV3tfnj953GNWKKKt4eYO2r3o='; worker-src 'self'; connect-src 'self' https://tcnzimhqjyivlrvqzwpb.supabase.co wss://tcnzimhqjyivlrvqzwpb.supabase.co https://generativelanguage.googleapis.com; img-src 'self' data: blob: https:; frame-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SAIR">
 <meta property="og:title" content="SAIR — Roleplay con IA">
-<meta property="og:description" content="Crea personajes, chatea con ellos y vive historias con IA. Gratis con tu API Key de Gemini o con Créditos de Rol, sin configurar nada.">
+<meta property="og:description" content="Chatea con personajes de IA en español, crea los tuyos y vive historias con memoria. Empieza gratis con tu propia clave de Gemini (te guiamos paso a paso) o usa Créditos de Rol: 1 mensaje = 1 CR, desde unos $57 COP.">
 <meta property="og:image" content="https://barapagoficial.github.io/SAIR/og-image.png">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="SAIR, roleplay con personajes de IA">
 <meta property="og:url" content="https://barapagoficial.github.io/SAIR/">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SAIR — Roleplay con IA">
+<meta name="twitter:description" content="Chatea con personajes de IA en español, crea los tuyos y vive historias con memoria. Gratis con tu clave de Gemini o con Créditos de Rol desde $57 COP.">
 <meta name="twitter:image" content="https://barapagoficial.github.io/SAIR/og-image.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"SAIR","url":"https://barapagoficial.github.io/SAIR/","applicationCategory":"EntertainmentApplication","operatingSystem":"Web","inLanguage":"es","description":"Chatea con personajes de IA en español, crea los tuyos y vive historias con memoria. Gratis con tu clave de Gemini o con Créditos de Rol desde $57 COP.","offers":{"@type":"Offer","price":"0","priceCurrency":"COP"}}</script>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,7 +69,7 @@
 <body data-theme="dark">
 
 <div id="intro-veil" aria-hidden="true">
-<div class="intro-brand">SAIR6</div>
+<div class="intro-brand">SAIR</div>
 <div class="intro-line"></div>
 <div class="intro-sub" data-sair-version></div>
 </div>
@@ -130,7 +135,7 @@
 
 <div class="modal-overlay" id="pwa-install-modal">
 <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:440px">
-<div class="modal-header"><h2 class="modal-title">📲 Instalar SAIR</h2><button type="button" class="modal-close" data-close-modal="pwa-install-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title"><span aria-hidden="true">📲</span> Instalar SAIR</h2><button type="button" class="modal-close" data-close-modal="pwa-install-modal" aria-label="Cerrar ventana">✕</button></div>
 <div id="pwa-install-body"></div>
 </div>
 </div>
@@ -198,10 +203,11 @@
 <div class="ar-op" style="--k:#a78bfa" id="cr-opcion-pro" hidden><label class="ar-el"><input type="radio" name="motor-ia" value="pro"><span><b>Créditos de Rol Pro</b><small>Responde DeepSeek Pro.</small></span><em id="cr-opcion-pro-saldo"></em></label></div>
 <div class="ar-op" style="--k:var(--verde)"><label class="ar-el"><input type="radio" name="motor-ia" value="gemini"><span><b>Gemini con tu clave</b><small>Necesitas una API Key de Google.</small></span><em>Gratis</em></label>
 <div class="ar-mas">
-<div class="ar-campo"><label for="gemini-api-key">API Key</label><div class="ar-clave"><input type="password" id="gemini-api-key" class="aj-campo" placeholder="Pega tu clave de Google AI Studio" autocomplete="off" spellcheck="false"><button type="button" id="toggle-api-key" aria-label="Mostrar u ocultar la API Key"><svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+<div class="ar-campo"><label for="gemini-api-key">API Key</label><div class="ar-clave"><input type="password" id="gemini-api-key" class="aj-campo" placeholder="Pega tu clave de Google AI Studio" autocomplete="off" spellcheck="false"><button type="button" id="toggle-api-key" aria-label="Mostrar u ocultar la API Key" aria-pressed="false"><svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
 <div class="ar-guardada" id="api-key-guardada" hidden><span>Clave guardada</span><button type="button" id="clear-api-key">Eliminar clave</button></div>
 <details class="api-tutorial" id="api-tutorial"><summary>¿No tienes API Key? Sácala gratis en 3 pasos</summary><ol class="api-tutorial-pasos"><li><strong>Entra a Google AI Studio.</strong> Abre <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/app/apikey</a> e inicia sesión con tu cuenta de Google.</li><li><strong>Crea la clave.</strong> Pulsa «Create API key» (Crear clave de API). Si te lo pide, acepta los términos y elige o crea un proyecto.</li><li><strong>Cópiala y pégala aquí.</strong> Copia la clave completa, de principio a fin y sin espacios; pégala en el campo de arriba y pulsa «Guardar».</li></ol><p class="api-tutorial-nota">Es gratis y no pide tarjeta. Google pone un límite diario de uso; si se acaba, vuelve a funcionar al día siguiente o puedes usar tus Créditos de Rol.</p></details>
-<div class="ar-dos"><label class="ar-campo">Para los personajes<select id="gemini-model"><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option><option value="gemini-3.6-flash">Gemini 3.6 Flash</option><option value="gemini-3.7-flash">Gemini 3.7 Flash</option><option value="gemini-3.8-flash">Gemini 3.8 Flash</option></select></label><label class="ar-campo">Para las herramientas<select id="gemini-summary-model"><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option><option value="gemini-3.6-flash">Gemini 3.6 Flash</option><option value="gemini-3.7-flash">Gemini 3.7 Flash</option><option value="gemini-3.8-flash">Gemini 3.8 Flash</option></select></label></div>
+<div class="ar-dos"><label class="ar-campo">Para los personajes<select id="gemini-model"><option value="gemini-3.6-flash">Gemini 3.6 Flash · equilibrado (recomendado)</option><option value="gemini-3.8-flash">Gemini 3.8 Flash · el más nuevo</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite · el más rápido y con más cuota</option></select></label><label class="ar-campo">Para las herramientas<select id="gemini-summary-model"><option value="gemini-3.6-flash">Gemini 3.6 Flash · equilibrado (recomendado)</option><option value="gemini-3.8-flash">Gemini 3.8 Flash · el más nuevo</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite · el más rápido y con más cuota</option></select></label></div>
+<p class="aj-nota">Para las herramientas (resúmenes, diario, historiador) conviene uno rápido.</p>
 <label class="ar-edad"><input type="checkbox" id="rol-mayor-18"><span>Tengo 18 años o más<small>Permite contenido para adultos entre personajes adultos en tus chats privados con Gemini. Nunca aplica con Créditos de Rol ni en lo público.</small></span></label>
 <p class="aj-nota">Tu clave se guarda solo en este navegador.</p>
 </div></div>
@@ -309,24 +315,46 @@
 <div id="auth-screen">
 <div class="auth-container">
 <section class="auth-welcome" aria-labelledby="auth-welcome-title">
-<div class="auth-welcome-mark" aria-hidden="true"><span>S</span></div>
-<h1 class="auth-welcome-title" id="auth-welcome-title">SAIR6</h1>
-<p class="auth-welcome-copy">Un espacio de roleplay con IA para crear historias, personajes y mundos a tu manera. Tú pones la imaginación; la IA les da vida, gratis con tu propia API Key de Gemini o con Créditos de Rol, sin configurar nada.</p>
-<span class="auth-welcome-note">Tus chats, tus personajes, tus reglas</span>
+<div class="pt-aura" aria-hidden="true"><img class="pt-aura-a" alt="" decoding="async"><img class="pt-aura-b" alt="" decoding="async"></div>
+<div class="pt-cabeza"><span class="pt-marca"><img src="icon-192.png" alt="" width="30" height="30">SAIR</span><button type="button" class="pt-entrar" id="auth-entrar-btn">Entrar</button></div>
+<div class="pt-intro">
+<h1 class="auth-welcome-title" id="auth-welcome-title">Personajes que se acuerdan de ti.</h1>
+<p class="auth-welcome-copy">Chatea en español con personajes de IA<span class="pt-copia-mas">, crea los tuyos y sigue cada historia donde la dejaste</span>.</p>
+</div>
+<div class="pt-reparto">
+<div class="auth-vitrina" id="auth-vitrina" hidden>
+<h2 class="pt-elige" id="pt-elige">Elige con quién empezar</h2>
+<div class="auth-vitrina-fila" id="auth-vitrina-fila" role="group" aria-labelledby="pt-elige"></div>
+</div>
+</div>
+<figure class="pt-escena" id="pt-escena" role="group" hidden></figure>
+<aside class="pt-retrato" id="pt-retrato" aria-label="Personaje elegido" hidden>
+<div class="pt-id"><div class="pt-arco" id="pt-arco"></div><div class="pt-ficha"><h2 class="pt-nombre" id="pt-nombre"></h2><p class="pt-desc" id="pt-desc"></p></div></div>
+<button class="btn btn-primary auth-start-btn" id="auth-start-btn" type="button">Crear cuenta</button>
 <p class="auth-regalo" id="auth-regalo" hidden></p>
-<div class="auth-invitacion" id="auth-invitacion" hidden></div>
-<button class="btn btn-primary auth-start-btn" id="auth-start-btn" type="button">Empieza ahora</button>
+<p class="pt-precio">Gratis con tu clave de Gemini (te enseñamos a sacarla). O con Créditos de Rol: 1 mensaje = 1 CR, desde unos $57 COP.</p>
+</aside>
+<div class="pt-mas">
+<ul class="auth-haces">
+<li>Crea un personaje a partir de una idea y la IA completa el resto.</li>
+<li>La historia no se pierde: memoria del chat, mensajes fijados y lorebook.</li>
+<li>Grupos de hasta 5 personajes, cada uno con su diario secreto.</li>
+</ul>
+<footer class="auth-pie"><button type="button" data-sair-accion="abrir-politicas" data-politica="privacidad">Privacidad</button><button type="button" data-sair-accion="abrir-politicas" data-politica="terminos">Términos</button><a href="https://discord.gg/yFVjc4E9jr" target="_blank" rel="noopener">Discord</a></footer>
+</div>
 </section>
 <section class="auth-panel" aria-label="Acceso a SAIR">
-<div class="auth-header"><h2 class="auth-title">Bienvenido a SAIR</h2><p class="auth-subtitle">Inicia sesión o crea una cuenta para continuar</p></div>
-<div class="auth-tabs"><button type="button" class="auth-tab active" data-tab="login">Iniciar Sesión</button><button type="button" class="auth-tab" data-tab="register">Registrarse</button></div>
+<button type="button" class="auth-volver" id="auth-volver-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Volver</button>
+<div class="auth-invitacion" id="auth-invitacion" hidden></div>
+<div class="auth-header"><h2 class="auth-title" id="auth-panel-titulo">Entra a tu cuenta</h2><p class="auth-subtitle"></p></div>
+<div class="auth-tabs"><button type="button" class="auth-tab active" data-tab="login">Entrar</button><button type="button" class="auth-tab" data-tab="register">Crear cuenta</button></div>
 <div class="auth-forms-shell">
 <form id="login-form" class="auth-form active">
 <div class="form-group"><label class="form-label" for="login-email">Correo electrónico</label><input type="email" id="login-email" class="form-input" placeholder="tu@email.com" autocomplete="email" required></div>
 <div class="form-group"><label class="form-label" for="login-password">Contraseña</label><input type="password" id="login-password" class="form-input" placeholder="••••••••" autocomplete="current-password" required></div>
-<button type="submit" class="btn btn-primary" style="width:100%">Iniciar Sesión</button>
+<button type="submit" class="btn btn-primary" style="width:100%">Entrar</button>
 <button type="button" class="auth-olvido" id="btn-olvide-clave">¿Olvidaste tu contraseña?</button>
-<div id="login-message" class="form-message"></div>
+<div id="login-message" class="form-message" role="status"></div>
 </form>
 <form id="recover-form" class="auth-form">
 <p class="auth-recuperar-copy">Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva.</p>
@@ -339,9 +367,18 @@
 <div class="form-group"><label class="form-label" for="register-email">Correo electrónico</label><input type="email" id="register-email" class="form-input" placeholder="tu@email.com" autocomplete="email" required></div>
 <div class="form-group"><label class="form-label" for="register-password">Contraseña de la cuenta</label><input type="password" id="register-password" class="form-input" placeholder="Letras y números, mínimo 8" minlength="8" autocomplete="new-password" required></div>
 <div class="form-group"><label class="form-label" for="register-confirm">Confirmar contraseña</label><input type="password" id="register-confirm" class="form-input" placeholder="Repite tu contraseña" minlength="8" autocomplete="new-password" required></div>
-<label class="auth-check"><input type="checkbox" id="register-edad13" required><span>Tengo 13 años o más.</span></label><label class="auth-check"><input type="checkbox" id="register-edad18"><span>Tengo 18 años o más. <small>Opcional: permite contenido para adultos en tus chats privados con Gemini. Puedes cambiarlo luego en Ajustes de Rol.</small></span></label><button type="submit" class="btn btn-primary" style="width:100%">Crear Cuenta</button>
-<div id="register-message" class="form-message"></div>
+<label class="auth-check"><input type="checkbox" id="register-edad13" required><span>Tengo 13 años o más.</span></label><label class="auth-check"><input type="checkbox" id="register-edad18"><span>Tengo 18 años o más. <small>Opcional: permite contenido para adultos en tus chats privados con Gemini. Puedes cambiarlo luego en Ajustes de Rol.</small></span></label><button type="submit" class="btn btn-primary" style="width:100%">Crear cuenta</button>
+<div id="register-message" class="form-message" role="status"></div>
 </form>
+<div id="confirmar-form" class="auth-form auth-confirmar">
+<svg class="cf-sobre" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="16" width="48" height="34" rx="6"/><path d="M10 19l22 17 22-17"/></svg>
+<p class="cf-texto">Te enviamos un enlace a <strong id="confirmar-correo"></strong>Ábrelo para activar tu cuenta. Sin ese paso no puedes entrar.</p>
+<p class="cf-ayuda">¿No llega? Busca en <b>Spam</b> o <b>Correo no deseado</b>. En Hotmail y Outlook casi siempre cae ahí. Puede tardar un par de minutos.</p>
+<button type="button" class="btn btn-primary" style="width:100%" id="btn-confirmar-entrar">Ya lo confirmé, entrar</button>
+<button type="button" class="btn cf-reenviar" id="btn-confirmar-reenviar">Reenviar el correo</button>
+<button type="button" class="auth-olvido" id="btn-confirmar-otro">¿Escribiste mal el correo? Usar otro</button>
+<div id="confirmar-message" class="form-message" role="status"></div>
+</div>
 </div>
 </section>
 </div>
@@ -351,7 +388,7 @@
 <div class="dash-fondo" id="dash-fondo" aria-hidden="true"><img id="dash-fondo-img" alt=""></div>
 <header class="bs" id="bs"><div class="bs-in">
 <button type="button" class="bs-menu" id="btn-menu-principal" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-principal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16"/><path class="bs-corta" d="M4 17h16"/></svg></button>
-<h1 class="bs-titulo" id="dashboard-title">Tus personajes</h1>
+<h1 class="bs-titulo" id="dashboard-title">Personajes</h1>
 <nav class="bs-sec" id="bs-sec" aria-label="Secciones"><button type="button" data-ir="my-characters" aria-current="page">Personajes</button><button type="button" data-ir="mis-chats">Mis chats</button><button type="button" data-ir="grupos">Grupos</button><button type="button" data-ir="community">Comunidad</button><button type="button" id="bs-otra" hidden></button><span class="bs-marca" id="bs-marca" aria-hidden="true"></span></nav>
 <div class="bs-fin"><button type="button" class="bs-crear" id="btn-nuevo-personaje" aria-label="Crear personaje"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i><span>Crear personaje</span></button><button type="button" class="bs-yo" id="user-badge" title="Editar tu perfil" aria-label="Editar tu perfil"><span id="user-badge-avatar">?</span></button></div>
 </div></header>
@@ -361,7 +398,7 @@
 <div class="mp-yo"><div class="mp-portada" id="mp-portada" aria-hidden="true"></div><button type="button" class="mp-perfil" data-menu-accion="perfil"><span class="mp-foto" id="mp-foto" aria-hidden="true">?</span><span class="mp-quien"><strong id="mp-nombre">Tu perfil</strong><span>Editar perfil</span></span></button><button type="button" class="mp-cerrar" id="btn-menu-cerrar" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <section class="mp-sigue" id="mp-sigue" aria-labelledby="mp-sigue-titulo" hidden><h2 id="mp-sigue-titulo">Sigue donde ibas</h2><div id="mp-historias"></div></section>
 <div class="mp-ir">
-<button type="button" class="dashboard-tab mp-sec active" data-view="my-characters" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M17 4a4 4 0 0 1 0 8"/><path d="M22 21v-1a6 6 0 0 0-4-5.6"/></svg>Mis personajes</button>
+<button type="button" class="dashboard-tab mp-sec active" data-view="my-characters" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M17 4a4 4 0 0 1 0 8"/><path d="M22 21v-1a6 6 0 0 0-4-5.6"/></svg>Personajes</button>
 <button type="button" class="dashboard-tab mp-sec" data-view="mis-chats"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Mis chats</button>
 <button type="button" class="dashboard-tab mp-sec" data-view="grupos"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.4"/><circle cx="19" cy="10" r="2.4"/><path d="M7 21v-1.5a5 5 0 0 1 10 0V21"/><path d="M1.5 20v-.8a3.6 3.6 0 0 1 5-3.3"/><path d="M22.5 20v-.8a3.6 3.6 0 0 0-5-3.3"/></svg>Grupos<span class="mp-beta">Beta</span><span class="mp-nota">Usa créditos</span></button>
 <button type="button" class="dashboard-tab mp-sec mp-corte" data-view="community"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/></svg>Comunidad</button>
@@ -377,7 +414,7 @@
 
 <div class="modal-overlay" id="report-modal">
 <div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-title" tabindex="-1" style="max-width:460px">
-<div class="modal-header"><h2 class="modal-title" id="report-title">🚩 Reportar personaje</h2><button type="button" class="modal-close" data-close-modal="report-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="report-title"><span aria-hidden="true">🚩</span> Reportar personaje</h2><button type="button" class="modal-close" data-close-modal="report-modal" aria-label="Cerrar ventana">✕</button></div>
 <p id="report-personaje" style="color:var(--text-3);font-size:.9rem;margin-bottom:1.2rem;line-height:1.6"></p>
 <form id="form-report">
 <div class="form-group"><label class="form-label" for="report-motivo">Motivo</label>
@@ -391,14 +428,14 @@
 
 <div class="modal-overlay" id="reportes-modal">
 <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reportes-title" tabindex="-1" style="max-width:560px">
-<div class="modal-header"><h2 class="modal-title" id="reportes-title">🚩 Reportes de la Comunidad</h2><button type="button" class="modal-close" data-close-modal="reportes-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="reportes-title"><span aria-hidden="true">🚩</span> Reportes de la Comunidad</h2><button type="button" class="modal-close" data-close-modal="reportes-modal" aria-label="Cerrar ventana">✕</button></div>
 <div id="reportes-lista"></div>
 </div>
 </div>
 
 <div class="modal-overlay" id="metricas-modal">
 <div class="modal" role="dialog" aria-modal="true" aria-labelledby="metricas-title" tabindex="-1" style="max-width:720px">
-<div class="modal-header"><h2 class="modal-title" id="metricas-title">📊 Métricas de SAIR</h2><button type="button" class="modal-close" data-close-modal="metricas-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="metricas-title"><span aria-hidden="true">📊</span> Métricas de SAIR</h2><button type="button" class="modal-close" data-close-modal="metricas-modal" aria-label="Cerrar ventana">✕</button></div>
 <div class="met-barra"><div class="com-segmento" id="metricas-dias" role="group" aria-label="Rango de días"><button type="button" data-dias="7" aria-pressed="false">7 días</button><button type="button" data-dias="14" aria-pressed="true">14 días</button><button type="button" data-dias="30" aria-pressed="false">30 días</button></div><button type="button" class="btn btn-ghost btn-small" id="btn-metricas-recargar">Actualizar</button></div>
 <div id="metricas-contenido"></div>
 </div>
@@ -475,7 +512,7 @@
 
 <div class="modal-overlay" id="lorebook-modal">
 <div class="modal lorebook-modal" role="dialog" aria-modal="true" aria-labelledby="lorebook-title" tabindex="-1" style="max-width:620px">
-<div class="modal-header"><h2 class="modal-title" id="lorebook-title">📚 Lorebook · <span id="lorebook-personaje"></span></h2><button type="button" class="modal-close" data-close-modal="lorebook-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="lorebook-title"><span aria-hidden="true">📚</span> Lorebook · <span id="lorebook-personaje"></span></h2><button type="button" class="modal-close" data-close-modal="lorebook-modal" aria-label="Cerrar ventana">✕</button></div>
 <p class="lorebook-hint">Fichas sobre el mundo de este personaje: lugares, personajes secundarios, reglas, objetos… Cada ficha se le recuerda a la IA <strong>solo cuando alguna de sus palabras clave aparece</strong> en los últimos mensajes, así no gasta tokens en lo que no viene a cuento. Son tuyas: nadie más las ve.</p>
 <div class="lorebook-barra"><span id="lorebook-estado" class="lorebook-estado"></span><span id="lorebook-contador" class="lorebook-estado"></span></div>
 <button type="button" class="btn btn-primary btn-small" id="lorebook-nueva">➕ Nueva ficha</button>
@@ -493,7 +530,7 @@
 
 <div class="modal-overlay" id="uso-modal">
 <div class="modal" role="dialog" aria-modal="true" aria-labelledby="uso-title" tabindex="-1" style="max-width:440px">
-<div class="modal-header"><h2 class="modal-title" id="uso-title">🔢 Uso de tu API Key</h2><button type="button" class="modal-close" data-close-modal="uso-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="uso-title"><span aria-hidden="true">🔢</span> Uso de tu API Key</h2><button type="button" class="modal-close" data-close-modal="uso-modal" aria-label="Cerrar ventana">✕</button></div>
 <div id="uso-detalle"></div>
 <button type="button" class="btn btn-ghost btn-small" id="uso-reiniciar">Poner a cero</button>
 </div>
@@ -501,7 +538,7 @@
 
 <div class="modal-overlay" id="notas-rol-modal">
 <div class="modal notas-rol-modal" role="dialog" aria-modal="true" tabindex="-1">
-<div class="modal-header"><h2 class="modal-title">📝 Notas para Rol</h2><button type="button" class="modal-close" data-close-modal="notas-rol-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title"><span aria-hidden="true">📝</span> Notas para Rol</h2><button type="button" class="modal-close" data-close-modal="notas-rol-modal" aria-label="Cerrar ventana">✕</button></div>
 <p class="notas-rol-hint">Escribe aquí lo que la IA debe recordar <strong>siempre</strong> en este chat: relaciones entre personajes, gustos, secretos, apariencia, contexto de la historia… Se envían como contexto adicional en cada respuesta y <strong>solo</strong> en este chat.</p>
 <textarea id="notas-rol-input" class="form-textarea notas-rol-input" maxlength="8000" placeholder="• Este personaje está enamorado de...&#10;• A este personaje le gusta coquetear con...&#10;• Este personaje odia que le griten y adora el café solo."></textarea>
 <div class="notas-rol-footer"><span class="notas-rol-counter" id="notas-rol-counter">0/8000</span><span class="notas-rol-status" id="notas-rol-status"></span></div>
@@ -516,7 +553,7 @@
 
 <div class="modal-overlay" id="fijados-modal">
 <div class="modal fijados-modal" role="dialog" aria-modal="true" aria-labelledby="fijados-titulo" tabindex="-1">
-<div class="modal-header"><h2 class="modal-title" id="fijados-titulo">📌 Mensajes fijados <span class="fijados-modal-cuenta" id="fijados-cuenta">0/5</span></h2><button type="button" class="modal-close" data-close-modal="fijados-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="fijados-titulo"><span aria-hidden="true">📌</span> Mensajes fijados <span class="fijados-modal-cuenta" id="fijados-cuenta">0/5</span></h2><button type="button" class="modal-close" data-close-modal="fijados-modal" aria-label="Cerrar ventana">✕</button></div>
 <p class="fijados-hint">La IA recuerda estos mensajes <strong>tal cual</strong>, palabra por palabra, durante todo el chat, incluso cuando la conversación ya se resumió. Fija lo que no quieres que se pierda: una promesa, una confesión, un dato clave.</p>
 <div class="fijados-lista" id="fijados-lista"></div>
 </div>
@@ -540,7 +577,7 @@
 
 <div class="modal-overlay" id="mentes-modal">
 <div class="modal mentes-modal" role="dialog" aria-modal="true" aria-labelledby="mentes-titulo" tabindex="-1">
-<div class="modal-header"><h2 class="modal-title" id="mentes-titulo">📖 Diarios secretos</h2><button type="button" class="modal-close" data-close-modal="mentes-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title" id="mentes-titulo"><span aria-hidden="true">📖</span> Diarios secretos</h2><button type="button" class="modal-close" data-close-modal="mentes-modal" aria-label="Cerrar ventana">✕</button></div>
 <p class="mentes-hint">Lo que cada personaje piensa y no dice en voz alta. Lo escriben ellos mismos cada vez que hablan, y solo tú lo puedes leer.</p>
 <div id="mentes-content"></div>
 </div>
@@ -548,7 +585,7 @@
 
 <div class="modal-overlay" id="diario-modal">
 <div class="modal diario-modal" role="dialog" aria-modal="true" tabindex="-1">
-<div class="modal-header"><h2 class="modal-title">📖 Diario de Personajes</h2><button type="button" class="modal-close" data-close-modal="diario-modal" aria-label="Cerrar ventana">✕</button></div>
+<div class="modal-header"><h2 class="modal-title"><span aria-hidden="true">📖</span> Diario de Personajes</h2><button type="button" class="modal-close" data-close-modal="diario-modal" aria-label="Cerrar ventana">✕</button></div>
 <div id="diario-content"></div>
 </div>
 </div>
@@ -619,26 +656,26 @@
       <div class="politicas-botones">
         <button type="button" class="btn btn-ghost" id="btn-rechazar-politicas">Rechazar</button>
         <button type="button" class="btn btn-primary" id="btn-aceptar-politicas">Acepto y continúo</button>
+        <button type="button" class="btn btn-primary" id="btn-cerrar-politicas">Cerrar</button>
       </div>
     </footer>
   </div>
 </div>
 
-<script src="version.js"></script>
-<script>document.querySelectorAll('[data-sair-version]').forEach(function(el){el.textContent=(window.SAIR_VERSION&&window.SAIR_VERSION.texto)||''})</script>
-<script src="supabase.js"></script>
-<script src="js/nucleo.js"></script>
-<script src="js/creditos.js"></script>
-<script src="js/biblioteca.js"></script>
-<script src="js/personajes.js"></script>
-<script src="js/comunidad.js"></script>
-<script src="js/chat.js"></script>
-<script src="js/extras.js"></script>
-<script src="js/arranque.js"></script>
-<script src="js/herramientas.js"></script>
-<script src="js/diario.js"></script>
-<script src="js/grupos.js"></script>
-<script src="js/modos.js"></script>
-<script src="js/sugerencias.js"></script>
+<script defer src="version.js"></script>
+<script defer src="supabase.js"></script>
+<script defer src="js/nucleo.js"></script>
+<script defer src="js/creditos.js"></script>
+<script defer src="js/biblioteca.js"></script>
+<script defer src="js/personajes.js"></script>
+<script defer src="js/comunidad.js"></script>
+<script defer src="js/chat.js"></script>
+<script defer src="js/extras.js"></script>
+<script defer src="js/arranque.js"></script>
+<script defer src="js/herramientas.js"></script>
+<script defer src="js/diario.js"></script>
+<script defer src="js/grupos.js"></script>
+<script defer src="js/modos.js"></script>
+<script defer src="js/sugerencias.js"></script>
 </body>
 </html>

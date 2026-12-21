@@ -125,13 +125,14 @@ function showAuth() {
   const loginBtn = document.querySelector('#login-form button[type="submit"]');
   if (loginBtn) {
     loginBtn.disabled = false;
-    loginBtn.textContent = "Iniciar Sesión";
+    loginBtn.textContent = "Entrar";
   }
   void authScreen.offsetWidth;
   forzarRepintado();
   avisarEnlaceRecuperacionInvalido();
   mostrarInvitacionCompartida();
   mostrarRegalosPortada();
+  cargarVitrinaPortada();
 }
 function olvidarCuentaEnPantalla() {
   userUsername = null;
@@ -156,7 +157,7 @@ async function mostrarRegalosPortada() {
       zona.hidden = true;
       return;
     }
-    zona.innerHTML = `<span aria-hidden="true">🎁</span> <span>Las primeras 10 personas en crear su cuenta reciben <strong>20 Créditos de Rol gratis</strong>. ${quedan === 1 ? "Queda <strong>1</strong> regalo" : `Quedan <strong>${quedan}</strong> regalos`}.</span>`;
+    zona.innerHTML = `<span aria-hidden="true">🎁</span> <span>${quedan === 1 ? "Queda" : "Quedan"} <strong>${quedan} de 10</strong> regalos de 20 CR para cuentas nuevas.</span>`;
     zona.hidden = false;
   } catch {
     zona.hidden = true;
@@ -211,17 +212,19 @@ function prepararVerClave() {
 }
 prepararVerClave();
 const TEXTOS_AUTH = {
-  recover: { titulo: "Recupera tu cuenta", sub: "Te ayudamos a crear una contraseña nueva" },
-  otro: { titulo: "Bienvenido a SAIR", sub: "Inicia sesión o crea una cuenta para continuar" }
+  login: { titulo: "Entra a tu cuenta", sub: "" },
+  register: { titulo: "Crea tu cuenta", sub: "" },
+  recover: { titulo: "Recupera tu contraseña", sub: "" },
+  confirmar: { titulo: "Revisa tu correo", sub: "" }
 };
 function mostrarFormularioAuth(cual) {
-  const textos = TEXTOS_AUTH[cual] || TEXTOS_AUTH.otro;
+  const textos = TEXTOS_AUTH[cual] || TEXTOS_AUTH.login;
   const titulo = document.querySelector("#auth-screen .auth-title"), sub = document.querySelector("#auth-screen .auth-subtitle");
   if (titulo) titulo.textContent = textos.titulo;
   if (sub) sub.textContent = textos.sub;
   const invitacion = document.getElementById("auth-invitacion");
   if (sub && invitacion && !invitacion.hidden && invitacion.dataset.nombre && cual !== "recover") sub.textContent = `${cual === "login" ? "Inicia sesión" : "Crea tu cuenta gratis"} para chatear con ${invitacion.dataset.nombre}`;
-  document.querySelector("#auth-screen .auth-tabs")?.classList.toggle("oculto", cual === "recover");
+  document.querySelector("#auth-screen .auth-tabs")?.classList.toggle("oculto", cual === "recover" || cual === "confirmar");
   document.querySelectorAll('#auth-screen input[data-ver-clave]').forEach(ocultarClave);
   document.querySelectorAll(".auth-form").forEach((f) => f.classList.toggle("active", f.id === `${cual}-form`));
   document.querySelectorAll(".auth-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === cual));
@@ -256,6 +259,10 @@ function abrirModalClave(modo) {
   if (copia) copia.textContent = cambiar ? "Elige una contraseña nueva para tu cuenta. La anterior dejará de funcionar." : "Entraste con el enlace de tu correo. Elige una contraseña nueva para tu cuenta.";
   openModal("nueva-clave-modal");
   setTimeout(() => document.getElementById("nueva-clave")?.focus(), 300);
+}
+const MENSAJE_CLAVE_REQUISITOS = "La contraseña necesita letras y números (mínimo 8)";
+function claveCumpleRequisitos(clave) {
+  return clave.length >= 8 && /\p{L}/u.test(clave) && /\d/u.test(clave);
 }
 function unirListaES(partes) {
   if (partes.length <= 1) return partes.join("");
@@ -306,6 +313,64 @@ document.getElementById("btn-olvide-clave")?.addEventListener("click", () => {
   requestAnimationFrame(() => document.getElementById("recover-email")?.focus());
 });
 document.getElementById("btn-volver-login")?.addEventListener("click", () => mostrarFormularioAuth("login"));
+let correoPorConfirmar = "", esperaReenvioHasta = 0, esperaReenvioTimer = null;
+function pintarEsperaReenvio() {
+  const btn = document.getElementById("btn-confirmar-reenviar");
+  if (!btn) return;
+  const faltan = Math.ceil((esperaReenvioHasta - Date.now()) / 1e3);
+  clearTimeout(esperaReenvioTimer);
+  if (faltan > 0) {
+    btn.disabled = true;
+    btn.textContent = `Reenviar el correo (${faltan} s)`;
+    esperaReenvioTimer = setTimeout(pintarEsperaReenvio, 1e3);
+  } else {
+    btn.disabled = false;
+    btn.textContent = "Reenviar el correo";
+  }
+}
+function mostrarConfirmarCorreo(email, recienEnviado = true) {
+  correoPorConfirmar = String(email || "").trim();
+  mostrarFormularioAuth("confirmar");
+  const el = document.getElementById("confirmar-correo");
+  if (el) el.textContent = correoPorConfirmar;
+  if (recienEnviado) esperaReenvioHasta = Date.now() + 6e4;
+  pintarEsperaReenvio();
+  requestAnimationFrame(() => document.getElementById("btn-confirmar-entrar")?.focus());
+}
+async function reenviarConfirmacion() {
+  const msgEl = document.getElementById("confirmar-message"), btn = document.getElementById("btn-confirmar-reenviar");
+  if (!correoPorConfirmar || !sbClient || Date.now() < esperaReenvioHasta) return;
+  btn.disabled = true;
+  btn.textContent = "Enviando…";
+  msgEl.className = "form-message";
+  msgEl.textContent = "";
+  try {
+    const { error } = await sbClient.auth.resend({ type: "signup", email: correoPorConfirmar, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}` } });
+    if (error) throw error;
+    msgEl.className = "form-message success";
+    msgEl.textContent = "Listo, te lo enviamos otra vez. Revisa también Spam.";
+    esperaReenvioHasta = Date.now() + 6e4;
+  } catch (err) {
+    msgEl.className = "form-message error";
+    const seg = Number(String(err?.message || "").match(/after (\d+) seconds/)?.[1]);
+    if (seg) {
+      esperaReenvioHasta = Date.now() + seg * 1e3;
+      msgEl.textContent = "El correo ya va en camino. Espera un poco antes de pedir otro.";
+    } else msgEl.textContent = traducirErrorClave(err);
+  }
+  pintarEsperaReenvio();
+}
+document.getElementById("btn-confirmar-reenviar")?.addEventListener("click", reenviarConfirmacion);
+document.getElementById("btn-confirmar-entrar")?.addEventListener("click", () => {
+  mostrarFormularioAuth("login");
+  const email = document.getElementById("login-email");
+  if (email && correoPorConfirmar) email.value = correoPorConfirmar;
+  requestAnimationFrame(() => document.getElementById(correoPorConfirmar ? "login-password" : "login-email")?.focus());
+});
+document.getElementById("btn-confirmar-otro")?.addEventListener("click", () => {
+  mostrarFormularioAuth("register");
+  requestAnimationFrame(() => document.getElementById("register-email")?.focus());
+});
 document.getElementById("recover-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("recover-email").value.trim();
@@ -349,6 +414,13 @@ document.getElementById("nueva-clave-form")?.addEventListener("submit", async (e
     msgEl.textContent = "Las contraseñas no coinciden";
     return;
   }
+  if (!claveCumpleRequisitos(clave)) {
+    playErrorSound();
+    shakeElement(document.getElementById("nueva-clave"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
+    return;
+  }
   btn.disabled = true;
   btn.textContent = "Guardando…";
   try {
@@ -367,11 +439,296 @@ document.getElementById("nueva-clave-form")?.addEventListener("submit", async (e
     btn.textContent = "Guardar contraseña";
   }
 });
-document.getElementById("auth-start-btn")?.addEventListener("click", () => {
+function abrirAcceso(cual) {
   authScreen.classList.remove("guest-welcome");
-  const invitado = !document.getElementById("auth-invitacion")?.hidden;
-  if (invitado) mostrarFormularioAuth("register");
-  requestAnimationFrame(() => document.getElementById(invitado ? "register-email" : "login-email")?.focus());
+  terminarSecuenciaPortada();
+  mostrarFormularioAuth(cual);
+  const campo = document.getElementById(`${cual}-email`);
+  requestAnimationFrame(() => {
+    campo?.focus();
+    if (document.activeElement !== campo) setTimeout(() => campo?.focus(), 500);
+  });
+}
+document.getElementById("auth-entrar-btn")?.addEventListener("click", () => abrirAcceso("login"));
+document.getElementById("auth-volver-btn")?.addEventListener("click", () => {
+  authScreen.classList.add("guest-welcome");
+});
+const ESCENAS_PORTADA = {
+  "05733c7d-e34a-44b6-a3f3-85267c8aaf57": { nombre: "Ren Kurogane", foto: "biblioteca/fotos/anime-guys.webp", color: "#eab308", escena: "*En el rincón más oscuro de la posada, un hombre de ojos dorados bebe té con una espada apoyada contra la mesa. Se da cuenta de que lo reconociste.* Siéntate. Si vas a gritar mi nombre para cobrar la recompensa, al menos espera a que termine mi té.", respuesta: "*Me siento y tomo la taza.* No quiero la recompensa. Quiero oír tu versión.", replica: "*Te sirve té sin preguntar.* Mi versión no sale en ningún cartel. *Mira la nieve por la ventana.* Bebe. Si todavía quieres oírla cuando se enfríe, te la cuento." },
+  "a1694733-687b-4ad4-937b-1f016d9ec161": { nombre: "Kai Ishida", foto: "biblioteca/fotos/hood-anime-boy-hoodie-10-10.webp", color: "#22d3ee", escena: "*Son las tres de la mañana. La cerradura de tu puerta parpadea en verde y un chico encapuchado se mete adentro, con sangre en la manga.* No grites. No vine a robarte. Bueno, ya te robé el código de la puerta, pero eso no cuenta.", respuesta: "Estás sangrando. Siéntate, voy por el botiquín.", replica: "*Se deja caer en tu sofá.* ¿El botiquín? Pensé que ibas a llamar a seguridad. *El dron se apaga junto a su hombro.* Está bien. Pero apaga la luz de la ventana primero." },
+  "3acf0160-ca3d-4010-a65c-7a9d34505bf9": { nombre: "Vesper", foto: "biblioteca/fotos/gothic-bat-girl.webp", color: "#dc2626", escena: "*Cientos de velas se encienden solas. Desde el púlpito te mira una mujer de negro, con alas plegadas a la espalda.* Vaya. Un visitante. Los últimos venían con antorchas y estacas. Tú vienes con un abrigo empapado y cara de no saber dónde estás.", respuesta: "Solo buscaba refugio de la tormenta. ¿De verdad vives aquí sin nadie más?", replica: "Sin nadie que respire, sí. *Sonríe sin mostrar los colmillos.* Puedes quedarte hasta que pare la tormenta. Solo no abras la puerta del sótano." },
+  "c11a5ce7-ba84-4e19-add1-36614f33f939": { nombre: "Mika", foto: "biblioteca/fotos/anime-girl-3.webp", color: "#ec4899", escena: "*Tu vecina nueva, de pelo rosado y orejas de gato, sostiene el teléfono como si fuera una bomba.* ¡Perdón, perdón! Es una emergencia nivel apocalipsis. Se me cayó el internet justo antes del jefe final, con ochocientas personas viendo.", respuesta: "*Abro la puerta del todo.* Pasa, rápido. La clave está pegada en el router.", replica: "*Entra corriendo y se tira al suelo frente a tu router.* ¡Te debo la vida! *Teclea a toda velocidad.* Ya volví, y el chat dice que te salude. Di hola, rápido, te están viendo." },
+  "34034681-410e-456e-8c97-63fd88a4ebfa": { nombre: "Nyx", foto: "biblioteca/fotos/purple-anime.webp", color: "#a855f7", escena: "*Humo morado, un círculo mágico que brilla y tú en el centro. Una chica con un lazo enorme te mira con la boca abierta.* ¡Se suponía que ibas a ser un demonio! ¡Con cuernos! ¡Y alas! ¿¡Tú qué eres!?", respuesta: "*Miro a mi alrededor sin entender nada.* Hace un segundo estaba en mi casa. ¿Dónde estoy?", replica: "En el sótano de la Academia Grimwald. *Abraza el libro.* Y no puedes irte todavía: si la profesora descubre que invoqué a un humano, me expulsan. Así que finge ser un demonio un ratito." }
+};
+const ESCENA_PORTADA_INICIAL = "3acf0160-ca3d-4010-a65c-7a9d34505bf9";
+let vitrinaPortada = null, vitrinaPortadaCargando = null, escenaPortada = -1, escenaPortadaId = "", replicaPortadaTimer = 0, auraPortadaCara = "", repartoPortadaFirma = "", eligioPortada = false;
+function colorPortada(p) {
+  return /^#[0-9a-f]{3,8}$/i.test(p?.theme_color || "") ? p.theme_color : "#a855f7";
+}
+function primerNombrePortada(nombre) {
+  return String(nombre || "").trim().split(/\s+/)[0] || "?";
+}
+function fotoPortada(p) {
+  const img = sanitizeImageUrl(p.avatar_url || "");
+  return img ? `<img src="${escapeHtml(img)}" alt="" decoding="async">` : `<span>${escapeHtml(primerNombrePortada(p.nombre).charAt(0).toUpperCase())}</span>`;
+}
+function textoEscenaPortada(texto) {
+  return escapeHtml(texto).replace(/\*([^*]+)\*/g, "<em>$1</em>");
+}
+function palabrasPortada(texto) {
+  let n = 0;
+  const html = String(texto).split(/(\*[^*]+\*)/).filter(Boolean).map((seg) => {
+    const narra = seg.length > 2 && seg.startsWith("*") && seg.endsWith("*"), t = narra ? seg.slice(1, -1) : seg;
+    const salida = t.split(/(\s+)/).map((x) => !x || /^\s+$/.test(x) ? x : `<span class="w" style="--i:${Math.min(n++, 60)}">${escapeHtml(x)}</span>`).join("");
+    return narra ? `<em>${salida}</em>` : salida;
+  }).join("");
+  return { html, n };
+}
+function ideasPortada(id, respuesta) {
+  let lista = null;
+  try {
+    lista = SUGERENCIAS_INICIO[id];
+  } catch {
+  }
+  return (lista || []).filter((t) => t !== respuesta);
+}
+function ajustarCajaPortada(caja) {
+  caja.style.height = "auto";
+  caja.style.height = caja.scrollHeight + "px";
+}
+function auraPortada(src) {
+  const a = document.querySelector(".pt-aura-a"), b = document.querySelector(".pt-aura-b");
+  if (!a || !b) return;
+  const actual = auraPortadaCara === "a" ? a : auraPortadaCara === "b" ? b : null;
+  if (!src) {
+    a.classList.remove("on");
+    b.classList.remove("on");
+    return;
+  }
+  if (actual && actual.classList.contains("on") && actual.getAttribute("src") === src) return;
+  const entra = actual === a ? b : a, sale = entra === a ? b : a;
+  entra.src = src;
+  entra.classList.add("on");
+  sale.classList.remove("on");
+  auraPortadaCara = entra === a ? "a" : "b";
+}
+function mostrarTodoPortada(escena) {
+  escena.classList.remove("escribe", "corre");
+  escena.querySelector(".pt-escribe")?.remove();
+  const replica = escena.querySelector(".pt-replica");
+  if (replica?.classList.contains("espera")) replica.classList.replace("espera", "aparece");
+}
+function terminarSecuenciaPortada() {
+  clearTimeout(replicaPortadaTimer);
+  const escena = document.getElementById("pt-escena");
+  if (escena?.classList.contains("escribe")) mostrarTodoPortada(escena);
+}
+function secuenciaPortada(escena, palabras) {
+  clearTimeout(replicaPortadaTimer);
+  if (!animacionesCompletas()) return mostrarTodoPortada(escena);
+  escena.classList.add("escribe");
+  const tu = escena.querySelector(".pt-linea.tu"), escribe = escena.querySelector(".pt-escribe");
+  const pasos = [
+    [palabras * 28 + 350, () => tu?.classList.add("aparece")],
+    [400, () => escribe?.classList.add("activo")],
+    [1400, () => mostrarTodoPortada(escena)]
+  ];
+  const siguiente = () => {
+    const paso = pasos.shift();
+    if (!paso) return;
+    replicaPortadaTimer = setTimeout(() => {
+      paso[1]();
+      siguiente();
+    }, paso[0]);
+  };
+  let esperas = 0;
+  const empezar = () => {
+    if (document.getElementById("intro-veil") && esperas++ < 40) {
+      replicaPortadaTimer = setTimeout(empezar, 120);
+      return;
+    }
+    escena.classList.add("corre");
+    siguiente();
+  };
+  empezar();
+}
+function guionPortadaHtml(p, e) {
+  const nombre = escapeHtml(p.nombre), corto = escapeHtml(primerNombrePortada(p.nombre)), saludo = palabrasPortada(e.escena);
+  return {
+    palabras: saludo.n,
+    html: `<div class="pt-guion"><div class="pt-linea pt-pj"><span class="pt-quien">${nombre}</span><p aria-hidden="true">${saludo.html}</p><span class="sr-only">${escapeHtml(e.escena.replace(/\*/g, ""))}</span></div><div class="pt-linea tu"><p>${textoEscenaPortada(e.respuesta)}</p></div><div class="pt-turno"><div class="pt-escribe" aria-hidden="true"><span class="pt-puntos"><i></i><i></i><i></i></span>${corto} está escribiendo</div><div class="pt-linea pt-pj pt-replica espera"><span class="pt-quien">${nombre}</span><p>${textoEscenaPortada(e.replica)}</p></div></div></div>`
+  };
+}
+function pintarRepartoPortada() {
+  const fila = document.getElementById("auth-vitrina-fila");
+  if (!fila || !vitrinaPortada) return;
+  const html = vitrinaPortada.map((p, i) => `<button type="button" class="av-cara" data-i="${i}" style="--c:${colorPortada(p)}" aria-pressed="false" aria-label="${escapeHtml(p.nombre)}"><span class="av-foto">${fotoPortada(p)}</span><span class="av-nom" aria-hidden="true">${escapeHtml(primerNombrePortada(p.nombre))}</span></button>`).join("");
+  if (html !== repartoPortadaFirma) {
+    repartoPortadaFirma = html;
+    fila.innerHTML = html;
+  }
+  fila.querySelectorAll(".av-cara").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.i) === escenaPortada)));
+}
+function pintarDescripcionPortada() {
+  const desc = document.getElementById("pt-desc");
+  if (desc) desc.textContent = vitrinaPortada?.[escenaPortada]?.descripcion_corta || "";
+}
+function pintarRetratoPortada(p) {
+  const retrato = document.getElementById("pt-retrato");
+  if (!retrato) return;
+  document.getElementById("pt-arco").innerHTML = fotoPortada(p);
+  document.getElementById("pt-nombre").textContent = p.nombre;
+  pintarDescripcionPortada();
+  const pendiente = personajeCompartidoPendiente(), invitadoFuera = !eligioPortada && pendiente && !vitrinaPortada.some((x) => x.id === pendiente);
+  if (!invitadoFuera) document.getElementById("auth-start-btn").textContent = `Empezar con ${primerNombrePortada(p.nombre)}`;
+  retrato.hidden = false;
+}
+function elegirEscenaPortada(i) {
+  const escena = document.getElementById("pt-escena"), p = vitrinaPortada?.[i], e = p && ESCENAS_PORTADA[p.id];
+  if (!escena || !e) return;
+  escenaPortada = i;
+  escenaPortadaId = p.id;
+  const corto = escapeHtml(primerNombrePortada(p.nombre)), previo = escena.querySelector("#pt-respuesta")?.value || "", guion = guionPortadaHtml(p, e);
+  authScreen.style.setProperty("--pt-luz", colorPortada(p));
+  auraPortada(sanitizeImageUrl(p.avatar_url || ""));
+  pintarRepartoPortada();
+  pintarRetratoPortada(p);
+  escena.setAttribute("aria-label", `Ejemplo de chat con ${p.nombre}`);
+  const ideas = ideasPortada(p.id, e.respuesta).map((t) => `<button type="button" class="pt-idea" data-t="${escapeHtml(t)}">${textoEscenaPortada(t)}</button>`).join("");
+  escena.innerHTML = `${guion.html}<form class="pt-responde" id="pt-responde" autocomplete="off"><textarea id="pt-respuesta" rows="1" maxlength="600" placeholder="Responde a ${corto}…" aria-label="Tu respuesta a ${corto}"></textarea><button type="submit" class="pt-enviar" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>${ideas ? `<div class="pt-ideas">${ideas}</div>` : ""}`;
+  escena.hidden = false;
+  const caja = escena.querySelector("#pt-respuesta");
+  if (previo) {
+    caja.value = previo;
+    ajustarCajaPortada(caja);
+  }
+  secuenciaPortada(escena, guion.palabras);
+}
+function pintarVitrinaPortada(elegido) {
+  const caja = document.getElementById("auth-vitrina"), escena = document.getElementById("pt-escena"), retrato = document.getElementById("pt-retrato");
+  if (!caja || !escena || !retrato || currentUser || !vitrinaPortada?.length) return;
+  caja.hidden = false;
+  const buscar = (id) => vitrinaPortada.findIndex((p) => p.id === id);
+  let i = buscar(elegido);
+  if (i < 0) i = buscar(personajeCompartidoPendiente());
+  if (i < 0) i = buscar(ESCENA_PORTADA_INICIAL);
+  i = Math.max(0, i);
+  if (escena.childElementCount && vitrinaPortada[i].id === escenaPortadaId) {
+    escenaPortada = i;
+    escena.hidden = false;
+    retrato.hidden = false;
+    pintarRepartoPortada();
+    pintarDescripcionPortada();
+    return;
+  }
+  elegirEscenaPortada(i);
+}
+async function cargarVitrinaPortada() {
+  const caja = document.getElementById("auth-vitrina"), escena = document.getElementById("pt-escena"), retrato = document.getElementById("pt-retrato");
+  if (!caja || !escena || !retrato) return;
+  if (currentUser) {
+    caja.hidden = true;
+    escena.hidden = true;
+    retrato.hidden = true;
+    escena.innerHTML = "";
+    escenaPortada = -1;
+    escenaPortadaId = "";
+    return;
+  }
+  if (!vitrinaPortada) {
+    vitrinaPortada = Object.entries(ESCENAS_PORTADA).map(([id, e]) => ({ id, nombre: e.nombre, avatar_url: e.foto, theme_color: e.color, descripcion_corta: "" }));
+    pintarVitrinaPortada();
+    vitrinaPortadaCargando ||= (async () => {
+      if (typeof sbClient === "undefined" || !sbClient) return;
+      try {
+        const filas = await Promise.all(vitrinaPortada.map(async (p) => {
+          const { data, error } = await sbClient.rpc("personaje_compartido", { p_id: p.id });
+          if (error) throw error;
+          return data?.nombre ? { ...p, ...data } : null;
+        }));
+        const actual = escenaPortadaId, nuevas = filas.filter(Boolean);
+        if (!nuevas.length) return;
+        vitrinaPortada = nuevas;
+        pintarVitrinaPortada(actual);
+      } catch {
+      }
+    })();
+    return;
+  }
+  pintarVitrinaPortada(escenaPortadaId);
+}
+function guardarEleccionPortada(p) {
+  try {
+    localStorage.setItem(PERSONAJE_COMPARTIDO_KEY, JSON.stringify({ id: p.id, t: Date.now() }));
+  } catch {
+  }
+}
+async function abrirRegistroPortada(p) {
+  await mostrarInvitacionCompartida(p);
+  const etiqueta = document.querySelector("#auth-invitacion .auth-inv-etiqueta");
+  if (etiqueta) etiqueta.textContent = "Vas a empezar con";
+  abrirAcceso("register");
+}
+document.getElementById("auth-vitrina-fila")?.addEventListener("click", (e) => {
+  const b = e.target.closest(".av-cara"), i = b ? Number(b.dataset.i) : -1;
+  if (i < 0 || i === escenaPortada) return;
+  eligioPortada = true;
+  elegirEscenaPortada(i);
+});
+document.getElementById("auth-start-btn")?.addEventListener("click", async () => {
+  const p = vitrinaPortada?.[escenaPortada];
+  if (!p) return abrirAcceso("register");
+  const pendiente = personajeCompartidoPendiente();
+  if (!eligioPortada && pendiente && !vitrinaPortada.some((x) => x.id === pendiente)) {
+    await mostrarInvitacionCompartida();
+    return abrirAcceso("register");
+  }
+  guardarEleccionPortada(p);
+  await abrirRegistroPortada(p);
+});
+const escenaPortadaEl = document.getElementById("pt-escena");
+escenaPortadaEl?.addEventListener("input", (e) => {
+  if (e.target.id === "pt-respuesta") ajustarCajaPortada(e.target);
+});
+escenaPortadaEl?.addEventListener("keydown", (e) => {
+  if (e.target.id !== "pt-respuesta" || e.key !== "Enter" || e.shiftKey || e.isComposing || tecladoTactil.matches) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
+escenaPortadaEl?.addEventListener("focusin", (e) => {
+  if (e.target.id === "pt-respuesta") terminarSecuenciaPortada();
+});
+escenaPortadaEl?.addEventListener("click", (e) => {
+  const idea = e.target.closest(".pt-idea"), caja = escenaPortadaEl.querySelector("#pt-respuesta");
+  if (!idea || !caja) return;
+  terminarSecuenciaPortada();
+  caja.value = idea.dataset.t;
+  ajustarCajaPortada(caja);
+  caja.focus();
+  caja.setSelectionRange(caja.value.length, caja.value.length);
+});
+escenaPortadaEl?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const p = vitrinaPortada?.[escenaPortada], caja = escenaPortadaEl.querySelector("#pt-respuesta"), guion = escenaPortadaEl.querySelector(".pt-guion"), texto = (caja?.value || "").trim().slice(0, 600);
+  if (!p || !guion || !texto) return;
+  terminarSecuenciaPortada();
+  guion.querySelectorAll(".tuya, .pt-espera").forEach((n) => n.remove());
+  guion.insertAdjacentHTML("beforeend", `<div class="pt-linea tu tuya aparece"><p>${textoEscenaPortada(texto)}</p></div><p class="pt-espera">${escapeHtml(primerNombrePortada(p.nombre))} te responderá cuando entres.</p>`);
+  try {
+    localStorage.setItem(RESPUESTA_PORTADA_KEY, JSON.stringify({ id: p.id, texto, t: Date.now() }));
+  } catch {
+  }
+  eligioPortada = true;
+  guardarEleccionPortada(p);
+  caja.value = "";
+  ajustarCajaPortada(caja);
+  await abrirRegistroPortada(p);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && authScreen.classList.contains("visible") && !authScreen.classList.contains("guest-welcome") && !document.querySelector(".modal-overlay.visible")) document.getElementById("auth-volver-btn")?.click();
+});
+authScreen.addEventListener("click", (e) => {
+  if (e.target === authScreen && !authScreen.classList.contains("guest-welcome") && window.matchMedia("(max-width: 959px)").matches) document.getElementById("auth-volver-btn")?.click();
 });
 document.querySelectorAll(".auth-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
@@ -390,7 +747,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("login-email").value, password = document.getElementById("login-password").value, msgEl = document.getElementById("login-message"), btn = e.target.querySelector("button[type=submit]");
   btn.disabled = true;
-  btn.textContent = "Iniciando...";
+  btn.textContent = "Entrando…";
   msgEl.className = "form-message";
   try {
     const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
@@ -401,7 +758,8 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       msgEl.className = "form-message error";
       msgEl.textContent = traducirErrorClave(error);
       btn.disabled = false;
-      btn.textContent = "Iniciar Sesión";
+      btn.textContent = "Entrar";
+      if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || "")) return mostrarConfirmarCorreo(email, false);
     } else {
       currentUser = data.user;
       const perfilPromise = cargarPerfilYRol();
@@ -429,7 +787,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     msgEl.className = "form-message error";
     msgEl.textContent = "Error de conexión. Intenta de nuevo.";
     btn.disabled = false;
-    btn.textContent = "Iniciar Sesión";
+    btn.textContent = "Entrar";
   }
 });
 document.getElementById("register-form").addEventListener("submit", async (e) => {
@@ -441,6 +799,13 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
     shakeElement(document.getElementById("register-confirm"));
     msgEl.className = "form-message error";
     msgEl.textContent = "Las contraseñas no coinciden";
+    return;
+  }
+  if (!claveCumpleRequisitos(password)) {
+    playErrorSound();
+    shakeElement(document.getElementById("register-password"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
     return;
   }
   const edad13 = document.getElementById("register-edad13"), edad18 = document.getElementById("register-edad18");
@@ -463,13 +828,13 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
       msgEl.className = "form-message error";
       msgEl.textContent = traducirErrorClave(error);
       btn.disabled = false;
-      btn.textContent = "Crear Cuenta";
+      btn.textContent = "Crear cuenta";
     } else {
-      msgEl.className = "form-message success";
-      msgEl.textContent = "¡Cuenta creada! Revisa tu correo si es necesario.";
       btn.disabled = false;
-      btn.textContent = "Crear Cuenta";
-      setTimeout(() => document.querySelector('[data-tab="login"]').click(), 2e3);
+      btn.textContent = "Crear cuenta";
+      document.getElementById("register-password").value = "";
+      document.getElementById("register-confirm").value = "";
+      mostrarConfirmarCorreo(email.trim(), true);
     }
   } catch (err) {
     playErrorSound();
@@ -478,7 +843,7 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
     msgEl.className = "form-message error";
     msgEl.textContent = "Error de conexión";
     btn.disabled = false;
-    btn.textContent = "Crear Cuenta";
+    btn.textContent = "Crear cuenta";
   }
 });
 document.getElementById("logout-btn").addEventListener("click", () => {

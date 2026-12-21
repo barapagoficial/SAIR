@@ -379,10 +379,10 @@ async function renderAnuncios() {
     const anuncios = await fetchWithRetry(() => listarAnuncios());
     CACHE.anuncios = anuncios;
     CACHE.cacheTime.anuncios = Date.now();
-    renderAnunciosContent(anuncios);
+    if (currentView === "announcements") renderAnunciosContent(anuncios);
   } catch (err) {
     console.error("Error en renderAnuncios:", err);
-    container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar anuncios</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-anuncios">🔄 Reintentar</button></div>`;
+    if (currentView === "announcements") container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar anuncios</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-anuncios">🔄 Reintentar</button></div>`;
   } finally {
     LOADING.anuncios = false;
   }
@@ -1459,7 +1459,7 @@ document.addEventListener("keydown", (e) => {
   }
 }, true);
 const VISTAS_DASHBOARD = {
-  "my-characters": { titulo: "Tus personajes", pintar: () => renderCharacters() },
+  "my-characters": { titulo: "Personajes", pintar: () => renderCharacters() },
   "community": { titulo: "Comunidad", pintar: () => renderCharacters() },
   "announcements": { titulo: "Anuncios", pintar: () => renderAnuncios() },
   "mis-chats": { titulo: "Mis chats", pintar: () => renderMisChats() },
@@ -1847,6 +1847,42 @@ chatNewBtn.addEventListener("click", async () => {
     chatNewBtn.disabled = false;
   }
 });
+async function crearChatDesdePortada(personajeId, texto) {
+  if (chatNewBtn.dataset.creando || !currentCharacter) return;
+  chatNewBtn.dataset.creando = "1";
+  chatNewBtn.disabled = true;
+  try {
+    const nuevoId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), guion = ESCENAS_PORTADA[personajeId];
+    let historialInicial = [];
+    if (currentCharacter.saludo) {
+      historialInicial = [{ id: nuevoId(), rol: "assistant", contenido: currentCharacter.saludo }];
+      if (guion) historialInicial.push({ id: nuevoId(), rol: "user", contenido: guion.respuesta }, { id: nuevoId(), rol: "assistant", contenido: guion.replica });
+    }
+    const modoAnterior = leerModoChat();
+    const chat = await crearNuevoChat(personajeId);
+    guardarModoChat(chat.id, modoAnterior);
+    await Promise.all([
+      historialInicial.length ? ejecutarConRefresh(() => reemplazarHistorialNormalizado(chat.id, historialInicial)) : null,
+      heredarNotasRol(personajeId, chat.id)
+    ]);
+    if (currentCharacter?.id !== personajeId) return;
+    chatsCache = [chat, ...chatsCache.filter((c) => c.id !== chat.id)];
+    pintarListaChats();
+    if (window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.remove("open");
+    await seleccionarChat(chat.id, { historialConocido: historialInicial });
+    chatInput.value = texto;
+    chatInput.style.height = "auto";
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
+    actualizarEstadoBotonEnviar();
+    guardarBorradorDe(chat.id, texto);
+    showToast(`Tu respuesta a ${String(currentCharacter.nombre || "").trim().split(/\s+/)[0]} está lista. Envíala cuando quieras.`);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    delete chatNewBtn.dataset.creando;
+    chatNewBtn.disabled = false;
+  }
+}
 document.getElementById("chat-back-btn").addEventListener("click", () => {
   guardarBorradorAhora();
   detenerLectura();

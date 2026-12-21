@@ -4,6 +4,7 @@ const politicasModal = document.getElementById("politicas-modal");
 function verificarPoliticas() {
   if (!currentUser) return;
   const aceptadas = localStorage.getItem(POLITICAS_ACEPTADAS_KEY) === POLITICAS_VERSION;
+  politicasModal.querySelector(".politicas-modal").classList.remove("solo-lectura");
   if (!aceptadas) {
     politicasModal.classList.add("visible");
     politicasModal._preventClose = true;
@@ -86,6 +87,7 @@ document.querySelectorAll(".politicas-tab").forEach((t) => t.addEventListener("c
 function abrirPoliticas(cual = "privacidad") {
   mostrarPestanaPoliticas(cual);
   const modal = document.getElementById("politicas-modal");
+  modal.querySelector(".politicas-modal").classList.toggle("solo-lectura", !currentUser);
   modal._preventClose = false;
   modal.classList.add("visible");
   modal.addEventListener("click", function handler(e) {
@@ -97,6 +99,7 @@ function abrirPoliticas(cual = "privacidad") {
   }, { once: true });
 }
 document.getElementById("btn-ver-politicas").addEventListener("click", () => abrirPoliticas());
+document.getElementById("btn-cerrar-politicas")?.addEventListener("click", () => politicasModal.classList.remove("visible"));
 function prosaHtml(texto) {
   return String(texto || "").trim().split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${renderMarkdown(p)}</p>`).join("");
 }

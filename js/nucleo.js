@@ -412,6 +412,7 @@ document.addEventListener("click", (e) => {
   else if (accion === "reintentar-anuncios") renderAnuncios();
   else if (accion === "reintentar-personajes") renderCharacters();
   else if (accion === "nuevo-personaje") document.getElementById("btn-nuevo-personaje")?.click();
+  else if (accion === "abrir-politicas") abrirPoliticas(b.dataset.politica === "terminos" ? "terminos" : "privacidad");
 });
 function hexToRgba(hex, alpha) {
   if (!hex) return "rgba(255,77,143,0.35)";
@@ -580,25 +581,29 @@ function geminiUrl(model, stream = false) {
   const qs = stream ? "?alt=sse" : "";
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${action}${qs}`;
 }
-const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"];
+const GEMINI_MODELS = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_MODELOS_RENOMBRADOS = { "gemini-3.5-flash": "gemini-3.6-flash", "gemini-3.7-flash": "gemini-3.8-flash" };
+function modeloGuardadoVigente(model) {
+  return GEMINI_MODELOS_RENOMBRADOS[model] || model;
+}
 function getGeminiModel() {
-  const saved = localStorage.getItem(CONFIG.LS.GEMINI_MODEL);
-  return GEMINI_MODELS.includes(saved) ? saved : "gemini-3.5-flash";
+  const saved = modeloGuardadoVigente(localStorage.getItem(CONFIG.LS.GEMINI_MODEL));
+  return GEMINI_MODELS.includes(saved) ? saved : "gemini-3.6-flash";
 }
 function setGeminiModel(model) {
-  const safe = GEMINI_MODELS.includes(model) ? model : "gemini-3.5-flash";
+  const safe = GEMINI_MODELS.includes(model) ? model : "gemini-3.6-flash";
   localStorage.setItem(CONFIG.LS.GEMINI_MODEL, safe);
   return safe;
 }
 function etiquetaModelo(model) {
-  const m = String(model || "gemini-3.5-flash").replace(/^gemini-/, "");
+  const m = String(model || "gemini-3.6-flash").replace(/^gemini-/, "");
   return "Gemini " + m.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 const DEFAULT_SUMMARY_MODEL = "gemini-3.8-flash";
 function getSummaryModel() {
-  let saved = localStorage.getItem(CONFIG.LS.GEMINI_SUMMARY_MODEL);
+  let saved = modeloGuardadoVigente(localStorage.getItem(CONFIG.LS.GEMINI_SUMMARY_MODEL));
   if (!saved) {
-    const viejo = localStorage.getItem("undefined");
+    const viejo = modeloGuardadoVigente(localStorage.getItem("undefined"));
     if (GEMINI_MODELS.includes(viejo)) {
       saved = viejo;
       try {
@@ -642,7 +647,7 @@ function getSafetySettings(intensidad = "suave") {
     { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold }
   ];
 }
-const GEMINI_MODELOS_RESPALDO = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
+const GEMINI_MODELOS_RESPALDO = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 const CATEGORIAS_SEGURIDAD = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"];
 const SISTEMA_NEUTRO = "Eres un asistente que analiza y redacta textos con precisión, siguiendo exactamente las instrucciones del usuario.";
 let diagnosticoGemini = [];
@@ -2002,9 +2007,10 @@ document.querySelectorAll(".theme-option").forEach((opt) => {
     showToast(`Tema ${opt.dataset.themeValue === "dark" ? "oscuro" : "claro"} activado`);
   });
 });
-document.getElementById("toggle-api-key").addEventListener("click", () => {
+document.getElementById("toggle-api-key").addEventListener("click", (e) => {
   const input = document.getElementById("gemini-api-key");
   input.type = input.type === "password" ? "text" : "password";
+  e.currentTarget.setAttribute("aria-pressed", String(input.type !== "password"));
 });
 document.getElementById("clear-api-key").addEventListener("click", async () => {
   if (getGeminiKey() && await confirmarSAIR("¿Eliminar tu API Key?", "Se borran tu API Key y los modelos elegidos de este dispositivo. Podrás volver a ponerla cuando quieras.", { aceptar: "Eliminar", peligro: true })) {

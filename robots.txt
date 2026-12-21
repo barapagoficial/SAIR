@@ -1,4 +1,4 @@
-# SAIR4 — la app es pública, pero no queremos indexar conversaciones.
+# SAIR — la app es pública, pero no queremos indexar conversaciones.
 User-agent: *
 Allow: /$
 Allow: /index.html

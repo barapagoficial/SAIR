@@ -185,6 +185,16 @@ async function compartirPersonaje(id, nombre) {
   }
 }
 const PERSONAJE_COMPARTIDO_KEY = "sair1_personaje_compartido", PERSONAJE_COMPARTIDO_DURA = 7 * 864e5;
+const RESPUESTA_PORTADA_KEY = "sair1_portada_respuesta";
+function respuestaPortadaPendiente(id) {
+  try {
+    const d = JSON.parse(localStorage.getItem(RESPUESTA_PORTADA_KEY) || "null");
+    if (d && d.id === id && typeof d.texto === "string" && d.texto.trim() && Date.now() - d.t < PERSONAJE_COMPARTIDO_DURA) return { texto: d.texto.trim() };
+    if (d) localStorage.removeItem(RESPUESTA_PORTADA_KEY);
+  } catch {
+  }
+  return null;
+}
 function personajeCompartidoPendiente() {
   try {
     const d = JSON.parse(localStorage.getItem(PERSONAJE_COMPARTIDO_KEY) || "null");
@@ -206,11 +216,11 @@ function personajeCompartidoPendiente() {
   } catch {
   }
 })();
-async function mostrarInvitacionCompartida() {
+async function mostrarInvitacionCompartida(datos) {
   const id = personajeCompartidoPendiente(), zona = document.getElementById("auth-invitacion");
   if (!id || !zona || typeof sbClient === "undefined") return;
   try {
-    const { data, error } = await sbClient.rpc("personaje_compartido", { p_id: id });
+    const { data, error } = datos?.id === id ? { data: datos } : await sbClient.rpc("personaje_compartido", { p_id: id });
     if (error || !data?.nombre) return;
     if (typeof currentUser !== "undefined" && currentUser) return;
     const nombre = escapeHtml(data.nombre), img = sanitizeImageUrl(data.avatar_url || "");
@@ -220,7 +230,7 @@ async function mostrarInvitacionCompartida() {
     zona.innerHTML = `<div class="auth-inv-avatar">${avatar}</div><div class="auth-inv-cuerpo"><span class="auth-inv-etiqueta">Te invitaron a rolear con</span><strong class="auth-inv-nombre">${nombre}</strong>${data.descripcion_corta ? `<p class="auth-inv-desc">${escapeHtml(data.descripcion_corta)}</p>` : ""}</div>`;
     zona.hidden = false;
     const btn = document.getElementById("auth-start-btn");
-    if (btn) btn.textContent = `Chatear con ${data.nombre.length > 22 ? data.nombre.slice(0, 21) + "…" : data.nombre}`;
+    if (btn && !ESCENAS_PORTADA[id]) btn.textContent = `Chatear con ${data.nombre.length > 22 ? data.nombre.slice(0, 21) + "…" : data.nombre}`;
     zona.dataset.nombre = data.nombre;
     const sub = document.querySelector("#auth-screen .auth-subtitle");
     if (sub) sub.textContent = `Crea tu cuenta gratis o inicia sesión para chatear con ${data.nombre}`;
@@ -228,20 +238,27 @@ async function mostrarInvitacionCompartida() {
   }
 }
 async function abrirPersonajeCompartidoPendiente() {
-  const id = personajeCompartidoPendiente();
+  const id = personajeCompartidoPendiente(), respuesta = id ? respuestaPortadaPendiente(id) : null;
   try {
     localStorage.removeItem(PERSONAJE_COMPARTIDO_KEY);
   } catch {
   }
   const zona = document.getElementById("auth-invitacion");
   if (zona) zona.hidden = true;
-  if (!id || !currentUser) return false;
+  if (!currentUser) return false;
   try {
+    if (!id) return false;
     await abrirChatConPersonaje(id);
+    if (respuesta && currentCharacter?.id === id && !chatsCache.length) await crearChatDesdePortada(id, respuesta.texto);
     return true;
   } catch {
     showToast("Ese personaje ya no existe o dejó de ser público", "error");
     return false;
+  } finally {
+    try {
+      localStorage.removeItem(RESPUESTA_PORTADA_KEY);
+    } catch {
+    }
   }
 }
 async function obtenerPersonaje(id) {
@@ -844,6 +861,7 @@ async function renderCharacters() {
     return;
   }
   LOADING[cacheKey] = true;
+  const vistaInicial = currentView;
   container.innerHTML = `<div style="max-width:1280px;margin:0 auto"><div style="margin-bottom:1.5rem;"><div class="skeleton-line short" style="height:24px;"></div></div><div class="characters-grid">${Array(6).fill(0).map(() => `<div class="skeleton-card"><div class="skeleton-avatar"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div><div class="skeleton-line"></div></div>`).join("")}</div></div>`;
   try {
     let personajes, esComunidad = false;
@@ -854,10 +872,10 @@ async function renderCharacters() {
     }
     CACHE[cacheKey] = personajes;
     CACHE.cacheTime[cacheKey] = Date.now();
-    renderCharactersGrid(personajes, esComunidad);
+    if (currentView === vistaInicial) renderCharactersGrid(personajes, esComunidad);
   } catch (err) {
     console.error("Error en renderCharacters:", err);
-    container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-personajes">🔄 Reintentar</button></div>`;
+    if (currentView === vistaInicial) container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-personajes">🔄 Reintentar</button></div>`;
   } finally {
     LOADING[cacheKey] = false;
   }
