@@ -545,7 +545,7 @@ document.getElementById("chat-messages").addEventListener("click", async (e) => 
   const btnRegen = e.target.closest(".btn-regenerate");
   if (btnRegen) {
     const mensajeId = btnRegen.dataset.mensajeId, bubble = btnRegen.closest(".message-bubble");
-    if (mensajeId && bubble) regenerarRespuesta(mensajeId, bubble);
+    if (mensajeId && bubble) alternarCuadroGiro(bubble, mensajeId);
     return;
   }
   const btnCopy = e.target.closest(".btn-copy");
@@ -591,8 +591,8 @@ async function confirmarCorteChat(origen, titulo, cuantos, aceptar) {
   if (!await confirmarSAIR(titulo, texto, { aceptar, peligro: true }) || currentChatId !== origen.chatId || isStreaming) return null;
   return empezarGeneracion();
 }
-async function regenerarRespuesta(mensajeId, bubbleElement) {
-  if (currentGrupo) return regenerarMensajeGrupo(mensajeId, bubbleElement);
+async function regenerarRespuesta(mensajeId, bubbleElement, { giro = "", cortes = 0 } = {}) {
+  if (currentGrupo) return regenerarMensajeGrupo(mensajeId, bubbleElement, { giro, cortes });
   if (isStreaming) {
     showToast("Espera a que termine la respuesta actual", "error");
     return;
@@ -615,11 +615,12 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       showToast(`Esta respuesta ya tiene ${MAX_VARIANTES} versiones. Elige una o edita tu mensaje`, "error");
       return;
     }
-    if (!modoVariante) {
+    if (!modoVariante && cortes !== mensajes.length - idx - 1) {
       const sigue = await confirmarCorteChat(origen, "¿Regenerar esta respuesta?", mensajes.length - idx - 1, "Regenerar");
       if (!sigue) return;
       origen = sigue;
     }
+    if (giro) origen.giro = { texto: giro, descartada: contenidoVariante(objetivo) };
     historialOriginal = copiarHistorial(mensajes);
     const cortados = mensajes.slice(idx).map((m) => String(m.id));
     excluirFijadosDe(origen, modoVariante ? [String(mensajeId)] : cortados);
@@ -664,6 +665,7 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
       const historialFinal = [...necesitaActualizacion ? historialGuardar || historialProcesado : historialBase, nuevoMensaje];
       await actualizarHistorialChat(origen.chatId, historialFinal);
       ajustarFijadosTrasCorte(cortados, { [String(mensajeId)]: { id: nuevoMensaje.id, texto: textoCompleto.trim() } }, origen.chatId);
+      recordarGiro(nuevoMensaje.id, giro);
       if (!origenEnVista(origen)) {
         marcarRespuestaIncompleta(nuevoMensaje.id);
         await cerrarFueraDeVista(origen, "✅ Respuesta regenerada en el otro chat");
@@ -677,7 +679,7 @@ async function regenerarRespuesta(mensajeId, bubbleElement) {
     }
   } catch (err) {
     if (await restaurarTrasFallo(origen, err, historialOriginal, "regenerar")) return;
-    if (esErrorRateLimit(err) && currentChatId === origen.chatId) mostrarErrorRateLimit(null, err.message, "regenerate", { mensajeId, bubbleElement: document.querySelector(`[data-mensaje-id="${mensajeId}"]`) });
+    if (esErrorRateLimit(err) && currentChatId === origen.chatId) mostrarErrorRateLimit(null, err.message, "regenerate", { mensajeId, giro, cortes, bubbleElement: document.querySelector(`[data-mensaje-id="${mensajeId}"]`) });
     else showToast(`❌ ${err.message}`, "error");
   } finally {
     finalizarGeneracionUI(origen);
@@ -942,4 +944,108 @@ document.getElementById("fijados-lista")?.addEventListener("click", async (e) =>
       b.classList.add("fijado-destello");
     }
   }
+});
+const GIRO_MAX_PALABRAS = 40;
+const GIRO_IDEAS = [["Más corta", "Más corta y directa."], ["Menos drama", "Menos dramático, más natural."], ["Otro rumbo", "Que pase algo inesperado que cambie la escena."]];
+const girosRecordados = new Map();
+function recordarGiro(mensajeId, texto) {
+  if (texto) girosRecordados.set(String(mensajeId), texto);
+  else girosRecordados.delete(String(mensajeId));
+}
+function cerrarCuadroGiro() {
+  const cuadro = document.querySelector("#chat-messages .giro");
+  if (!cuadro) return;
+  cuadro.closest(".message-bubble")?.classList.remove("con-giro");
+  cuadro.remove();
+}
+function alternarCuadroGiro(bubble, mensajeId) {
+  if (bubble.querySelector(".giro")) {
+    cerrarCuadroGiro();
+    return;
+  }
+  if (isStreaming) {
+    showToast("Espera a que termine la respuesta actual", "error");
+    return;
+  }
+  if (!(currentGrupo ? exigirCRGrupo() : exigirIA())) return;
+  const visibles = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
+  const idx = visibles.findIndex((m) => String(m.id) === String(mensajeId));
+  if (idx === 0 && !currentGrupo) {
+    showToast("El saludo no se puede regenerar", "error");
+    return;
+  }
+  const cortes = idx < 0 ? 0 : visibles.length - idx - 1;
+  if (idx >= 0 && !cortes && variantesDe(visibles[idx]).length >= MAX_VARIANTES) {
+    showToast(`Esta respuesta ya tiene ${MAX_VARIANTES} versiones. Elige una o edita tu mensaje`, "error");
+    return;
+  }
+  cerrarCuadroGiro();
+  const cuadro = document.createElement("form");
+  cuadro.className = "giro";
+  cuadro.dataset.mensajeId = mensajeId;
+  cuadro.dataset.cortes = cortes;
+  const aviso = cortes ? `<p class="giro-aviso">${cortes === 1 ? "El mensaje que viene después se borra" : `Los ${cortes} mensajes que vienen después se borran`}, porque la historia cambia desde aquí.</p>` : "";
+  cuadro.innerHTML = `<label class="giro-titulo" for="giro-texto">¿Cómo quieres que responda?</label><textarea id="giro-texto" class="giro-texto" rows="2" maxlength="400" placeholder="Opcional. Déjalo vacío para solo regenerar." aria-describedby="giro-cuenta"></textarea><div class="giro-ideas">${GIRO_IDEAS.map(([nombre], i) => `<button type="button" class="giro-idea" data-idea="${i}">${nombre}</button>`).join("")}</div>${aviso}<div class="giro-pie"><span class="giro-cuenta" id="giro-cuenta"></span><button type="button" class="giro-cancelar">Cancelar</button><button type="submit" class="giro-enviar">Regenerar</button></div>`;
+  bubble.appendChild(cuadro);
+  bubble.classList.add("con-giro");
+  const campo = cuadro.querySelector(".giro-texto");
+  campo.value = girosRecordados.get(String(mensajeId)) || "";
+  pintarCuadroGiro(cuadro);
+  if (!tecladoTactil.matches) campo.focus({ preventScroll: true });
+  cuadro.scrollIntoView({ block: "nearest" });
+}
+function pintarCuadroGiro(cuadro) {
+  const campo = cuadro.querySelector(".giro-texto"), palabras = contarPalabrasTurno(campo.value), pasado = palabras > GIRO_MAX_PALABRAS;
+  const cuenta = cuadro.querySelector(".giro-cuenta");
+  cuenta.textContent = `${palabras}/${GIRO_MAX_PALABRAS} palabras`;
+  cuenta.classList.toggle("pasado", pasado);
+  campo.setAttribute("aria-invalid", String(pasado));
+  cuadro.querySelector(".giro-enviar").disabled = pasado;
+  campo.style.height = "auto";
+  campo.style.height = `${Math.min(campo.scrollHeight + 2, 160)}px`;
+}
+function enviarCuadroGiro(cuadro) {
+  const campo = cuadro.querySelector(".giro-texto"), giro = campo.value.replace(/\s+/g, " ").trim();
+  if (isStreaming || contarPalabrasTurno(giro) > GIRO_MAX_PALABRAS) return;
+  const mensajeId = cuadro.dataset.mensajeId, cortes = Number(cuadro.dataset.cortes) || 0, bubble = cuadro.closest(".message-bubble");
+  recordarGiro(mensajeId, giro);
+  cerrarCuadroGiro();
+  regenerarRespuesta(mensajeId, bubble, { giro, cortes });
+}
+document.getElementById("chat-messages").addEventListener("input", (e) => {
+  const cuadro = e.target.closest(".giro");
+  if (cuadro) pintarCuadroGiro(cuadro);
+});
+document.getElementById("chat-messages").addEventListener("submit", (e) => {
+  const cuadro = e.target.closest(".giro");
+  if (!cuadro) return;
+  e.preventDefault();
+  enviarCuadroGiro(cuadro);
+});
+document.getElementById("chat-messages").addEventListener("keydown", (e) => {
+  const cuadro = e.target.closest(".giro");
+  if (!cuadro || e.isComposing) return;
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    const bubble = cuadro.closest(".message-bubble");
+    cerrarCuadroGiro();
+    bubble?.querySelector(".btn-regenerate")?.focus({ preventScroll: true });
+  } else if (e.key === "Enter" && !e.shiftKey && !tecladoTactil.matches && e.target.matches(".giro-texto")) {
+    e.preventDefault();
+    enviarCuadroGiro(cuadro);
+  }
+});
+document.getElementById("chat-messages").addEventListener("click", (e) => {
+  const cuadro = e.target.closest(".giro");
+  if (!cuadro) return;
+  if (e.target.closest(".giro-cancelar")) {
+    cerrarCuadroGiro();
+    return;
+  }
+  const idea = e.target.closest(".giro-idea");
+  if (!idea) return;
+  const campo = cuadro.querySelector(".giro-texto"), texto = GIRO_IDEAS[idea.dataset.idea][1];
+  if (!campo.value.includes(texto)) campo.value = `${campo.value.trim()} ${texto}`.trim();
+  pintarCuadroGiro(cuadro);
+  if (!tecladoTactil.matches) campo.focus({ preventScroll: true });
 });

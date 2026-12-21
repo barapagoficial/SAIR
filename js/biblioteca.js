@@ -5,7 +5,6 @@ const BIBLIOTECA = {
 };
 const BIBLIOTECA_TIPOS = {
   avatar: { titulo: "Elige tu foto de perfil", carpeta: "fotos", owner: "foto-", forma: "circulo" },
-  fondo: { titulo: "Elige tu fondo", carpeta: "banners", owner: "banner-", forma: "banner" },
   personaje: { titulo: "Elige la foto del personaje", carpeta: "fotos", owner: "foto-", forma: "cuadro" }
 };
 const BIBLIOTECA_RUTA = /^biblioteca\/(fotos|perfiles|banners|personajes|owner)\/[a-z0-9-]+\.(webp|gif|png|jpg)$/;

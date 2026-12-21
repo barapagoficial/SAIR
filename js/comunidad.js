@@ -452,7 +452,7 @@ function renderAnunciosContent(anuncios) {
       const foto = sanitizeImageUrl(u.avatar_url), ico = btn.querySelector(".anuncio-ico");
       if (foto) {
         ico.classList.add("con-foto");
-        ico.innerHTML = `<img src="${escapeHtml(foto)}" alt="" loading="lazy" style="object-position:${Number(u.avatar_pos_x) || 50}% ${Number(u.avatar_pos_y) || 50}%">`;
+        ico.innerHTML = `<img src="${escapeHtml(foto)}" alt="" loading="lazy" style="object-position:${posImagen(u.avatar_pos_x)}% ${posImagen(u.avatar_pos_y)}%">`;
       }
       const rango = RANGOS_SAIR[u.rol], badge = btn.querySelector(".anuncio-rango");
       if (rango) {
@@ -1008,9 +1008,9 @@ function mostrarPerfilPublico(user) {
   description.className = `public-profile-description${user.descripcion ? "" : " public-profile-empty"}`;
   avatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
   avatar.style.transform = "none";
-  if (safeAvatar) avatar.querySelector("img").style.objectPosition = `${Number(user.avatar_pos_x) || 50}% ${Number(user.avatar_pos_y) || 50}%`;
+  if (safeAvatar) avatar.querySelector("img").style.objectPosition = `${posImagen(user.avatar_pos_x)}% ${posImagen(user.avatar_pos_y)}%`;
   cover.style.backgroundImage = safeCover ? `url("${safeCover.replace(/"/g, "%22")}")` : "";
-  cover.style.backgroundPosition = `${Number(user.fondo_pos_x) || 50}% ${Number(user.fondo_pos_y) || 50}%`;
+  cover.style.backgroundPosition = `${posImagen(user.fondo_pos_x)}% ${posImagen(user.fondo_pos_y)}%`;
   cargarPersonajesDePerfil(user);
   openModal("public-profile-modal");
 }
@@ -1051,10 +1051,6 @@ async function abrirPerfilBuscado(username) {
     if (!error && data) mostrarPerfilPublico({ ...data, rol: "user" });
   }
 }
-document.getElementById("user-badge").addEventListener("click", () => {
-  const description = document.getElementById("profile-description");
-  if (description) description.value = userDescription || "";
-});
 const personasEstado = { q: "", peticion: 0 };
 const ICONO_BUSCAR_PERSONAS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
 function renderPersonas() {
@@ -1111,8 +1107,8 @@ function renderPersonasResultados(personas, term) {
     const desc = u.descripcion ? escapeHtml(u.descripcion) : "Sin descripción todavía.";
     const desde = u.creado_en ? fmt.format(new Date(u.creado_en)) : "";
     const personajes = u.publicos ? `${u.publicos} ${u.publicos === 1 ? "personaje público" : "personajes públicos"}` : "Sin personajes públicos";
-    const avatarHtml = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" style="object-position:${Number(u.avatar_pos_x) || 50}% ${Number(u.avatar_pos_y) || 50}%">` : escapeHtml((u.username || "U").charAt(0).toUpperCase());
-    const banner = fondo ? `background-image:url(&quot;${escapeHtml(fondo).replace(/"/g, "%22")}&quot;);background-position:${Number(u.fondo_pos_x) || 50}% ${Number(u.fondo_pos_y) || 50}%` : "";
+    const avatarHtml = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" style="object-position:${posImagen(u.avatar_pos_x)}% ${posImagen(u.avatar_pos_y)}%">` : escapeHtml((u.username || "U").charAt(0).toUpperCase());
+    const banner = fondo ? `background-image:url(&quot;${escapeHtml(fondo).replace(/"/g, "%22")}&quot;);background-position:${posImagen(u.fondo_pos_x)}% ${posImagen(u.fondo_pos_y)}%` : "";
     return `<button type="button" class="persona-card" data-username="${nombre}" style="animation-delay:${Math.min(i, 8) * 35}ms" aria-label="Ver el perfil de ${nombre}"><span class="persona-banner" style="${banner}"></span><span class="persona-avatar">${avatarHtml}</span><span class="persona-nombre">${nombre}${esOwner ? '<span class="persona-owner">Owner</span>' : ""}</span><span class="persona-desc${u.descripcion ? "" : " vacio"}">${desc}</span><span class="persona-meta"><span>🎭 ${personajes}</span>${desde ? `<span>Desde ${escapeHtml(desde)}</span>` : ""}</span></button>`;
   }).join("");
 }
@@ -1433,7 +1429,7 @@ document.getElementById("menu-principal")?.addEventListener("click", (e) => {
   } else if (e.target.closest(".mp-historia")) {
     cerrarMenuPrincipal(false);
     abrirHistoria(e.target.closest(".mp-historia").dataset);
-  } else if (e.target.closest("#logout-btn")) cerrarMenuPrincipal(false);
+  }
 });
 document.getElementById("menu-principal-fondo")?.addEventListener("click", () => cerrarMenuPrincipal());
 document.addEventListener("keydown", (e) => {
@@ -2213,8 +2209,8 @@ function mostrarErrorRateLimit(bubble, errorMessage, actionType, actionData) {
     if (window._rateLimitBubble) delete window._rateLimitBubble;
     if (pendingAction === "send") reintentarRespuestaAsistente(pendingData.bubbleIA, pendingData.text);
     else if (pendingAction === "regenerate") {
-      const { mensajeId, bubbleElement } = pendingData;
-      regenerarRespuesta(mensajeId, bubbleElement);
+      const { mensajeId, bubbleElement, giro, cortes } = pendingData;
+      regenerarRespuesta(mensajeId, bubbleElement, { giro, cortes });
     }
     pendingAction = null;
     pendingData = null;

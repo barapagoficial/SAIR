@@ -714,7 +714,6 @@ if (chatMoreBtn && chatExtraPopover) {
   });
 }
 document.getElementById("btn-ajustes-rol")?.addEventListener("click", () => abrirAjustesRol());
-document.getElementById("btn-ajustes-salir")?.addEventListener("click", () => document.getElementById("logout-btn")?.click());
 document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
   closeModal("settings-modal");
   if (typeof abrirModalClave === "function") abrirModalClave("cambiar");

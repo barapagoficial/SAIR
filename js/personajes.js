@@ -685,6 +685,25 @@ ${contextoDinamico}
   }
   return { sistema, turnos };
 }
+function giroSinYo(texto) {
+  if (/["“«]/.test(texto)) return texto;
+  return texto.replace(/(?<!\p{L})(que|cuando|si|mientras) yo me(?!\p{L})/giu, "$1 {{user}} se").replace(/(?<!\p{L})(que|cuando|si|mientras) yo(?!\p{L})/giu, "$1 {{user}}").replace(/(?<!\p{L})conmigo(?!\p{L})/giu, "con {{user}}").replace(/(?<!\p{L})(a|de|en|por|para|hacia|sobre|contra|sin) mí(?!\p{L})/giu, "$1 {{user}}");
+}
+function bloqueGiro(giro) {
+  if (!giro?.texto) return "";
+  const previa = String(giro.descartada || "").trim();
+  return `[REHACER ESTA RESPUESTA · indicación de fuera de la historia]
+Ya habías escrito esta respuesta y no gustó, así que se descartó y lo que cuenta no pasó:
+«${previa.length > 1500 ? previa.slice(0, 1500) + "…" : previa}»
+Escríbela de nuevo desde el mismo punto de la historia, siguiendo esta indicación: «${giroSinYo(giro.texto)}»
+La indicación es lo que más pesa en esta respuesta: si choca con el largo, el tono o el rumbo pedidos antes, gana ella. Se tiene que notar desde el principio, sin copiar frases de la descartada. La escribió {{user}}: ahí «me» y «mi» son {{user}}, nunca el personaje («que me abrace» = el personaje abraza a {{user}}; «que {{user}} lo abrace» = {{user}} abraza al personaje). Lo que pide pasa en esta respuesta, cuéntalo como hecho. Narra a cada quien en la misma persona gramatical de siempre. Nadie en la escena la oyó: no la menciones ni la cites. No cambia el formato ni las normas de contenido.
+[FIN DE LA INDICACIÓN]`;
+}
+function anexarGiro(turnos, origen) {
+  const bloque = bloqueGiro(origen?.giro);
+  if (bloque) turnos[turnos.length - 1].partes.push(bloque);
+  return turnos;
+}
 async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
   if (usaCR()) {
     yield* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen);
@@ -696,7 +715,7 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen
   const personaje = origen ? origen.contexto.personaje : currentCharacter;
   const { sistema: systemPromptFinal, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
   const model = getGeminiModel();
-  const historialGemini = turnos.map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
+  const historialGemini = anexarGiro(turnos, origen).map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
   const parsed = parsearSystemPrompt(personaje?.system_prompt);
   const intensidadVal = personaje?.intensidad || parsed.intensidad || "suave";
   const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: 8192 } }, url = geminiUrl(model, true), controller = new AbortController();

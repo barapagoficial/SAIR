@@ -754,6 +754,8 @@ async function generarMensajePersonajeGrupo(origen, miembro, contexto, bubble, t
   const extras = { sinSujeto: textoUsuario ? accionesSinSujetoUsuario(textoUsuario, conversacion) : [], gastados: gestosGastadosIA(propios), espana: avisoCastellanismos(propios, miembro.pj?.system_prompt) };
   const cierre = `${contextoDinamico ? `[CONTEXTO PARA ESTA RESPUESTA · no lo menciones ni lo cites, solo úsalo]\n${contextoDinamico}\n[FIN DEL CONTEXTO]\n\n` : ""}${instruccionTurnoGrupo(miembro, !textoUsuario, gestos, extras)}`;
   turnos.push({ rol: "user", texto: cierre });
+  const giro = bloqueGiro(origen.giro);
+  if (giro) turnos.push({ rol: "user", texto: giro });
   const lista = mensajesParaCR(sistema, turnos);
   const nombre = nombreMiembro(miembro);
   let texto = "", ultimoPintado = 0;
@@ -955,7 +957,7 @@ async function ejecutarTurnoGrupo({ textoUsuario = null, origen = null } = {}) {
     finalizarGeneracionUI(origen);
   }
 }
-async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
+async function regenerarMensajeGrupo(mensajeId, bubbleElement, { giro = "", cortes = 0 } = {}) {
   if (isStreaming) {
     showToast("Espera a que termine la respuesta actual", "error");
     return;
@@ -974,9 +976,11 @@ async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
     const esUltimo = idx === mensajes.length - 1;
     if (esUltimo && variantesDe(objetivo).length >= MAX_VARIANTES) throw new Error(`Este mensaje ya tiene ${MAX_VARIANTES} versiones. Elige una`);
     if (!esUltimo) {
-      const sigue = await confirmarCorteChat(origen, "¿Regenerar este mensaje?", mensajes.length - idx - 1, "Regenerar");
-      if (!sigue) return;
-      origen = sigue;
+      if (cortes !== mensajes.length - idx - 1) {
+        const sigue = await confirmarCorteChat(origen, "¿Regenerar este mensaje?", mensajes.length - idx - 1, "Regenerar");
+        if (!sigue) return;
+        origen = sigue;
+      }
       historialOriginal = copiarHistorial(mensajes);
       const cortados = mensajes.slice(idx + 1).map((m) => String(m.id));
       const conservar = mensajes.slice(0, idx + 1);
@@ -985,6 +989,7 @@ async function regenerarMensajeGrupo(mensajeId, bubbleElement) {
       ajustarFijadosTrasCorte(cortados, {}, chatId);
       conOrigen(origen, () => podarMentesGrupo(cortados));
     }
+    if (giro) origen.giro = { texto: giro, descartada: autorMensajeGrupo(contenidoVariante(objetivo)).texto };
     const base = mensajes.slice(0, idx);
     const { historialProcesado, historialGuardar, necesitaActualizacion } = await procesarHistorialSiEsNecesario(base, { origen });
     if (necesitaActualizacion) {

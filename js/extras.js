@@ -474,11 +474,20 @@ document.getElementById("chat-messages")?.addEventListener("click", (e) => {
   leerEnVozAlta(bubble.dataset.originalText || "", bubble);
 });
 window.addEventListener("pagehide", detenerLectura);
+function nombreVoz(v) {
+  const nombre = v.name.replace(/\s+-\s+.*$/, ""), pais = /[-_]([A-Z]{2})\b/.exec(v.lang)?.[1];
+  let region = "";
+  try {
+    region = pais ? new Intl.DisplayNames(["es"], { type: "region" }).of(pais) : "";
+  } catch {
+  }
+  return region && !nombre.includes(region) ? `${nombre} (${region})` : nombre;
+}
 function rellenarVoces() {
   const sel = document.getElementById("voz-voz");
   if (!sel) return;
   const vs = vocesEspanol(), actual = elegirVoz();
-  sel.innerHTML = vs.length ? vs.map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`).join("") : '<option value="">Voz predeterminada</option>';
+  sel.innerHTML = vs.length ? vs.map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(nombreVoz(v))}</option>`).join("") : '<option value="">Voz predeterminada</option>';
   if (actual) sel.value = actual.name;
 }
 (function iniciarAjustesVoz() {

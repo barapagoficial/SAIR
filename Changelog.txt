@@ -1,5 +1,20 @@
 SAIR — Changelog
 
+[6.5] — 2026-12-21
+
+✨ Novedades
+- Al regenerar una respuesta puedes decir cómo la quieres: toca «Regenerar» y escribe hasta 40 palabras, como «que desconfíe más» o «menos drama». Si dejas el cuadro vacío, solo se regenera. También funciona en Grupos.
+- Si no te convence, vuelve a tocar «Regenerar»: tu indicación sigue ahí para retocarla.
+- Editor de perfil nuevo: escribes tu nombre y tu descripción directamente sobre tu perfil, pruebas fotos y portadas con un toque y las acomodas arrastrando. La ventana toma los colores de tu portada.
+- Menú ☰ nuevo: tus dos últimas historias salen con foto grande, y las seis secciones quedan a la vista.
+- Ajustes nuevos: una vista previa grande te muestra cómo quedan tu menú y tu chat, y cambias el fondo con un toque. El fondo del chat también se puede elegir de la biblioteca.
+- Ajustes de Rol nuevos: eliges entre Créditos de Rol y Gemini lado a lado, y ves para cuántos mensajes te alcanza y cuánto gasta cada cosa.
+- «Cerrar sesión» ahora está solo en Ajustes, para que no la toques sin querer.
+
+🔧 Arreglos
+- Si acomodabas tu foto o tu portada hasta el borde, al volver aparecía centrada. Ya se queda donde la dejaste.
+- La portada se ve con el mismo encuadre al editarla y cuando otros abren tu perfil.
+
 [6.4] — 2026-12-20
 
 ✨ Novedades

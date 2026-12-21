@@ -847,7 +847,7 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
   }
 });
 document.getElementById("logout-btn").addEventListener("click", () => {
-  document.getElementById("settings-modal").classList.remove("visible");
+  closeModal("settings-modal");
   document.getElementById("logout-modal").classList.add("visible");
 });
 document.getElementById("cancel-logout").addEventListener("click", () => {
@@ -893,191 +893,199 @@ document.getElementById("confirm-logout").addEventListener("click", async () => 
 document.getElementById("logout-modal").addEventListener("click", (e) => {
   if (e.target === document.getElementById("logout-modal")) document.getElementById("logout-modal").classList.remove("visible");
 });
-let perfilAvatarPendiente = null, perfilFondoPendiente = null, perfilAvatarPosPendiente = { x: 50, y: 50 }, perfilFondoPosPendiente = { x: 50, y: 50 };
-function actualizarPreviewAvatarPerfil(url) {
-  const preview = document.getElementById("profile-avatar-preview"), displayName = userUsername || currentUser?.email?.split("@")[0] || "Usuario";
-  if (!preview) return;
-  const safe = sanitizeImageUrl(url);
-  preview.innerHTML = safe ? `<img src="${safe.replace(/"/g, "&quot;")}" alt="Foto de perfil">` : displayName.charAt(0).toUpperCase();
+const perfilEd = { foto: null, portada: null, posFoto: { x: 50, y: 50 }, posPortada: { x: 50, y: 50 }, vista: "foto", propias: {}, inicio: "", medidas: {}, arrastre: null };
+const peEl = (id) => document.getElementById(id);
+const pePos = (que) => que === "foto" ? "posFoto" : "posPortada";
+function estadoPerfil() {
+  return JSON.stringify([perfilEd.foto, perfilEd.portada, perfilEd.posFoto, perfilEd.posPortada, peEl("profile-username").value.trim(), peEl("profile-description").value.trim()]);
 }
-function actualizarPreviewFondoPerfil(url, pos = perfilFondoPosPendiente) {
-  const preview = document.getElementById("profile-cover-preview");
-  if (!preview) return;
-  const safe = sanitizeImageUrl(url);
-  preview.style.backgroundImage = safe ? `url("${safe.replace(/"/g, "%22")}")` : "";
-  preview.style.backgroundPosition = `${pos.x}% ${pos.y}%`;
+function nombrePerfilValido() {
+  return /^[a-zA-Z0-9_]{3,20}$/.test(peEl("profile-username").value.trim());
 }
-function actualizarPosicionesPerfil() {
-  const avatar = document.getElementById("profile-avatar-preview"), cover = document.getElementById("profile-cover-preview");
-  const avatarImg = avatar?.querySelector("img");
-  if (avatarImg) avatarImg.style.objectPosition = `${perfilAvatarPosPendiente.x}% ${perfilAvatarPosPendiente.y}%`;
-  if (cover) cover.style.backgroundPosition = `${perfilFondoPosPendiente.x}% ${perfilFondoPosPendiente.y}%`;
+function revisarPerfil() {
+  peEl("pe-guardar").disabled = estadoPerfil() === perfilEd.inicio || !nombrePerfilValido();
 }
-document.getElementById("user-badge").addEventListener("click", () => {
-  actualizarUIPerfil();
-  perfilAvatarPendiente = userAvatarUrl;
-  perfilFondoPendiente = userBackgroundUrl;
-  perfilAvatarPosPendiente = { ...userAvatarPos };
-  perfilFondoPosPendiente = { ...userBackgroundPos };
-  terminarAjustePerfil();
-  actualizarContadorDescripcionPerfil();
-  actualizarPreviewFondoPerfil(perfilFondoPendiente);
-  actualizarPosicionesPerfil();
+function pintarPistaPerfil() {
+  const pista = peEl("pe-pista"), nombre = peEl("profile-username"), desc = peEl("profile-description"), foco = document.activeElement, mal = !nombrePerfilValido();
+  if (mal || foco === nombre) pista.textContent = /^\w*$/.test(nombre.value.trim()) ? "De 3 a 20 letras, números o _" : "Solo letras sin tilde, números y _";
+  else pista.textContent = foco === desc ? `${desc.value.length} de ${desc.maxLength}` : "Arrastra la foto o la portada para acomodarla.";
+  pista.classList.toggle("mal", mal);
+  if (!perfilEd.foto) peEl("pe-foto").textContent = (nombre.value.trim() || "U").charAt(0).toUpperCase();
+  if (!window.CSS?.supports?.("field-sizing", "content")) {
+    desc.style.height = "auto";
+    desc.style.height = `${desc.scrollHeight}px`;
+  }
+  revisarPerfil();
+}
+function medirImagenPerfil(que) {
+  const url = perfilEd[que];
+  perfilEd.medidas[que] = null;
+  if (!url) {
+    if (que === "portada") pintarLuz("pe-luz", null);
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    if (perfilEd[que] !== url) return;
+    perfilEd.medidas[que] = { w: img.naturalWidth, h: img.naturalHeight };
+    if (que === "portada") pintarLuz("pe-luz", img);
+  };
+  img.src = url;
+}
+function pintarImagenPerfil(que) {
+  const url = perfilEd[que];
+  if (que === "foto") {
+    peEl("pe-foto").innerHTML = url ? `<img src="${escapeHtml(url)}" alt="" draggable="false">` : "";
+    if (!url) pintarPistaPerfil();
+  } else peEl("pe-portada").style.backgroundImage = url ? `url("${url.replace(/"/g, "%22")}")` : "";
+  medirImagenPerfil(que);
+  encuadrarPerfil();
+}
+function encuadrarPerfil() {
+  const img = peEl("pe-foto").querySelector("img");
+  if (img) img.style.objectPosition = `${perfilEd.posFoto.x}% ${perfilEd.posFoto.y}%`;
+  peEl("pe-portada").style.backgroundPosition = `${perfilEd.posPortada.x}% ${perfilEd.posPortada.y}%`;
+  revisarPerfil();
+}
+function moverRayaPerfil() {
+  const b = document.querySelector(`#pe-seg [data-pe="${perfilEd.vista}"]`), raya = peEl("pe-raya");
+  raya.style.width = `${b.offsetWidth}px`;
+  raya.style.transform = `translateX(${b.offsetLeft}px)`;
+}
+function pintarListaPerfil() {
+  const foto = perfilEd.vista === "foto", propia = perfilEd.propias[perfilEd.vista], actual = perfilEd[perfilEd.vista];
+  const rutas = rutasBiblioteca(foto ? "fotos" : "banners"), especiales = isOwner() ? rutasBiblioteca("owner", foto ? "foto-" : "banner-") : [];
+  const opcion = (u, i) => `<button type="button" class="pe-op" style="--i:${Math.min(i, 15)}" data-url="${escapeHtml(u)}" aria-pressed="${u === actual}" aria-label="${u === propia ? "La que tienes ahora" : `${foto ? "Foto" : "Portada"} ${i + 1}`}"><img src="${escapeHtml(u)}" alt="" loading="lazy" decoding="async"></button>`;
+  const todas = [...propia ? [propia] : [], ...rutas.filter((u) => u !== propia)], clase = `pe-grid${foto ? "" : " portadas"}`;
+  const quitar = `<button type="button" class="pe-op nada" data-url="" aria-pressed="${!actual}">${foto ? "Sin foto" : "Sin portada"}</button>`;
+  const botones = todas.map(opcion);
+  botones.splice(propia ? 1 : 0, 0, quitar);
+  const extra = especiales.filter((u) => u !== propia);
+  peEl("pe-lista").innerHTML = `<div class="${clase}">${botones.join("")}</div>${extra.length ? `<h3>Solo para ti, Owner</h3><div class="${clase}">${extra.map(opcion).join("")}</div>` : ""}`;
+  peEl("pe-lista").scrollTop = 0;
+  document.querySelectorAll("#pe-seg [data-pe]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pe === perfilEd.vista)));
+  moverRayaPerfil();
+}
+function verListaPerfil(que) {
+  if (perfilEd.vista === que) return;
+  perfilEd.vista = que;
+  pintarListaPerfil();
+}
+function elegirImagenPerfil(url) {
+  const que = perfilEd.vista, vivo = animacionesCompletas();
+  if (perfilEd[que] === url) return;
+  const portada = peEl("pe-portada");
+  if (vivo && que === "portada") {
+    const antes = document.createElement("div"), e = getComputedStyle(portada);
+    antes.className = "pe-antes";
+    antes.style.backgroundImage = e.backgroundImage;
+    antes.style.backgroundPosition = e.backgroundPosition;
+    portada.prepend(antes);
+    antes.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out", fill: "forwards" }).finished.catch(() => {
+    }).then(() => antes.remove());
+  }
+  perfilEd[que] = url;
+  perfilEd[pePos(que)] = { x: 50, y: 50 };
+  document.querySelectorAll("#pe-lista .pe-op").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.url || null) === url)));
+  pintarImagenPerfil(que);
+  if (vivo && que === "foto") peEl("pe-foto").animate([{ transform: "scale(.88)" }, { transform: "scale(1.05)", offset: .6 }, { transform: "none" }], { duration: 380, easing: "ease-out" });
+}
+function abrirEditorPerfil() {
+  Object.assign(perfilEd, { foto: sanitizeImageUrl(userAvatarUrl) || null, portada: sanitizeImageUrl(userBackgroundUrl) || null, posFoto: { ...userAvatarPos }, posPortada: { ...userBackgroundPos }, vista: "foto", arrastre: null });
+  perfilEd.propias = { foto: perfilEd.foto, portada: perfilEd.portada };
+  peEl("profile-username").value = userUsername || "";
+  peEl("profile-description").value = userDescription || "";
+  perfilEd.inicio = estadoPerfil();
   openModal("profile-modal");
-});
-document.getElementById("profile-avatar-change").addEventListener("click", async () => {
-  const ruta = await elegirDeBiblioteca("avatar", perfilAvatarPendiente);
-  if (!ruta) return;
-  terminarAjustePerfil();
-  perfilAvatarPendiente = ruta;
-  perfilAvatarPosPendiente = { x: 50, y: 50 };
-  actualizarPreviewAvatarPerfil(perfilAvatarPendiente);
-  actualizarPosicionesPerfil();
-});
-document.getElementById("profile-avatar-remove").addEventListener("click", () => {
-  perfilAvatarPendiente = null;
-  terminarAjustePerfil();
-  actualizarPreviewAvatarPerfil(null);
-});
-document.getElementById("profile-background-change").addEventListener("click", async () => {
-  const ruta = await elegirDeBiblioteca("fondo", perfilFondoPendiente);
-  if (!ruta) return;
-  terminarAjustePerfil();
-  perfilFondoPendiente = ruta;
-  perfilFondoPosPendiente = { x: 50, y: 50 };
-  actualizarPreviewFondoPerfil(perfilFondoPendiente);
-  actualizarPosicionesPerfil();
-});
-document.getElementById("profile-background-remove").addEventListener("click", () => {
-  perfilFondoPendiente = null;
-  terminarAjustePerfil();
-  actualizarPreviewFondoPerfil(null);
-});
-let perfilAjuste = null, perfilArrastre = null;
-const perfilCoverEl = document.getElementById("profile-cover-preview"), perfilAvatarEl = document.getElementById("profile-avatar-preview");
-function medidasImagen(url) {
-  return new Promise((resolve) => {
-    const safe = sanitizeImageUrl(url);
-    if (!safe) {
-      resolve(null);
-      return;
-    }
-    const img = new Image();
-    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = () => resolve(null);
-    img.src = safe;
-  });
+  pintarImagenPerfil("portada");
+  pintarImagenPerfil("foto");
+  pintarListaPerfil();
+  pintarPistaPerfil();
 }
-function sobranteCover(caja, nat) {
-  if (!nat || !nat.w || !nat.h) return { x: 0, y: 0 };
-  const esc = Math.max(caja.width / nat.w, caja.height / nat.h);
-  return { x: Math.max(0, nat.w * esc - caja.width), y: Math.max(0, nat.h * esc - caja.height) };
+function moverImagenPerfil(que, desde, dx, dy) {
+  const m = perfilEd.medidas[que];
+  if (!m?.w || !m.h) return;
+  const caja = que === "foto" ? peEl("pe-foto") : peEl("pe-portada"), ancho = caja.offsetWidth, alto = caja.offsetHeight, escala = Math.max(ancho / m.w, alto / m.h), sx = m.w * escala - ancho, sy = m.h * escala - alto;
+  perfilEd[pePos(que)] = { x: sx > 1 ? posEntera(desde.x - dx / sx * 100) : desde.x, y: sy > 1 ? posEntera(desde.y - dy / sy * 100) : desde.y };
+  encuadrarPerfil();
 }
-async function iniciarAjustePerfil(tipo) {
-  const url = tipo === "avatar" ? perfilAvatarPendiente : perfilFondoPendiente;
-  if (!sanitizeImageUrl(url)) {
-    showToast(tipo === "avatar" ? "Primero elige una foto de perfil" : "Primero elige un fondo", "error");
-    return;
-  }
-  const el = tipo === "avatar" ? perfilAvatarEl : perfilCoverEl;
-  const nat = await medidasImagen(url), sob = sobranteCover(el.getBoundingClientRect(), nat);
-  if (sob.x < 2 && sob.y < 2) {
-    terminarAjustePerfil();
-    showToast(tipo === "avatar" ? "Esta foto ya cabe entera en el círculo: no hay nada que encuadrar" : "Este fondo ya se ve completo: no hay nada que encuadrar");
-    return;
-  }
-  perfilAjuste = { tipo, nat };
-  perfilCoverEl.classList.toggle("ajustando-fondo", tipo === "fondo");
-  perfilCoverEl.classList.toggle("ajustando-avatar", tipo === "avatar");
-  document.querySelectorAll(".profile-adjust-btn").forEach((b) => {
-    const activo = b.id === (tipo === "avatar" ? "profile-avatar-adjust" : "profile-background-adjust");
-    b.classList.toggle("activo", activo);
-    b.setAttribute("aria-pressed", String(activo));
-  });
-  const aviso = document.getElementById("profile-ajuste-aviso");
-  aviso.hidden = false;
-  document.getElementById("profile-ajuste-texto").textContent = tipo === "avatar" ? "✋ Arrastra la foto dentro del círculo" : "✋ Arrastra el fondo para encuadrarlo";
+function soltarImagenPerfil() {
+  perfilEd.arrastre = null;
+  peEl("pe-portada").classList.remove("mueve-foto", "mueve-portada");
 }
-function terminarAjustePerfil() {
-  perfilAjuste = null;
-  perfilArrastre = null;
-  perfilCoverEl?.classList.remove("ajustando-fondo", "ajustando-avatar", "arrastrando");
-  document.querySelectorAll(".profile-adjust-btn").forEach((b) => {
-    b.classList.remove("activo");
-    b.setAttribute("aria-pressed", "false");
-  });
-  const aviso = document.getElementById("profile-ajuste-aviso");
-  if (aviso) aviso.hidden = true;
-}
-document.getElementById("profile-avatar-adjust").addEventListener("click", () => perfilAjuste?.tipo === "avatar" ? terminarAjustePerfil() : iniciarAjustePerfil("avatar"));
-document.getElementById("profile-background-adjust").addEventListener("click", () => perfilAjuste?.tipo === "fondo" ? terminarAjustePerfil() : iniciarAjustePerfil("fondo"));
-document.getElementById("profile-ajuste-listo").addEventListener("click", terminarAjustePerfil);
-perfilCoverEl.addEventListener("pointerdown", (e) => {
-  if (!perfilAjuste) return;
-  const el = perfilAjuste.tipo === "avatar" ? perfilAvatarEl : perfilCoverEl;
-  if (perfilAjuste.tipo === "avatar" && !perfilAvatarEl.contains(e.target)) return;
-  if (perfilAjuste.tipo === "fondo" && perfilAvatarEl.contains(e.target)) return;
+peEl("user-badge").addEventListener("click", abrirEditorPerfil);
+peEl("pe-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pe]");
+  if (b) verListaPerfil(b.dataset.pe);
+});
+peEl("pe-lista").addEventListener("click", (e) => {
+  const b = e.target.closest(".pe-op");
+  if (b) elegirImagenPerfil(b.dataset.url || null);
+});
+peEl("pe-portada").addEventListener("pointerdown", (e) => {
+  if (e.button || perfilEd.arrastre) return;
+  const que = e.target.closest("#pe-foto") ? "foto" : "portada";
+  verListaPerfil(que);
+  if (!perfilEd[que]) return;
+  perfilEd.arrastre = { id: e.pointerId, que, x: e.clientX, y: e.clientY, desde: { ...perfilEd[pePos(que)] } };
+  peEl("pe-portada").setPointerCapture?.(e.pointerId);
+  peEl("pe-portada").classList.add(`mueve-${que}`);
+});
+peEl("pe-portada").addEventListener("pointermove", (e) => {
+  const a = perfilEd.arrastre;
+  if (a && e.pointerId === a.id) moverImagenPerfil(a.que, a.desde, e.clientX - a.x, e.clientY - a.y);
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => peEl("pe-portada").addEventListener(ev, (e) => {
+  if (perfilEd.arrastre?.id === e.pointerId) soltarImagenPerfil();
+}));
+peEl("pe-portada").addEventListener("keydown", (e) => {
+  const paso = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key];
+  if (!paso) return;
   e.preventDefault();
-  perfilCoverEl.setPointerCapture?.(e.pointerId);
-  const pos = perfilAjuste.tipo === "avatar" ? perfilAvatarPosPendiente : perfilFondoPosPendiente;
-  perfilArrastre = { id: e.pointerId, x: e.clientX, y: e.clientY, px: pos.x, py: pos.y, sob: sobranteCover(el.getBoundingClientRect(), perfilAjuste.nat) };
-  perfilCoverEl.classList.add("arrastrando");
+  const que = e.target.id === "pe-foto" ? "foto" : "portada";
+  verListaPerfil(que);
+  moverImagenPerfil(que, perfilEd[pePos(que)], ...paso);
 });
-perfilCoverEl.addEventListener("pointermove", (e) => {
-  if (!perfilArrastre || e.pointerId !== perfilArrastre.id || !perfilAjuste) return;
-  const d = perfilArrastre, lim = (v) => Math.max(0, Math.min(100, Math.round(v * 10) / 10));
-  const nx = d.sob.x > 0 ? lim(d.px - (e.clientX - d.x) / d.sob.x * 100) : d.px, ny = d.sob.y > 0 ? lim(d.py - (e.clientY - d.y) / d.sob.y * 100) : d.py;
-  if (perfilAjuste.tipo === "avatar") perfilAvatarPosPendiente = { x: nx, y: ny };
-  else perfilFondoPosPendiente = { x: nx, y: ny };
-  actualizarPosicionesPerfil();
+["profile-username", "profile-description"].forEach((id) => ["input", "focus", "blur"].forEach((ev) => peEl(id).addEventListener(ev, () => ev === "blur" ? setTimeout(pintarPistaPerfil) : pintarPistaPerfil())));
+window.addEventListener("resize", () => {
+  if (peEl("profile-modal").classList.contains("visible")) moverRayaPerfil();
 });
-function soltarArrastrePerfil(e) {
-  if (perfilArrastre && e.pointerId === perfilArrastre.id) {
-    perfilArrastre = null;
-    perfilCoverEl.classList.remove("arrastrando");
-  }
-}
-["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) => perfilCoverEl.addEventListener(ev, soltarArrastrePerfil));
-function actualizarContadorDescripcionPerfil() {
-  const el = document.getElementById("profile-description"), c = document.getElementById("profile-description-count");
-  if (el && c) c.textContent = `${el.value.length} / ${el.maxLength}`;
-}
-document.getElementById("profile-description")?.addEventListener("input", actualizarContadorDescripcionPerfil);
 function posEntera(v) {
   return Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 }
 const formProfile = document.getElementById("form-profile");
 formProfile.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const input = document.getElementById("profile-username"), description = document.getElementById("profile-description"), hint = document.getElementById("profile-username-hint"), btn = e.target.querySelector('button[type="submit"]'), nuevoUsername = input.value.trim(), nuevoDescription = description?.value.trim().slice(0, 280) || "", regex = /^[a-zA-Z0-9_]{3,20}$/;
-  if (!regex.test(nuevoUsername)) {
-    hint.textContent = "❌ Usa 3-20 caracteres: letras, números y _.";
-    hint.className = "username-hint error";
-    shakeElement(input);
-    return;
-  }
-  const originalText = btn.textContent;
+  const nombre = peEl("profile-username"), btn = peEl("pe-guardar");
+  if (btn.disabled) return;
+  const username = nombre.value.trim(), descripcion = peEl("profile-description").value.trim().slice(0, 280), { foto, portada, posFoto, posPortada } = perfilEd;
   btn.disabled = true;
-  btn.textContent = "Guardando...";
+  btn.textContent = "Guardando…";
+  let repetido = false;
   try {
-    const { error } = await sbClient.from("perfiles").update({ username: nuevoUsername, descripcion: nuevoDescription || null, avatar_url: sanitizeImageUrl(perfilAvatarPendiente) || null, fondo_url: sanitizeImageUrl(perfilFondoPendiente) || null, avatar_pos_x: posEntera(perfilAvatarPosPendiente.x), avatar_pos_y: posEntera(perfilAvatarPosPendiente.y), fondo_pos_x: posEntera(perfilFondoPosPendiente.x), fondo_pos_y: posEntera(perfilFondoPosPendiente.y) }).eq("user_id", currentUser.id);
-    if (error) throw new Error(error.code === "23505" || /duplicate|unique/i.test(error.message || "") ? "Ese nombre ya lo tiene alguien. Prueba con otro." : mensajeErrorImagen(error.message));
-    userUsername = nuevoUsername;
-    userDescription = nuevoDescription;
-    userAvatarUrl = sanitizeImageUrl(perfilAvatarPendiente) || null;
-    userBackgroundUrl = sanitizeImageUrl(perfilFondoPendiente) || null;
-    userAvatarPos = { ...perfilAvatarPosPendiente };
-    userBackgroundPos = { ...perfilFondoPosPendiente };
+    const { error } = await sbClient.from("perfiles").update({ username, descripcion: descripcion || null, avatar_url: foto, fondo_url: portada, avatar_pos_x: posEntera(posFoto.x), avatar_pos_y: posEntera(posFoto.y), fondo_pos_x: posEntera(posPortada.x), fondo_pos_y: posEntera(posPortada.y) }).eq("user_id", currentUser.id);
+    if (error) {
+      repetido = error.code === "23505" || /duplicate|unique/i.test(error.message || "");
+      throw new Error(repetido ? "Ese nombre ya lo tiene alguien. Prueba con otro." : mensajeErrorImagen(error.message));
+    }
+    userUsername = username;
+    userDescription = descripcion;
+    userAvatarUrl = foto;
+    userBackgroundUrl = portada;
+    userAvatarPos = { ...posFoto };
+    userBackgroundPos = { ...posPortada };
     guardarInfoUsuarioLocal();
     actualizarUIPerfil();
     closeModal("profile-modal");
+    if (animacionesCompletas()) peEl("user-badge").animate([{ transform: "none" }, { transform: "scale(1.16)" }, { transform: "none" }], { duration: 420, easing: "ease-out" });
     showToast("✅ Perfil actualizado");
   } catch (err) {
     playErrorSound();
     showToast(`❌ ${err.message}`, "error");
+    if (repetido) shakeElement(nombre);
   } finally {
-    btn.disabled = false;
-    btn.textContent = originalText;
+    btn.textContent = "Guardar cambios";
+    revisarPerfil();
   }
 });
 document.getElementById("settings-btn").addEventListener("click", () => {
@@ -1086,13 +1094,23 @@ document.getElementById("settings-btn").addEventListener("click", () => {
 function nombreRolValido(nombre) {
   return /^[a-zA-Z0-9_]{3,30}$/.test(nombre);
 }
+function hayCambiosRol() {
+  return document.getElementById("role-name").value.trim() !== (userRoleName || "") || document.getElementById("gemini-api-key").value.trim() !== (getGeminiKey() || "");
+}
+function pintarBotonRol() {
+  const btn = document.getElementById("btn-save-role"), cambios = hayCambiosRol() || !userRoleName;
+  if (btn.disabled) return;
+  btn.textContent = cambios ? "Guardar" : "Listo";
+  btn.classList.toggle("cambios", cambios);
+}
 function actualizarPreviewRol() {
   const input = document.getElementById("role-name"), caja = document.getElementById("ar-nom"), nota = document.getElementById("role-hint");
   const val = input.value.trim(), mal = !!val && !nombreRolValido(val);
   caja.dataset.v = input.value || input.placeholder;
   caja.classList.toggle("mal", mal);
   nota.classList.toggle("mal", mal);
-  nota.textContent = mal ? "Usa de 3 a 30 letras, números o guion bajo (_), sin espacios ni tildes." : val ? "Así te llamarán tus personajes. Toca el nombre para cambiarlo." : "Escribe cómo quieres que te llamen tus personajes.";
+  nota.textContent = mal ? "Usa de 3 a 30 letras, números o guion bajo (_), sin espacios ni tildes." : val ? "Así te llaman tus personajes. Toca tu nombre para cambiarlo." : "Escribe cómo quieres que te llamen tus personajes.";
+  pintarBotonRol();
 }
 function personajeParaSaludar() {
   const actual = currentCharacter?.esGrupo ? miembrosGrupo()[0]?.pj : currentCharacter;
@@ -1103,7 +1121,11 @@ function personajeParaSaludar() {
 function prepararModalRol() {
   const pj = personajeParaSaludar(), nombre = pj.nombre || "Tu personaje", foto = sanitizeImageUrl(pj.avatar_url);
   document.getElementById("ar-quien").textContent = nombre;
-  document.getElementById("ar-foto").innerHTML = foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
+  const caja = document.getElementById("ar-foto");
+  caja.innerHTML = foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
+  const img = caja.querySelector("img");
+  if (img) img.addEventListener("load", () => pintarLuz("ar-luz", img), { once: true });
+  else pintarLuz("ar-luz");
   document.getElementById("role-name").value = userRoleName || "";
   document.getElementById("gemini-api-key").type = "password";
   updateApiKeyUI();
@@ -1115,7 +1137,7 @@ function prepararModalRol() {
 document.getElementById("form-role").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("role-name"), campoClave = document.getElementById("gemini-api-key"), btn = document.getElementById("btn-save-role");
-  const nombre = input.value.trim(), clave = campoClave.value.trim();
+  const nombre = input.value.trim(), clave = campoClave.value.trim(), cambios = hayCambiosRol();
   if (!nombreRolValido(nombre)) {
     actualizarPreviewRol();
     shakeElement(document.getElementById("ar-nom"));
@@ -1139,18 +1161,20 @@ document.getElementById("form-role").addEventListener("submit", async (e) => {
     if (nombre !== userRoleName) await guardarNombreRol(nombre);
     updateApiKeyUI();
     actualizarIndicadoresChat();
-    if (iaDisponible()) showToast("✅ Ajustes de Rol guardados");
-    else showToast("Nombre guardado. Falta tu API Key de Gemini para que respondan tus personajes", "info");
+    if (iaDisponible()) {
+      if (cambios) showToast("✅ Ajustes de Rol guardados");
+    } else showToast("Falta tu API Key de Gemini para que respondan tus personajes", "info");
     closeModal("role-modal");
   } catch (err) {
     playErrorSound();
     showToast(`❌ ${err.message}`, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "Guardar";
+    pintarBotonRol();
   }
 });
 document.getElementById("role-name")?.addEventListener("input", actualizarPreviewRol);
+document.getElementById("gemini-api-key")?.addEventListener("input", pintarBotonRol);
 document.getElementById("chat-role-btn").addEventListener("click", () => {
   prepararModalRol();
   openModal("role-modal");

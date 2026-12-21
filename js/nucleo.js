@@ -1559,8 +1559,8 @@ function cargarInfoUsuarioLocal() {
       userDescription = data.description || "";
       userAvatarUrl = sanitizeImageUrl(data.avatarUrl || "");
       userBackgroundUrl = sanitizeImageUrl(data.backgroundUrl || "");
-      userAvatarPos = { x: Number(data.avatarPosX) || 50, y: Number(data.avatarPosY) || 50 };
-      userBackgroundPos = { x: Number(data.backgroundPosX) || 50, y: Number(data.backgroundPosY) || 50 };
+      userAvatarPos = { x: posImagen(data.avatarPosX), y: posImagen(data.avatarPosY) };
+      userBackgroundPos = { x: posImagen(data.backgroundPosX), y: posImagen(data.backgroundPosY) };
       userRoleName = data.roleName || null;
       return true;
     }
@@ -1606,8 +1606,8 @@ async function cargarPerfilYRol() {
     userDescription = perfilResult.data?.descripcion || "";
     userAvatarUrl = sanitizeImageUrl(perfilResult.data?.avatar_url || "");
     userBackgroundUrl = sanitizeImageUrl(perfilResult.data?.fondo_url || "");
-    userAvatarPos = { x: Number(perfilResult.data?.avatar_pos_x) || 50, y: Number(perfilResult.data?.avatar_pos_y) || 50 };
-    userBackgroundPos = { x: Number(perfilResult.data?.fondo_pos_x) || 50, y: Number(perfilResult.data?.fondo_pos_y) || 50 };
+    userAvatarPos = { x: posImagen(perfilResult.data?.avatar_pos_x), y: posImagen(perfilResult.data?.avatar_pos_y) };
+    userBackgroundPos = { x: posImagen(perfilResult.data?.fondo_pos_x), y: posImagen(perfilResult.data?.fondo_pos_y) };
     console.log("👤 Perfil:", userUsername, "| Rol:", userRole);
     guardarInfoUsuarioLocal();
   } catch (err) {
@@ -1673,7 +1673,7 @@ function aplicarAvataresMensajes() {
   v.style.setProperty("--nombre-tu", textoParaCss(nombreTu));
   v.style.setProperty("--avatar-tu", urlParaCss(fotoTu));
   v.style.setProperty("--inicial-tu", textoParaCss(fotoTu ? "" : nombreTu.charAt(0).toUpperCase()));
-  v.style.setProperty("--avatar-tu-pos", `${Number(userAvatarPos?.x) || 50}% ${Number(userAvatarPos?.y) || 50}%`);
+  v.style.setProperty("--avatar-tu-pos", `${posImagen(userAvatarPos?.x)}% ${posImagen(userAvatarPos?.y)}%`);
   if (currentCharacter && !currentCharacter.esGrupo) {
     const nombre = String(currentCharacter.nombre || "").trim();
     const foto = sanitizeImageUrl(currentCharacter.avatar_url);
@@ -1695,6 +1695,19 @@ async function verificarYMostrarModalRol() {
     showToast("🎭 Configura tu nombre de rol para continuar", "success");
   }
 }
+function pintarLuz(id, img) {
+  const lienzo = document.getElementById(id), x = lienzo.getContext("2d");
+  if (img) {
+    x.imageSmoothingQuality = "high";
+    x.drawImage(img, 0, 0, 6, 4);
+  } else {
+    const g = x.createLinearGradient(0, 0, 6, 4);
+    ["#ff4d8f", "#a855f7", "#4d79ff"].forEach((c, i) => g.addColorStop(i / 2, c));
+    x.fillStyle = g;
+    x.fillRect(0, 0, 6, 4);
+  }
+  if (animacionesCompletas()) lienzo.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
+}
 function pintarPerfilMenu(nombre, avatar, fondo) {
   const foto = document.getElementById("mp-foto"), portada = document.getElementById("mp-portada");
   if (!foto || !portada) return;
@@ -1707,26 +1720,29 @@ function pintarPerfilMenu(nombre, avatar, fondo) {
     if (puesta) puesta.style.objectPosition = `${pos.x}% ${pos.y}%`;
   };
   imagen(foto, avatar, userAvatarPos, nombre.charAt(0).toUpperCase());
+  const antes = portada.querySelector("img");
   imagen(portada, fondo, userBackgroundPos, "");
-  portada.querySelector("img")?.addEventListener("error", (e) => e.target.remove(), { once: true });
+  const puesta = portada.querySelector("img");
+  if (!puesta) pintarLuz("mp-luz");
+  else if (puesta !== antes) {
+    puesta.addEventListener("load", () => pintarLuz("mp-luz", puesta), { once: true });
+    puesta.addEventListener("error", () => {
+      puesta.remove();
+      pintarLuz("mp-luz");
+    }, { once: true });
+  }
+}
+function posImagen(v) {
+  return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? 50 : Number(v);
 }
 function actualizarUIPerfil() {
   const displayName = userUsername || currentUser?.email?.split("@")[0] || "Usuario", initial = displayName.charAt(0).toUpperCase(), safeAvatar = sanitizeImageUrl(userAvatarUrl), safeBackground = sanitizeImageUrl(userBackgroundUrl);
-  const badgeAvatar = document.getElementById("user-badge-avatar"), profilePreview = document.getElementById("profile-avatar-preview"), cover = document.getElementById("profile-cover-preview"), profileUsername = document.getElementById("profile-username");
+  const badgeAvatar = document.getElementById("user-badge-avatar");
   aplicarAvataresMensajes();
   if (badgeAvatar) badgeAvatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
   if (badgeAvatar?.firstElementChild) badgeAvatar.firstElementChild.style.objectPosition = `${userAvatarPos.x}% ${userAvatarPos.y}%`;
-  if (profilePreview) profilePreview.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="Foto de perfil">` : initial;
-  if (profileUsername) profileUsername.value = userUsername || "";
-  if (cover) {
-    cover.style.backgroundImage = safeBackground ? `url("${safeBackground.replace(/"/g, "%22")}")` : "";
-    cover.style.backgroundPosition = `${userBackgroundPos.x}% ${userBackgroundPos.y}%`;
-    const avatarImg = profilePreview?.querySelector("img");
-    if (avatarImg) avatarImg.style.objectPosition = `${userAvatarPos.x}% ${userAvatarPos.y}%`;
-  }
   pintarPerfilMenu(displayName, safeAvatar, safeBackground);
-  actualizarPreviewFondoPerfil(safeBackground);
-  document.querySelectorAll("#user-badge-avatar img,#profile-avatar-preview img,#mp-foto img").forEach((img) => img.addEventListener("error", () => {
+  document.querySelectorAll("#user-badge-avatar img,#mp-foto img").forEach((img) => img.addEventListener("error", () => {
     if (img.parentElement) img.parentElement.textContent = initial;
   }, { once: true }));
 }
@@ -1947,13 +1963,110 @@ function closeModal(id) {
     }
   }
 }
-function abrirAjustes() {
-  const fotos = (CACHE.personajes || []).map((p) => sanitizeImageUrl(p?.avatar_url)).filter(Boolean);
-  for (const f of ["gothic-bat-girl", "purple-anime", "bel", "yoru-red-pfp"]) fotos.push(`biblioteca/fotos/${f}.webp`);
-  document.getElementById("aj-pjs").innerHTML = [...new Set(fotos)].slice(0, 4).map((f) => `<img src="${escapeHtml(f)}" alt="">`).join("");
-  pintarMiniFondos();
-  openModal("settings-modal");
+const fondosAj = {
+  vista: "menu",
+  propios: {},
+  menu: { archivo: "dash-bg-file", leer: () => leerFondoGuardado(DASH_BG_KEY), guardar: guardarFondoMenu },
+  chat: { archivo: "chat-bg-file", leer: () => leerFondoGuardado(BG_STORAGE_KEY), guardar: guardarFondoChat }
+};
+function leerFondoGuardado(clave) {
+  try {
+    return sanitizeImageUrl(localStorage.getItem(clave)) || null;
+  } catch {
+    return null;
+  }
 }
+function pintarFraseRol() {
+  const quien = usaCR() ? CR_MODELOS[modeloCR()] : getGeminiKey() ? "Gemini" : "", nombre = userRoleName ? `En tus historias eres <b>${escapeHtml(userRoleName)}</b>` : "Aún no tienes nombre de rol";
+  document.getElementById("as-rol-frase").innerHTML = quien ? `${nombre} y responde <b>${quien}</b>.` : `${nombre}. Falta elegir quién responde.`;
+}
+function pintarEscenaAjustes() {
+  const ui = document.getElementById("as-ui");
+  if (fondosAj.vista === "chat") {
+    ui.innerHTML = '<div class="as-bur" style="--i:0"><i>Levanta la vista y sonríe.</i> Llegaste tarde.</div><div class="as-bur tu" style="--i:1">Había tráfico, lo juro.</div><div class="as-bur" style="--i:2"><i>Cierra el libro despacio.</i> Siempre hay tráfico.</div><div class="as-caja">Escribe un mensaje…</div>';
+    return;
+  }
+  const pjs = (CACHE.personajes || []).map((p) => ({ foto: sanitizeImageUrl(p?.avatar_url), nombre: p?.nombre || "" })).filter((p) => p.foto).slice(0, 4);
+  for (const f of ["gothic-bat-girl", "purple-anime", "bel", "yoru-red-pfp"]) if (pjs.length < 4) pjs.push({ foto: `biblioteca/fotos/${f}.webp`, nombre: "" });
+  ui.innerHTML = `<strong>Personajes</strong><div class="as-pjs">${pjs.map((p, i) => `<span style="--i:${i}"><img src="${escapeHtml(p.foto)}" alt="">${p.nombre ? `<b>${escapeHtml(p.nombre)}</b>` : ""}</span>`).join("")}</div>`;
+}
+function pintarFondoAjustes() {
+  const img = document.getElementById("as-fondo"), bg = fondosAj[fondosAj.vista].leer(), antes = img.getAttribute("src");
+  document.getElementById("btn-bg-preview").hidden = fondosAj.vista !== "chat" || !bg;
+  if (bg !== antes || !bg) {
+    if (antes && animacionesCompletas()) {
+      const copia = img.cloneNode();
+      copia.removeAttribute("id");
+      img.after(copia);
+      copia.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out", fill: "forwards" }).finished.catch(() => {
+      }).then(() => copia.remove());
+    }
+    img.hidden = !bg;
+    if (bg) img.src = bg;
+    else {
+      img.removeAttribute("src");
+      pintarLuz("as-luz");
+    }
+  }
+  const tira = document.getElementById("as-tira"), actual = !bg ? "" : bg === fondosAj.propios[fondosAj.vista] ? "propio" : bg;
+  if (![...tira.querySelectorAll("[data-fondo-url]")].some((b) => b.dataset.fondoUrl === actual)) return pintarTiraFondos();
+  tira.querySelectorAll("[data-fondo-url]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fondoUrl === actual)));
+}
+function pintarTiraFondos() {
+  const vista = fondosAj.vista, bg = fondosAj[vista].leer(), rutas = [...rutasBiblioteca("banners"), ...isOwner() ? rutasBiblioteca("owner", "banner-") : []];
+  if (bg && !rutas.includes(bg)) fondosAj.propios[vista] = bg;
+  const propio = fondosAj.propios[vista], primero = bg || propio;
+  const opcion = (u, i) => {
+    const suyo = u === propio;
+    return `<button type="button" class="as-op" style="--i:${Math.min(i, 8)}" data-fondo-url="${suyo ? "propio" : escapeHtml(u)}" aria-pressed="${u === bg}" aria-label="${suyo ? "Tu imagen" : `Fondo ${rutas.indexOf(u) + 1} de la biblioteca`}"><img src="${escapeHtml(u)}" alt="" decoding="async"></button>`;
+  };
+  const lista = [...new Set([primero, propio, ...rutas].filter(Boolean))].map(opcion);
+  lista.splice(primero ? 1 : 0, 0, '<button type="button" class="as-op borde" data-fondo-subir><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Subir</button>', `<button type="button" class="as-op borde" data-fondo-url="" aria-pressed="${!bg}">Sin fondo</button>`);
+  const tira = document.getElementById("as-tira");
+  tira.innerHTML = lista.join("");
+  tira.scrollLeft = 0;
+}
+function moverRayaAjustes() {
+  const b = document.querySelector(`#as-tab [data-fondo-de="${fondosAj.vista}"]`), raya = document.getElementById("as-raya");
+  raya.style.width = `${b.offsetWidth}px`;
+  raya.style.transform = `translateX(${b.offsetLeft}px)`;
+}
+function verFondoAjustes(vista) {
+  fondosAj.vista = vista;
+  document.querySelectorAll("#as-tab [data-fondo-de]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fondoDe === vista)));
+  moverRayaAjustes();
+  pintarEscenaAjustes();
+  pintarTiraFondos();
+  pintarFondoAjustes();
+}
+function abrirAjustes() {
+  pintarFraseRol();
+  openModal("settings-modal");
+  verFondoAjustes("menu");
+  document.querySelectorAll("#settings-modal :is(.as-cuerpo,.as-izq,.as-der)").forEach((c) => {
+    c.scrollTop = 0;
+  });
+}
+document.getElementById("as-fondo").addEventListener("load", (e) => pintarLuz("as-luz", e.target));
+document.getElementById("as-tab").addEventListener("click", (e) => {
+  const vista = e.target.closest("[data-fondo-de]")?.dataset.fondoDe;
+  if (vista && vista !== fondosAj.vista) verFondoAjustes(vista);
+});
+document.getElementById("as-tira").addEventListener("click", (e) => {
+  const b = e.target.closest("button"), cfg = fondosAj[fondosAj.vista];
+  if (!b) return;
+  if (b.hasAttribute("data-fondo-subir")) document.getElementById(cfg.archivo).click();
+  else if (b.getAttribute("aria-pressed") !== "true") cfg.guardar(b.dataset.fondoUrl === "propio" ? fondosAj.propios[fondosAj.vista] : b.dataset.fondoUrl || null);
+});
+document.getElementById("as-tira").addEventListener("wheel", (e) => {
+  const t = e.currentTarget, antes = t.scrollLeft;
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  t.scrollLeft += e.deltaY;
+  if (t.scrollLeft !== antes) e.preventDefault();
+}, { passive: false });
+window.addEventListener("resize", () => {
+  if (document.getElementById("settings-modal").classList.contains("visible")) moverRayaAjustes();
+});
 document.getElementById("settings-btn").addEventListener("click", abrirAjustes);
 document.querySelectorAll("[data-close-modal]").forEach((btn) => {
   btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
@@ -2023,6 +2136,7 @@ document.getElementById("clear-api-key").addEventListener("click", async () => {
     localStorage.removeItem(CONFIG.LS.GEMINI_MODEL);
     localStorage.removeItem(CONFIG.LS.GEMINI_SUMMARY_MODEL);
     updateApiKeyUI();
+    pintarBotonRol();
     showToast("API Key y modelos eliminados");
   }
 });
@@ -2103,20 +2217,26 @@ function aplicarFondoChat() {
       bgImg.alt = "";
     }
   }
-  if (document.getElementById("settings-modal").classList.contains("visible")) pintarMiniFondos();
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
 }
 const observer = new MutationObserver(() => {
   if (document.getElementById("chat-view").classList.contains("visible")) aplicarFondoChat();
 });
 observer.observe(document.getElementById("chat-view"), { attributes: true, attributeFilter: ["class"] });
-document.getElementById("btn-bg-none").addEventListener("click", () => {
-  localStorage.removeItem(BG_STORAGE_KEY);
-  aplicarFondoChat();
-  showToast("Fondo eliminado");
-});
-document.getElementById("btn-bg-upload").addEventListener("click", () => {
-  document.getElementById("chat-bg-file").click();
-});
+function guardarFondo(clave, valor, aplicar, aviso) {
+  try {
+    if (valor) localStorage.setItem(clave, valor);
+    else localStorage.removeItem(clave);
+  } catch {
+    showToast(ERROR_FONDO_LLENO, "error");
+    return;
+  }
+  aplicar();
+  if (aviso) showToast(aviso);
+}
+function guardarFondoChat(valor, aviso) {
+  guardarFondo(BG_STORAGE_KEY, valor, aplicarFondoChat, aviso);
+}
 function comprimirFondo(file, maxDim = 1280) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith("image/")) return reject(new Error("❌ Solo se permiten imágenes"));
@@ -2144,37 +2264,19 @@ function comprimirFondo(file, maxDim = 1280) {
   });
 }
 const ERROR_FONDO_LLENO = "❌ No se pudo guardar: almacenamiento local lleno. Elimina el fondo actual o usa una imagen más pequeña.";
-document.getElementById("chat-bg-file").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  let dataUrl;
-  try {
-    dataUrl = await comprimirFondo(file);
-  } catch (err) {
-    showToast(err.message, "error");
-    return;
-  }
-  try {
-    localStorage.setItem(BG_STORAGE_KEY, dataUrl);
-    aplicarFondoChat();
-    showToast("✅ Fondo aplicado y comprimido");
-  } catch {
-    showToast(ERROR_FONDO_LLENO, "error");
-  }
-});
-const DASH_BG_KEY = "sair1_dash_bg";
-function pintarMiniFondos() {
-  const pintar = (id, clave, botones) => {
-    const img = document.getElementById(id), bg = sanitizeImageUrl(localStorage.getItem(clave));
-    img.hidden = !bg;
-    if (bg) img.src = bg;
-    else img.removeAttribute("src");
-    for (const b of botones) document.getElementById(b).hidden = !bg;
-  };
-  pintar("aj-fondo-menu", DASH_BG_KEY, ["dash-bg-none"]);
-  pintar("aj-fondo-chat", BG_STORAGE_KEY, ["btn-bg-preview", "btn-bg-none"]);
+for (const [id, vista, lado, aviso] of [["dash-bg-file", "menu", 1600, "✅ Fondo del menú aplicado"], ["chat-bg-file", "chat", 1280, "✅ Fondo del chat aplicado"]]) {
+  document.getElementById(id).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      fondosAj[vista].guardar(await comprimirFondo(file, lado), aviso);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
 }
+const DASH_BG_KEY = "sair1_dash_bg";
 function aplicarFondoMenu() {
   const dash = document.getElementById("dashboard"), img = document.getElementById("dash-fondo-img");
   if (!dash || !img) return;
@@ -2186,40 +2288,11 @@ function aplicarFondoMenu() {
   dash.classList.toggle("con-fondo", !!bg);
   if (bg) img.src = bg;
   else img.removeAttribute("src");
-  if (document.getElementById("settings-modal").classList.contains("visible")) pintarMiniFondos();
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
 }
 function guardarFondoMenu(valor, aviso) {
-  try {
-    if (valor) localStorage.setItem(DASH_BG_KEY, valor);
-    else localStorage.removeItem(DASH_BG_KEY);
-  } catch {
-    showToast(ERROR_FONDO_LLENO, "error");
-    return;
-  }
-  aplicarFondoMenu();
-  if (aviso) showToast(aviso);
+  guardarFondo(DASH_BG_KEY, valor, aplicarFondoMenu, aviso);
 }
-document.getElementById("dash-bg-upload")?.addEventListener("click", () => document.getElementById("dash-bg-file")?.click());
-document.getElementById("dash-bg-file")?.addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  try {
-    guardarFondoMenu(await comprimirFondo(file, 1600), "✅ Fondo del menú aplicado");
-  } catch (err) {
-    showToast(err.message, "error");
-  }
-});
-document.getElementById("dash-bg-biblioteca")?.addEventListener("click", async () => {
-  let actual = null;
-  try {
-    actual = localStorage.getItem(DASH_BG_KEY);
-  } catch {
-  }
-  const ruta = await elegirDeBiblioteca("fondo", actual);
-  if (ruta) guardarFondoMenu(ruta, "✅ Fondo del menú aplicado");
-});
-document.getElementById("dash-bg-none")?.addEventListener("click", () => guardarFondoMenu(null, "Fondo del menú quitado"));
 document.getElementById("dash-fondo-img")?.addEventListener("error", () => {
   let guardado = null;
   try {

@@ -259,7 +259,7 @@ async function* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen = nu
   const accion = crAccionSiguiente;
   crAccionSiguiente = "mensaje";
   const { sistema, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
-  const lista = mensajesParaCR(sistema, turnos.map((t) => ({ rol: t.rol, texto: t.partes.join("\n\n") })));
+  const lista = mensajesParaCR(sistema, anexarGiro(turnos, origen).map((t) => ({ rol: t.rol, texto: t.partes.join("\n\n") })));
   lastGeminiFinishReason = "";
   yield* streamCR({ accion, mensajes: lista, conAbort: true, chatId: origen ? origen.chatId : currentChatId, onFin: (fin) => {
     const m = String(fin?.motivo || "");
@@ -352,7 +352,7 @@ function pintarSaldoMenuCR() {
   const saldo = document.getElementById("mp-cr-saldo"), estado = document.getElementById("mp-cr-estado");
   if (!saldo || !estado) return;
   const total = crSaldo.cargado ? (crSaldo.flash || 0) + (crSaldo.pro || 0) : 0;
-  saldo.textContent = total > 0 ? `${total.toLocaleString("es")} Créditos de Rol` : "Créditos de Rol";
+  saldo.textContent = total > 0 ? `${total.toLocaleString("es", { useGrouping: "always" })} ${total === 1 ? "crédito" : "créditos"}` : "Créditos de Rol";
   estado.textContent = total > 0 ? usaCR() ? "En uso en tus chats" : "Sin usar: chateas con Gemini" : "Chatea sin API Key";
 }
 function pintarSaldoCR() {
@@ -373,18 +373,22 @@ function pintarSaldoCR() {
 function pintarMotorCR() {
   const card = document.getElementById("cr-motor-card");
   if (!card) return;
-  const actual = usaCR() ? modeloCR() : "gemini";
+  const actual = usaCR() ? modeloCR() : "gemini", m = actual === "pro" ? "pro" : "flash";
   card.querySelectorAll('input[name="motor-ia"]').forEach((r) => {
     r.checked = r.value === actual;
   });
-  const n = crSaldo.flash || 0, vence = proximoVencimientoCR("flash"), hayPro = crSaldo.pro > 0 || actual === "pro";
-  const varios = crLotes.filter((l) => l.modelo === "flash").length > 1;
-  document.getElementById("cr-opcion-flash-saldo").textContent = crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR";
-  document.getElementById("cr-opcion-flash-detalle").textContent = `${n > 0 ? vence ? `${varios ? "Los próximos vencen" : "Vencen"} el ${fechaCortaCR(vence)}. ` : "" : crSaldo.cargado ? "Todavía no tienes créditos. " : ""}Cada mensaje gasta 1 CR.`;
+  document.getElementById("ro-panel-cr").hidden = actual === "gemini";
+  document.getElementById("ro-panel-gemini").hidden = actual !== "gemini";
+  const numero = (x) => x.toLocaleString("es", { useGrouping: "always" }), creditos = (x) => `${numero(x)} ${x === 1 ? "crédito" : "créditos"}`;
+  const n = crSaldo[m] || 0, vence = proximoVencimientoCR(m), hayPro = crSaldo.pro > 0 || actual === "pro", varios = crLotes.filter((l) => l.modelo === m).length > 1;
+  document.getElementById("cr-opcion-flash-saldo").textContent = crSaldo.cargado ? creditos(crSaldo.flash || 0) : "…";
+  document.getElementById("cr-opcion-pro-saldo").textContent = creditos(crSaldo.pro || 0);
+  document.getElementById("ro-alcanza").innerHTML = `Responde <b>${CR_MODELOS[m]}</b>, sin configurar nada.${!crSaldo.cargado ? "" : n > 0 ? ` Te alcanza para ${n === 1 ? "<b>1 mensaje</b>" : `unos <b>${numero(n)} mensajes</b>`}.` : " Todavía no tienes créditos."}`;
+  document.getElementById("cr-opcion-flash-detalle").textContent = n > 0 && vence ? `${varios ? "Los próximos vencen" : "Vencen"} el ${fechaCortaCR(vence)}.` : "";
+  document.getElementById("ro-gasto").innerHTML = [["Mensaje o regenerar", CR_COSTOS.mensaje], ["Recap", CR_COSTOS.recap], ["Crear personaje con IA", CR_COSTOS.generar_personaje], ["Diario", CR_COSTOS.diario], ["Turno en grupo", `desde ${CR_COSTOS.grupo_personaje}`], ["Historiador", CR_COSTOS.historiador]].map(([que, cr]) => `<div><dt>${que}</dt><dd>${cr} CR</dd></div>`).join("");
   document.getElementById("cr-ir-tienda").textContent = n > 0 ? "Comprar más" : "Ver la tienda";
   document.getElementById("cr-opcion-pro").hidden = !hayPro;
   document.getElementById("cr-pro-pronto").hidden = hayPro;
-  document.getElementById("cr-opcion-pro-saldo").textContent = `${(crSaldo.pro || 0).toLocaleString("es")} CR`;
 }
 function irATiendaCR() {
   document.querySelectorAll(".modal-overlay.visible").forEach((m) => {
