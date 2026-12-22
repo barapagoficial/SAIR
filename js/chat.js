@@ -98,7 +98,6 @@ function mostrarBotonDetener(v) {
   if (v) {
     chatStopBtn.classList.remove("saliendo");
     chatStopBtn.hidden = false;
-    if (typeof setExtraPopoverOpen === "function") setExtraPopoverOpen(false);
     return;
   }
   if (chatStopBtn.hidden) return;
@@ -835,14 +834,7 @@ function pintarFijados(sincronizar = false) {
       if (t) t.textContent = fijado ? "Fijado" : "Fijar";
     }
   });
-  const n = lista.length, boton = document.getElementById("chat-fijados-btn");
-  if (boton) {
-    boton.classList.toggle("fijados-activo", n > 0);
-    const c = boton.querySelector(".fijados-cuenta");
-    if (c) c.textContent = n ? String(n) : "";
-  }
-  const sub = document.getElementById("chat-extra-fijados-sub");
-  if (sub) sub.textContent = n ? `${n} de ${MAX_FIJADOS} · la IA los recuerda siempre` : "Mensajes que la IA nunca olvida";
+  const n = lista.length;
   if (historiaEnPantalla("fijados")) pintarListaFijados();
   pintarIndiceHistoria();
   if (sincronizar && n) {
@@ -921,7 +913,6 @@ function abrirFijados() {
   pintarListaFijados();
   mostrarSeccionHistoria("fijados");
 }
-document.getElementById("chat-fijados-btn")?.addEventListener("click", abrirFijados);
 document.getElementById("fijados-lista")?.addEventListener("click", async (e) => {
   const item = e.target.closest(".hi-cita");
   if (!item) return;

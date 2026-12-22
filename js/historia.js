@@ -68,6 +68,16 @@ function htmlVacioHistoria(titulo, texto) {
 function costoHistoria(accion) {
   return usaCR() ? ` por ${CR_COSTOS[accion]} CR` : "";
 }
+function abrirTuHistoria() {
+  if (!currentChatId) {
+    showToast("Abre un chat primero", "error");
+    return;
+  }
+  const indice = window.matchMedia("(max-width: 720px)").matches;
+  HISTORIA_ABRIR[indice ? "notas" : historiaEstado.seccion]();
+  if (indice) document.querySelector("#historia-modal .hi").classList.remove("dentro");
+}
+document.getElementById("chat-historia-btn").addEventListener("click", abrirTuHistoria);
 document.getElementById("historia-modal").addEventListener("click", (e) => {
   if (e.target.closest("[data-hi-volver]")) {
     document.querySelector("#historia-modal .hi").classList.remove("dentro");

@@ -181,7 +181,6 @@ async function abrirLorebook() {
   else pintarLorebook();
   mostrarSeccionHistoria("mundo");
 }
-document.getElementById("chat-lorebook-btn")?.addEventListener("click", abrirLorebook);
 document.querySelector('#historia-modal .hi-pag[data-hi="mundo"] .hi-pie').addEventListener("click", (e) => {
   if (e.target.id === "lorebook-nueva") mostrarFormularioLorebook();
   else if (e.target.id === "lorebook-cancelar") ocultarFormularioLorebook();

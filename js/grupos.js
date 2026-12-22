@@ -1,6 +1,7 @@
 const GRUPO_COSTO_DIRECTOR = 1, GRUPO_COSTO_PERSONAJE = 2, GRUPO_MAX_MIEMBROS = 5, GRUPO_MIN_MIEMBROS = 2;
 const GRUPO_PROTAGONISMOS = { mucho: "Habla mucho", normal: "Normal", poco: "Habla poco", callado: "Solo si le hablan" };
 const GRUPO_PROTAGONISMOS_CORTO = { mucho: "Mucho", normal: "Normal", poco: "Poco", callado: "Si le hablan" };
+const GRUPO_ANCHO_CARA = { mucho: 1.5, normal: 1.15, poco: .9, callado: .75 };
 const GRUPO_RELACIONES = { normal: "Sin definir", amigos: "Amigos", pareja: "Pareja", familia: "Familia", companeros: "Compañeros", rivales: "Rivales", se_odian: "Se odian", no_se_conocen: "No se conocen", no_se_hablan: "No se hablan" };
 const GRUPO_RELACION_TEXTO = {
   amigos: "son amigos",
@@ -23,6 +24,7 @@ const MARCA_DICE = /\[\[\s*DICE\s*\]\]/i;
 let gruposCache = { usuario: null, lista: [], personajes: new Map() };
 let mentesGrupo = { chatId: null, datos: {} };
 let editorGrupo = null;
+let entradaGrupos = 0;
 let turnoGrupoCancelado = false;
 function miembrosGrupo(g = currentGrupo) {
   if (!g) return [];
@@ -82,23 +84,34 @@ function htmlRepartoGrupo(pjs, clase = "grupo-reparto") {
   return `<div class="${clase}" style="${luzReparto(pjs)}"><div class="grupo-reparto-avs">${pjs.map((p) => htmlAvatarPersonajeGrupo(p)).join("")}</div></div>`;
 }
 const ICONO_MAS_GRUPO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
-function htmlIntroGrupos() {
-  return `<section class="grupos-intro"><div class="grupos-intro-texto"><span class="grupos-insignia"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>Exclusivo de Créditos de Rol</span><p>Junta de 2 a 5 personajes en la misma escena. Cada uno piensa por su cuenta, decide si habla y escribe su propio diario secreto.</p><p class="grupos-costo">Cada turno cuesta ${GRUPO_COSTO_DIRECTOR} CR, más ${GRUPO_COSTO_PERSONAJE} CR por cada personaje que responde.</p></div><button type="button" class="btn btn-primary" id="btn-crear-grupo">${ICONO_MAS_GRUPO}Crear grupo</button></section>`;
+async function cargarUltimosGrupos() {
+  const usuario = currentUser.id;
+  const { data, error } = await sbClient.from("chats").select("id,grupo_id,actualizado_en,mensajes(rol,contenido)").eq("user_id", usuario).not("grupo_id", "is", null).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" }).order("actualizado_en", { ascending: false });
+  if (error) throw new Error(error.message);
+  const ultimos = new Map();
+  for (const c of data || []) if (!ultimos.has(c.grupo_id)) ultimos.set(c.grupo_id, { fecha: c.actualizado_en, mensaje: c.mensajes?.[0] || null });
+  if (gruposCache.usuario === usuario) gruposCache.ultimos = ultimos;
 }
 async function renderGrupos() {
   const container = document.getElementById("characters-container");
   if (!container || !currentUser) return;
-  container.innerHTML = `<div class="grupos-vista">${htmlIntroGrupos()}<div class="grupos-lista" id="grupos-lista" aria-live="polite">${gruposCache.usuario === currentUser.id && gruposCache.lista.length ? "" : Array(2).fill('<div class="grupo-card grupo-card-esqueleto" aria-hidden="true"><span class="skeleton-line short"></span><span class="skeleton-line"></span></div>').join("")}</div></div>`;
-  document.getElementById("btn-crear-grupo")?.addEventListener("click", () => abrirEditorGrupo());
-  if (gruposCache.usuario === currentUser.id && gruposCache.lista.length) pintarGrupos();
+  const guardados = gruposCache.usuario === currentUser.id && gruposCache.lista.length;
+  container.innerHTML = `<div class="gr s6"><header class="gr-cab"><p>Cada turno cuesta ${GRUPO_COSTO_DIRECTOR} CR, más ${GRUPO_COSTO_PERSONAJE} CR por cada personaje que responde.</p><button type="button" class="s6-bot" data-grupo-accion="crear">${ICONO_MAS_GRUPO}Crear grupo</button></header><div class="gr-lista" id="grupos-lista" aria-live="polite">${guardados ? "" : '<div class="gr-g gr-hueso" aria-hidden="true"></div>'}</div></div>`;
+  entradaGrupos = 0;
+  const usuario = currentUser.id;
+  if (guardados) pintarGrupos();
   try {
     const lista = await listarGrupos();
-    await cargarPersonajesGrupo(lista.flatMap((g) => (g.miembros || []).map((m) => m.id)));
+    await Promise.all([
+      cargarPersonajesGrupo(lista.flatMap((g) => (g.miembros || []).map((m) => m.id))),
+      lista.length ? cargarUltimosGrupos().catch((err) => console.warn("⚠️ Últimos mensajes de los grupos:", err?.message || err)) : null
+    ]);
+    if (currentUser?.id !== usuario) return;
     gruposCache.lista = lista;
     if (currentView === "grupos") pintarGrupos();
   } catch (err) {
     const el = document.getElementById("grupos-lista");
-    if (el && currentView === "grupos") el.innerHTML = `<p class="grupos-vacio">⚠️ ${escapeHtml(traducirErrorGrupo(err))}</p>`;
+    if (el && currentView === "grupos") el.innerHTML = `<div class="gr-vacio"><h2>No se pudieron cargar tus grupos</h2><p>${escapeHtml(traducirErrorGrupo(err))}</p></div>`;
   }
 }
 function escenaVisibleGrupo(texto) {
@@ -108,31 +121,52 @@ function textoListaNombres(nombres) {
   if (nombres.length <= 1) return nombres.join("");
   return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
 }
+function htmlCaraGrupo(pj, peso, n) {
+  const img = sanitizeImageUrl(pj.avatar_url), nombre = escapeHtml(pj.nombre || "Personaje");
+  return `<span style="--c:${colorMiembro(pj)};--g:${peso};--n:${n}"><i>${escapeHtml(String(pj.nombre || "?").charAt(0).toUpperCase())}</i>${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy">` : ""}<b>${nombre}</b></span>`;
+}
+function htmlTarjetaGrupo(g) {
+  const presentes = (g.miembros || []).map((m) => ({ ...m, pj: gruposCache.personajes.get(m.id) })).filter((m) => m.pj);
+  const faltan = (g.miembros || []).length - presentes.length, ultimo = gruposCache.ultimos?.get(g.id), mensaje = ultimo?.mensaje;
+  const id = escapeHtml(g.id), nombre = escapeHtml(g.nombre), turno = GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE * Math.min(Math.max(Number(g.por_turno) || 2, 1), 3, Math.max(presentes.length, 1));
+  const caras = presentes.map((m, i) => htmlCaraGrupo(m.pj, GRUPO_ANCHO_CARA[m.protagonismo] || GRUPO_ANCHO_CARA.normal, i)).join("");
+  const texto = mensaje ? `<p class="gr-ult">${htmlFinalMensaje(mensaje, "", true, 170)}</p>` : g.escenario ? `<p class="gr-escena">${escapeHtml(escenaVisibleGrupo(g.escenario))}</p>` : "";
+  return `<article class="gr-g" data-id="${id}" style="--c:${presentes[0] ? colorMiembro(presentes[0].pj) : "#a855f7"}"><div class="gr-foto" data-grupo-accion="chatear" data-id="${id}" aria-hidden="true">${caras}</div><div class="gr-txt"><h2><button type="button" class="gr-ir" data-grupo-accion="chatear" data-id="${id}">${nombre}</button></h2><p class="gr-de"><span class="s6-oculto">Con ${textoListaNombres(presentes.map((m) => escapeHtml(m.pj.nombre)))}. </span>${mensaje ? `<time datetime="${escapeHtml(ultimo.fecha || "")}">${escapeHtml(tiempoRelativoAnuncio(ultimo.fecha))}</time>` : "<span>Sin empezar</span>"}<span>Hasta ${turno} CR por turno</span></p>${faltan ? `<p class="gr-falta">${faltan === 1 ? "Un personaje ya no está disponible" : `${faltan} personajes ya no están disponibles`}</p>` : ""}${texto}<button type="button" class="gr-entrar" data-grupo-accion="chatear" data-id="${id}" tabindex="-1" aria-hidden="true">${ICONOS.chat}${mensaje ? "Continuar" : "Empezar la escena"}</button></div><details class="pj-sup gr-sup"><summary aria-label="Opciones de ${nombre}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div class="gr-menu"><button type="button" data-grupo-accion="editar" data-id="${id}">${ICONOS.editar}Editar</button><button type="button" class="peligro" data-grupo-accion="borrar" data-id="${id}">${ICONOS.borrar}Eliminar</button></div></details></article>`;
+}
 function pintarGrupos() {
   const el = document.getElementById("grupos-lista");
   if (!el) return;
-  const lista = gruposCache.lista;
-  if (!lista.length) {
-    el.innerHTML = `<div class="grupos-vacio"><div class="grupos-vacio-sillas" aria-hidden="true"><span></span><span></span><span></span></div><h3>La escena está vacía</h3><p>Elige de 2 a 5 personajes, tuyos o de la Comunidad, y cuéntales dónde están. Ellos se encargan del resto.</p><button type="button" class="btn btn-primary" data-grupo-accion="crear">${ICONO_MAS_GRUPO}Crear mi primer grupo</button></div>`;
-    return;
-  }
-  el.innerHTML = lista.map((g) => {
-    const pjs = (g.miembros || []).map((m) => gruposCache.personajes.get(m.id)).filter(Boolean);
-    const faltan = (g.miembros || []).length - pjs.length;
-    const nombres = pjs.map((p) => escapeHtml(p.nombre));
-    const id = escapeHtml(g.id), nombre = escapeHtml(g.nombre);
-    return `<article class="grupo-card" data-id="${id}">${htmlRepartoGrupo(pjs)}<div class="grupo-card-cuerpo"><h3 class="grupo-card-nombre">${nombre}</h3><p class="grupo-card-miembros">${textoListaNombres(nombres)}${faltan ? `<span class="grupo-card-falta">${faltan === 1 ? "Uno ya no está disponible" : `${faltan} ya no están disponibles`}</span>` : ""}</p>${g.escenario ? `<p class="grupo-card-escena">${escapeHtml(escenaVisibleGrupo(g.escenario))}</p>` : ""}</div><div class="grupo-card-acciones"><button type="button" class="btn btn-primary btn-small grupo-card-entrar" data-grupo-accion="chatear" data-id="${id}">${ICONOS.chat}<span>Entrar a la escena</span></button><button type="button" class="grupo-card-icono" data-grupo-accion="editar" data-id="${id}" title="Editar" aria-label="Editar ${nombre}">${ICONOS.editar}</button><button type="button" class="grupo-card-icono peligro" data-grupo-accion="borrar" data-id="${id}" title="Eliminar" aria-label="Eliminar ${nombre}">${ICONOS.borrar}</button></div></article>`;
-  }).join("");
+  const fecha = (g) => Math.max(Date.parse(g.actualizado_en) || 0, Date.parse(gruposCache.ultimos?.get(g.id)?.fecha) || 0);
+  const lista = [...gruposCache.lista].sort((a, b) => fecha(b) - fecha(a));
+  entradaGrupos ||= performance.now();
+  el.style.setProperty("--ya", `${Math.round(performance.now() - entradaGrupos)}ms`);
+  el.closest(".gr")?.classList.toggle("vacia", !lista.length);
+  el.innerHTML = lista.length ? lista.map(htmlTarjetaGrupo).join("") : `<div class="gr-vacio"><div class="gr-sitios" aria-hidden="true"><span></span><span></span><span></span></div><h2>Junta a tus personajes en una escena</h2><p>Elige de 2 a 5, tuyos o de la Comunidad, y cuéntales dónde están. Cada uno piensa por su cuenta, decide si habla y escribe su propio diario secreto.</p><button type="button" class="s6-bot" data-grupo-accion="crear">${ICONO_MAS_GRUPO}Crear mi primer grupo</button><p class="gr-nota">Los grupos funcionan con Créditos de Rol. Cada turno cuesta ${GRUPO_COSTO_DIRECTOR} CR, más ${GRUPO_COSTO_PERSONAJE} CR por cada personaje que responde.</p></div>`;
 }
 document.getElementById("characters-container")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-grupo-accion]");
   if (!btn || currentView !== "grupos") return;
   const id = btn.dataset.id, accion = btn.dataset.grupoAccion;
+  cerrarMenusTarjetas();
   if (accion === "crear") abrirEditorGrupo();
   else if (accion === "chatear") abrirChatGrupo(id);
   else if (accion === "editar") abrirEditorGrupo(gruposCache.lista.find((g) => g.id === id) || null);
   else if (accion === "borrar") borrarGrupo(id);
 });
+async function moverGrupos(pintar) {
+  if (!document.startViewTransition || !animacionesCompletas() || currentView !== "grupos") return pintar();
+  const nombrar = (si) => document.querySelectorAll(".gr-g[data-id]").forEach((t) => {
+    t.style.viewTransitionName = si ? `gr-${t.dataset.id}` : "";
+  });
+  nombrar(true);
+  const cambio = document.startViewTransition(() => {
+    pintar();
+    nombrar(true);
+  });
+  cambio.ready.catch(() => {});
+  cambio.finished.catch(() => {}).finally(() => nombrar(false));
+  await cambio.updateCallbackDone;
+}
 async function borrarGrupo(id) {
   const g = gruposCache.lista.find((x) => x.id === id);
   if (!g) return;
@@ -147,7 +181,7 @@ async function borrarGrupo(id) {
     } catch {
     }
     gruposCache.lista = gruposCache.lista.filter((x) => x.id !== id);
-    pintarGrupos();
+    await moverGrupos(pintarGrupos);
     showToast("Grupo eliminado");
   } catch (err) {
     showToast(traducirErrorGrupo(err), "error");
@@ -415,10 +449,12 @@ function aplicarEstilosGrupo() {
 async function abrirChatGrupo(grupoId) {
   if (!await asegurarCRGrupo()) return;
   guardarBorradorAhora();
+  const vista = dejarVistaChat(), sigue = () => vista === vistaChat;
   try {
     const { data: g, error } = await sbClient.from("grupos").select("id,nombre,escenario,miembros,relaciones,por_turno,actualizado_en").eq("id", grupoId).eq("user_id", currentUser.id).single();
     if (error) throw new Error(error.message);
     const mapa = await cargarPersonajesGrupo((g.miembros || []).map((m) => m.id), true);
+    if (!sigue()) return;
     const personajes = /* @__PURE__ */ new Map();
     for (const m of g.miembros || []) if (mapa.get(m.id)?.system_prompt !== undefined) personajes.set(m.id, mapa.get(m.id));
     if (personajes.size < GRUPO_MIN_MIEMBROS) throw new Error("Este grupo necesita al menos 2 personajes disponibles. Edítalo y agrega otro.");
@@ -429,31 +465,38 @@ async function abrirChatGrupo(grupoId) {
     cargarLorebook(g.id).catch((err) => console.warn("⚠️ Lorebook:", err));
     currentChatId = null;
     await verificarYMostrarModalRol();
-    aplicarEstilosGrupo();
-    const avatarEl = document.getElementById("chat-char-avatar");
-    avatarEl.innerHTML = htmlMosaicoGrupo(miembrosGrupo().map((m) => m.pj));
-    document.getElementById("chat-char-name").textContent = g.nombre;
-    const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
-    if (mAv) mAv.innerHTML = avatarEl.innerHTML;
-    if (mNom) mNom.textContent = g.nombre;
-    actualizarIndicadoresChat();
-    prepararLateral();
-    const chatViewEl = document.getElementById("chat-view");
-    chatViewEl.classList.add("visible", "es-grupo");
-    document.getElementById("dashboard").style.display = "none";
-    document.body.style.overflow = "hidden";
-    const color = "#a855f7";
-    chatViewEl.style.setProperty("--pink", color);
-    chatViewEl.style.setProperty("--pink-glow", hexToRgba(color, 0.35));
-    chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${color} 0%, var(--purple) 50%, var(--blue) 100%)`);
-    chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${lightenColor(color, 15)} 0%, var(--purple) 50%, var(--blue) 100%)`);
-    aplicarAvataresMensajes();
-    aplicarFondoChat();
+    if (!sigue()) return;
+    await conVueloDePortada(g.id, () => {
+      if (!sigue()) return;
+      aplicarEstilosGrupo();
+      const avatarEl = document.getElementById("chat-char-avatar");
+      avatarEl.innerHTML = htmlMosaicoGrupo(miembrosGrupo().map((m) => m.pj));
+      document.getElementById("chat-char-name").textContent = g.nombre;
+      const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
+      if (mAv) mAv.innerHTML = avatarEl.innerHTML;
+      if (mNom) mNom.textContent = g.nombre;
+      actualizarIndicadoresChat();
+      prepararLateral();
+      const chatViewEl = document.getElementById("chat-view");
+      chatViewEl.classList.add("visible", "es-grupo");
+      document.getElementById("dashboard").style.display = "none";
+      document.body.style.overflow = "hidden";
+      const color = "#a855f7";
+      chatViewEl.style.setProperty("--pink", color);
+      chatViewEl.style.setProperty("--pink-glow", hexToRgba(color, 0.35));
+      chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${color} 0%, var(--purple) 50%, var(--blue) 100%)`);
+      chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${lightenColor(color, 15)} 0%, var(--purple) 50%, var(--blue) 100%)`);
+      aplicarAvataresMensajes();
+      aplicarFondoChat();
+    });
+    if (!sigue()) return;
     await renderChatList();
+    if (!sigue()) return;
     animarLateral(1200);
     if (chatsCache.length) await seleccionarChat(chatsCache[0].id);
     else document.getElementById("chat-new-btn")?.click();
   } catch (err) {
+    if (!sigue()) return;
     salirModoGrupo();
     showToast(traducirErrorGrupo(err), "error");
   }
@@ -1089,6 +1132,12 @@ function abrirMentesGrupo(miembroId = null) {
   const miembros = miembrosGrupo();
   const activo = miembros.find((m) => m.id === miembroId) || miembros[0];
   const cont = document.getElementById("diario-content");
+  if (!activo) {
+    cont.innerHTML = htmlVacioHistoria("Este grupo no tiene personajes", "Edita el grupo y agrega alguno para ver su diario.");
+    pieHistoria("diario", "");
+    mostrarSeccionHistoria("diario");
+    return;
+  }
   document.getElementById("hi-diario-ayuda").textContent = "Lo que cada uno piensa y no dice en voz alta. Solo tú lo puedes leer.";
   const pestañas = `<div class="mentes-pestanas" role="tablist" aria-label="Personajes del grupo">${miembros.map((m) => `<button type="button" role="tab" class="mentes-pestana" data-id="${escapeHtml(m.id)}" aria-selected="${m === activo}" style="--c:${colorMiembro(m.pj)}">${htmlAvatarPersonajeGrupo(m.pj)}<span>${escapeHtml(nombreMiembro(m))}</span></button>`).join("")}</div>`;
   const d = mentesGrupo.datos[activo.id] || {};
@@ -1107,15 +1156,6 @@ function abrirMentesGrupo(miembroId = null) {
   pieHistoria("diario", "Se escribe solo cada vez que alguien habla.");
   mostrarSeccionHistoria("diario");
 }
-document.addEventListener("click", (e) => {
-  if (!currentGrupo) return;
-  if (e.target.closest("#chat-diario-btn")) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (typeof setExtraPopoverOpen === "function") setExtraPopoverOpen(false);
-    abrirMentesGrupo();
-  }
-}, true);
 document.getElementById("chat-stop-btn")?.addEventListener("click", () => {
   if (generacionEnCurso?.contexto.grupo) turnoGrupoCancelado = true;
 });

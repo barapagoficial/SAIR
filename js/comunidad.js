@@ -1558,7 +1558,7 @@ function pintarVistaChat() {
   mostrarChatVacio();
 }
 async function conVueloDePortada(personajeId, pintar) {
-  const id = CSS.escape(String(personajeId)), foto = document.querySelector(`#characters-container .pj[data-id="${id}"] .pj-foto, #mh-escena[data-id="${id}"] .mh-foto`), r = foto?.getBoundingClientRect();
+  const id = CSS.escape(String(personajeId)), foto = document.querySelector(`#characters-container .pj[data-id="${id}"] .pj-foto, #characters-container .gr-g[data-id="${id}"] .gr-foto, #mh-escena[data-id="${id}"] .mh-foto`), r = foto?.getBoundingClientRect();
   if (!document.startViewTransition || !animacionesCompletas() || !r?.width || r.bottom < 0 || r.top > window.innerHeight) {
     pintar();
     return;
@@ -1660,8 +1660,7 @@ async function borrarChatDeLista(chatId) {
       currentChatId = null;
       notasRolCache = { chatId: null, texto: "" };
       diarioCache = { chatId: null, diario: null };
-      actualizarIndicadorNotasRol();
-      actualizarIndicadorDiario();
+      pintarIndiceHistoria();
       pintarFijados();
       mostrarChatVacio();
     }

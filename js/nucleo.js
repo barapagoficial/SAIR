@@ -1343,10 +1343,7 @@ function chatNecesitaResumen(historial) {
   return tokensContextoChat(historial) > RESUMEN_LIMITE_TOKENS;
 }
 let medidorPeticion = 0;
-function formatoMiles(n) {
-  return n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(".", ",")}k` : String(n);
-}
-function pintarMedidorContexto(tokens, { hayResumen = false } = {}) {
+function pintarMedidorContexto(tokens, { resumen = 0, mensajes = 0, porRespuesta = 350 } = {}) {
   const btn = document.getElementById("contexto-medidor");
   if (!btn) return;
   if (tokens == null) {
@@ -1354,21 +1351,25 @@ function pintarMedidorContexto(tokens, { hayResumen = false } = {}) {
     cerrarPopoverContexto();
     return;
   }
-  const pct = Math.min(100, Math.round(tokens / RESUMEN_LIMITE_TOKENS * 100));
-  const nivel = pct >= 100 ? "lleno" : pct >= 80 ? "alto" : pct >= 55 ? "medio" : "bajo";
+  const parte = (n) => Math.min(100, n / RESUMEN_LIMITE_TOKENS * 100), pct = Math.round(parte(tokens)), lleno = tokens > RESUMEN_LIMITE_TOKENS;
+  const pop = document.getElementById("contexto-popover"), nivel = lleno ? "lleno" : pct >= 80 ? "alto" : "bajo";
+  const numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
+  const faltan = Math.max(1, Math.round((RESUMEN_LIMITE_TOKENS - tokens) / porRespuesta));
   btn.hidden = false;
-  btn.dataset.nivel = nivel;
-  document.getElementById("contexto-medidor-relleno").style.width = `${pct}%`;
-  document.getElementById("contexto-medidor-texto").textContent = `${formatoMiles(tokens)} / ${formatoMiles(RESUMEN_LIMITE_TOKENS)}`;
-  btn.title = `Memoria del chat: ${tokens.toLocaleString("es")} de ${RESUMEN_LIMITE_TOKENS.toLocaleString("es")} tokens (${pct}%). Pulsa para ver más.`;
-  const pop = document.getElementById("contexto-popover");
-  pop.dataset.nivel = nivel;
-  document.getElementById("contexto-popover-cifra").innerHTML = `<strong>${tokens.toLocaleString("es")}</strong> de ${RESUMEN_LIMITE_TOKENS.toLocaleString("es")} tokens · ${pct}%`;
-  document.getElementById("contexto-popover-relleno").style.width = `${pct}%`;
-  const quedan = Math.max(0, RESUMEN_LIMITE_TOKENS - tokens);
-  document.getElementById("contexto-popover-texto").textContent = pct >= 100 ? "Se llegó al límite: el chat se resumirá al enviar tu próximo mensaje. Puedes hacerlo ya con «Resumir ahora»." : `Quedan unos ${quedan.toLocaleString("es")} tokens (≈${Math.max(1, Math.round(quedan / 350))} respuestas medianas) antes de que la parte antigua se resuma sola.${hayResumen ? " Este chat ya tiene un resumen de lo anterior." : ""} Tus mensajes nunca se borran.`;
-  const resumir = document.getElementById("contexto-resumir");
-  resumir.hidden = tokens < RESUMEN_RESERVA_TOKENS * 1.5;
+  btn.dataset.nivel = pop.dataset.nivel = nivel;
+  document.getElementById("contexto-medidor-relleno").style.strokeDasharray = `${pct} 100`;
+  cambiarTextoBarra(document.getElementById("contexto-medidor-texto"), `${pct}%`);
+  btn.title = lleno ? "Memoria llena: el chat se resume con tu próximo mensaje" : `Memoria del chat: ${pct}%. ${faltan === 1 ? "Falta 1 respuesta" : `Faltan unas ${numero(faltan)} respuestas`} para el próximo resumen`;
+  btn.setAttribute("aria-label", btn.title);
+  document.getElementById("cz-memoria-titulo").textContent = lleno ? "Toca resumir" : faltan === 1 ? "Falta 1 respuesta" : `Faltan unas ${numero(faltan)} respuestas`;
+  document.getElementById("contexto-popover-texto").textContent = lleno ? "Lo más antiguo se resume solo cuando envíes tu próximo mensaje, o puedes hacerlo ya. Tus mensajes no se borran." : "Después, lo más antiguo del chat se resume solo para que no se olvide. Tus mensajes no se borran.";
+  document.getElementById("cz-tira-resumen").style.width = `${parte(resumen)}%`;
+  document.getElementById("cz-tira-mensajes").style.width = `${Math.min(100 - parte(resumen), parte(tokens - resumen))}%`;
+  document.getElementById("cz-dato-resumen").textContent = `${Math.round(parte(resumen))}%`;
+  document.getElementById("cz-dato-resumen").parentElement.hidden = !resumen;
+  document.getElementById("cz-dato-mensajes").textContent = numero(mensajes);
+  document.getElementById("contexto-resumir").hidden = tokens < RESUMEN_RESERVA_TOKENS * 1.5;
+  document.getElementById("cz-pie").textContent = `${numero(tokens)} de ${numero(RESUMEN_LIMITE_TOKENS)} tokens.${usaCR() ? " Resumir no gasta créditos." : ""}`;
 }
 async function refrescarMedidorContexto(chatId = currentChatId, mensajesConocidos = null) {
   const id = ++medidorPeticion;
@@ -1379,8 +1380,9 @@ async function refrescarMedidorContexto(chatId = currentChatId, mensajesConocido
   try {
     const mensajes = Array.isArray(mensajesConocidos) ? mensajesConocidos : (await cargarHistorialCompleto(chatId)).mensajes;
     if (id !== medidorPeticion || chatId !== currentChatId) return null;
-    const { resumen } = contextoActivoHistorial(mensajes);
-    pintarMedidorContexto(tokensContextoChat(mensajes), { hayResumen: !!resumen });
+    const { resumen, activos } = contextoActivoHistorial(mensajes), respuestas = activos.filter((m) => m.rol === "assistant").length;
+    const tokensResumen = estimarTokens(resumen?.contenido || ""), tokensActivos = contarTokensHistorial(activos);
+    pintarMedidorContexto(tokensResumen + tokensActivos, { resumen: tokensResumen, mensajes: activos.length, porRespuesta: respuestas >= 3 ? Math.max(60, tokensActivos / respuestas) : 350 });
     return mensajes;
   } catch (err) {
     console.warn("⚠️ Medidor de contexto:", err);
@@ -1399,7 +1401,11 @@ document.getElementById("contexto-medidor")?.addEventListener("click", (e) => {
   pop.hidden = !abrir;
   e.currentTarget.setAttribute("aria-expanded", String(abrir));
 });
-document.getElementById("contexto-cerrar")?.addEventListener("click", cerrarPopoverContexto);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || document.getElementById("contexto-popover")?.hidden !== false) return;
+  cerrarPopoverContexto();
+  document.getElementById("contexto-medidor").focus({ preventScroll: true });
+});
 document.addEventListener("click", (e) => {
   if (!e.target.closest?.(".contexto-zona")) cerrarPopoverContexto();
 });
@@ -1818,6 +1824,15 @@ function aplicarModoVisual(mode) {
   if (nota) nota.textContent = { auto: "Menos efectos en el celular y todos en PC.", light: "Sin animaciones, para equipos lentos o ahorrar batería.", full: "Todas las animaciones, también en el celular." }[valid];
 }
 aplicarModoVisual(localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto");
+function cambiarTextoBarra(el, texto) {
+  const antes = el.textContent, ancho = el.offsetWidth;
+  el.textContent = texto;
+  if (antes === texto || !ancho || !/^[^…]/.test(antes.trim()) || !animacionesCompletas()) return false;
+  const baja = parseInt(texto.replace(/\D/g, ""), 10) < parseInt(antes.replace(/\D/g, ""), 10);
+  el.animate([{ width: `${ancho}px` }, { width: `${el.offsetWidth}px` }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  el.animate([{ opacity: 0, transform: `translateY(${baja ? "-" : ""}9px)` }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  return true;
+}
 function animacionesCompletas() {
   return !document.body.classList.contains("performance-light") && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -2481,3 +2496,6 @@ function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, them
     e.stopPropagation();
   }, true);
 })();
+for (const tipo of ["error", "load"]) document.addEventListener(tipo, (e) => {
+  if (e.target instanceof HTMLImageElement) e.target.classList.toggle("img-rota", tipo === "error");
+}, true);

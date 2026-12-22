@@ -1,5 +1,20 @@
 SAIR — Changelog
 
+[6.6.1] — 2026-12-22
+
+✨ Novedades
+- Un solo botón, «Tu historia», abre las notas, los mensajes fijados, los lugares y reglas, el diario, el resumen y los capítulos. Está junto a la caja de texto, igual en PC y en celular.
+- Modo de chat, créditos y memoria van juntos en una sola barra, más fácil de leer y sin tapar el último mensaje.
+- El menú de modos enseña cómo suena cada uno, y Adaptativo te dice qué tan largo te respondería según cómo escribes.
+- La memoria del chat dice cuántas respuestas faltan para el próximo resumen y qué parte ya está resumida.
+- Grupos estrena diseño: las fotos del reparto en grande, el último mensaje de la escena y cuánto puede costar cada turno. El grupo que usaste más reciente sale primero.
+- Animaciones nuevas en modo Completo: el reparto entra a escena al abrir Grupos, cada personaje gana espacio al señalarlo, las fotos vuelan al chat cuando entras y la barra del chat se mueve cuando cambian tus créditos o la memoria.
+- Los botones responden al tocarlos: se hunden al presionar y rebotan al soltar, y sus íconos se mueven según lo que hacen.
+
+🔧 Arreglos
+- Si una foto no carga, ya no aparece el ícono de imagen rota.
+- Tocar dos veces un grupo nuevo ya no crea dos chats, y si tocas dos grupos seguidos se abre el último que elegiste.
+
 [6.6] — 2026-12-21
 
 ✨ Novedades

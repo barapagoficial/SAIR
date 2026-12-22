@@ -248,32 +248,24 @@ function obtenerDiarioActual() {
   if (local) diarioCache = { chatId: currentChatId, diario: local };
   return local;
 }
-function actualizarIndicadorDiario() {
-  const btn = document.getElementById("chat-diario-btn");
-  if (!btn) return;
-  const activo = diarioCache.chatId === currentChatId && !!diarioCache.diario;
-  btn.classList.toggle("diario-activo", activo);
-  btn.title = activo ? "Diario: ya escrito para este chat" : "Diario: mira qué piensan de ti";
-  pintarIndiceHistoria();
-}
 function prepararDiarioLocal(chatId) {
   if (!chatId) {
     diarioCache = { chatId: null, diario: null };
-    actualizarIndicadorDiario();
+    pintarIndiceHistoria();
     return;
   }
   diarioCache = { chatId, diario: leerDiarioLocal(chatId) };
-  actualizarIndicadorDiario();
+  pintarIndiceHistoria();
 }
 async function cargarDiario(chatId) {
   if (!chatId) {
     diarioCache = { chatId: null, diario: null };
-    actualizarIndicadorDiario();
+    pintarIndiceHistoria();
     return null;
   }
   const local = leerDiarioLocal(chatId);
   diarioCache = { chatId, diario: local };
-  actualizarIndicadorDiario();
+  pintarIndiceHistoria();
   try {
     const { data, error } = await sbClient.from("chats").select("diario_personajes").eq("id", chatId).eq("user_id", currentUser.id).single();
     if (error) throw new Error(error.message);
@@ -291,7 +283,7 @@ async function cargarDiario(chatId) {
     console.warn("Diario de Personajes sin sincronización en la nube:", err.message);
     diarioCache = { chatId, diario: local };
   }
-  actualizarIndicadorDiario();
+  pintarIndiceHistoria();
   return diarioCache.diario;
 }
 async function guardarDiario(chatId, diario) {
@@ -300,7 +292,7 @@ async function guardarDiario(chatId, diario) {
   if (!limpio) return false;
   guardarDiarioLocal(chatId, limpio);
   if (currentChatId === chatId || diarioCache.chatId === chatId) diarioCache = { chatId, diario: limpio };
-  actualizarIndicadorDiario();
+  pintarIndiceHistoria();
   try {
     const { error } = await sbClient.from("chats").update({ diario_personajes: limpio }).eq("id", chatId).eq("user_id", currentUser.id);
     if (error) throw new Error(error.message);
@@ -806,7 +798,7 @@ async function borrarDiarioActual() {
   if (!await confirmarSAIR("¿Borrar el Diario de Personajes?", "Se borra el diario de este chat. Podrás generar otro después.", { aceptar: "Borrar", peligro: true })) return;
   borrarDiarioLocal(chatId);
   if (diarioCache.chatId === chatId) diarioCache = { chatId, diario: null };
-  actualizarIndicadorDiario();
+  pintarIndiceHistoria();
   try {
     const { error } = await sbClient.from("chats").update({ diario_personajes: null }).eq("id", chatId).eq("user_id", currentUser.id);
     if (error) throw new Error(error.message);
@@ -818,11 +810,7 @@ async function borrarDiarioActual() {
   if (currentChatId === chatId) mostrarDiarioSinEscribir();
   showToast("Diario borrado");
 }
-document.getElementById("chat-diario-btn")?.addEventListener("click", abrirDiario);
-document.getElementById("chat-diario-btn")?.addEventListener("contextmenu", (e) => {
-  e.preventDefault();
-  abrirDiario();
-});
+
 document.querySelector('#historia-modal .hi-pag[data-hi="diario"]').addEventListener("click", (e) => {
   const boton = e.target.closest("[data-diario-accion]");
   if (!boton) return;

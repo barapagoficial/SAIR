@@ -359,7 +359,7 @@ function pintarSaldoCR() {
   chip.classList.toggle("inactivo", !activo);
   const m = activo ? modeloCR() : crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash", n = crSaldo[m] || 0;
   chip.dataset.nivel = !crSaldo.cargado || !activo ? "" : n <= 0 ? "vacio" : n <= 20 ? "bajo" : "";
-  document.getElementById("cr-saldo-chip-texto").textContent = crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR";
+  if (cambiarTextoBarra(document.getElementById("cr-saldo-chip-texto"), crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR")) chip.querySelector("svg").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-8deg)" }, { transform: "none" }], { duration: 380, easing: "ease-out" });
   const vence = proximoVencimientoCR(m);
   const detalle = `${n} Créditos de Rol (${CR_MODELOS[m]})${vence ? ` · los próximos vencen el ${fechaCortaCR(vence)}` : ""}`;
   chip.title = n <= 0 ? "Aún no tienes Créditos de Rol. Pulsa para ver la tienda." : activo ? `${detalle}. Pulsa para ver tu saldo y recargar.` : `${detalle}. Ahora responde tu API Key de Gemini: pulsa para cambiar a tus CR.`;

@@ -255,7 +255,7 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
     fallarObra("recap", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
 }
-document.getElementById("chat-recap-btn").addEventListener("click", () => abrirObras("recap"));
+
 const HISTORIADOR_PROMPT_SISTEMA = `Eres el Historiador oficial de una saga de ficción. Tu única tarea es leer la ficha del rol y la conversación completa entre el usuario y el personaje, y escribir UN CAPÍTULO de la historia en prosa narrativa.
 
 REGLAS DEL CAPÍTULO:
@@ -427,111 +427,6 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
     console.error("Error en el Historiador:", err);
     fallarObra("capitulo", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
-}
-document.getElementById("chat-historiador-btn").addEventListener("click", () => abrirObras("capitulo"));
-const chatMoreBtn = document.getElementById("chat-more-btn");
-const chatExtraPopover = document.getElementById("chat-extra-popover");
-const chatExtraFondo = document.getElementById("chat-extra-fondo");
-if (chatExtraPopover) document.body.appendChild(chatExtraPopover);
-if (chatExtraFondo) document.body.appendChild(chatExtraFondo);
-let chatExtraCierre = 0;
-function setExtraPopoverOpen(v) {
-  if (!chatMoreBtn || !chatExtraPopover) return;
-  const abierto = chatExtraPopover.classList.contains("open") && !chatExtraPopover.classList.contains("cerrando");
-  if (v === abierto) return;
-  clearTimeout(chatExtraCierre);
-  chatMoreBtn.setAttribute("aria-expanded", v ? "true" : "false");
-  chatExtraPopover.setAttribute("aria-hidden", v ? "false" : "true");
-  if (v) {
-    chatExtraPopover.classList.remove("cerrando", "arrastrado");
-    chatExtraPopover.style.transform = "";
-    chatExtraPopover.style.transition = "";
-    chatExtraPopover.classList.add("open");
-    if (chatExtraFondo) {
-      chatExtraFondo.hidden = false;
-      chatExtraFondo.classList.remove("cerrando");
-    }
-    requestAnimationFrame(() => chatExtraPopover.querySelector(".chat-extra-popover-item")?.focus({ preventScroll: true }));
-    return;
-  }
-  chatExtraPopover.classList.add("cerrando");
-  chatExtraFondo?.classList.add("cerrando");
-  chatExtraCierre = setTimeout(() => {
-    chatExtraPopover.classList.remove("open", "cerrando", "arrastrado");
-    chatExtraPopover.style.transform = "";
-    chatExtraPopover.style.transition = "";
-    if (chatExtraFondo) {
-      chatExtraFondo.hidden = true;
-      chatExtraFondo.classList.remove("cerrando");
-    }
-  }, 220);
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && chatExtraPopover?.classList.contains("open") && !chatExtraPopover.classList.contains("cerrando")) {
-    e.stopPropagation();
-    setExtraPopoverOpen(false);
-    chatMoreBtn?.focus({ preventScroll: true });
-  }
-}, true);
-if (chatMoreBtn && chatExtraPopover) {
-  chatMoreBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setExtraPopoverOpen(!chatExtraPopover.classList.contains("open"));
-  });
-  chatExtraPopover.querySelectorAll(".chat-extra-popover-item").forEach((item) => {
-    item.addEventListener("click", () => {
-      const targetId = item.getAttribute("data-target");
-      const target = document.getElementById(targetId);
-      setExtraPopoverOpen(false);
-      if (target) target.click();
-    });
-  });
-  document.addEventListener("click", (e) => {
-    if (!chatExtraPopover.contains(e.target) && e.target !== chatMoreBtn && !chatMoreBtn.contains(e.target)) setExtraPopoverOpen(false);
-  });
-  chatExtraPopover.addEventListener("click", (e) => e.stopPropagation());
-  document.getElementById("chat-extra-cerrar")?.addEventListener("click", () => {
-    setExtraPopoverOpen(false);
-    chatMoreBtn.focus({ preventScroll: true });
-  });
-  const cabezaHoja = document.getElementById("chat-extra-cabeza");
-  let hojaY0 = null, hojaDy = 0, hojaT0 = 0;
-  cabezaHoja?.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button") || !chatExtraPopover.classList.contains("open") || chatExtraPopover.classList.contains("cerrando") || !window.matchMedia("(max-width: 768px)").matches) return;
-    hojaY0 = e.clientY;
-    hojaDy = 0;
-    hojaT0 = performance.now();
-    try {
-      cabezaHoja.setPointerCapture(e.pointerId);
-    } catch {
-    }
-    chatExtraPopover.style.transition = "none";
-  });
-  cabezaHoja?.addEventListener("pointermove", (e) => {
-    if (hojaY0 === null) return;
-    hojaDy = Math.max(0, e.clientY - hojaY0);
-    chatExtraPopover.style.transform = hojaDy ? `translateY(${hojaDy}px)` : "";
-  });
-  const soltarHoja = () => {
-    if (hojaY0 === null) return;
-    const velocidad = hojaDy / Math.max(1, performance.now() - hojaT0);
-    hojaY0 = null;
-    chatExtraPopover.style.transition = "transform .22s cubic-bezier(.16, 1, .3, 1)";
-    if (hojaDy > 90 || hojaDy > 24 && velocidad > .5) {
-      chatExtraPopover.classList.add("arrastrado");
-      chatExtraPopover.style.transform = "translateY(105%)";
-      setExtraPopoverOpen(false);
-    } else chatExtraPopover.style.transform = "";
-  };
-  cabezaHoja?.addEventListener("pointerup", soltarHoja);
-  cabezaHoja?.addEventListener("pointercancel", soltarHoja);
-  chatExtraPopover.querySelectorAll("[data-espejo]").forEach((item) => {
-    const origen = document.getElementById(item.dataset.target), clase = item.dataset.espejo;
-    if (!origen) return;
-    const copiar = () => item.classList.toggle("activo", origen.classList.contains(clase));
-    copiar();
-    new MutationObserver(copiar).observe(origen, { attributes: true, attributeFilter: ["class"] });
-  });
 }
 document.getElementById("btn-ajustes-rol")?.addEventListener("click", () => abrirAjustesRol());
 document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
@@ -787,23 +682,15 @@ ${recorte}
 [FIN DEL TRASFONDO]
 Esto es verdad en esta historia y manda sobre lo que improvises: no lo contradigas. Pero es trasfondo, no un guion: no hace falta usarlo en cada respuesta ni sacarlo pronto. Cada cosa aparece cuando la escena la pida de forma natural; mientras tanto, sigue lo que está pasando ahora. Si nombra a alguien que no está en la escena, no lo hagas aparecer sin un motivo en lo que está pasando. Lo que un personaje siente u oculta en secreto sigue oculto: apenas se nota en detalles pequeños dentro de su forma de ser, nunca de golpe ni con nervios evidentes, salvo que la escena lo empuje de verdad. No menciones que existe este trasfondo.`;
 }
-function actualizarIndicadorNotasRol() {
-  const btn = document.getElementById("chat-notas-btn");
-  if (!btn) return;
-  const activo = notasRolCache.chatId === currentChatId && !!String(notasRolCache.texto || "").trim();
-  btn.classList.toggle("notas-rol-active", activo);
-  btn.title = activo ? "Notas: activas en este chat" : "Notas: datos de esta historia que la IA conoce";
-  pintarIndiceHistoria();
-}
 async function cargarNotasRol(chatId) {
   if (!chatId) {
     notasRolCache = { chatId: null, texto: "" };
-    actualizarIndicadorNotasRol();
+    pintarIndiceHistoria();
     return "";
   }
   const local = leerNotasRolLocal(chatId);
   notasRolCache = { chatId, texto: local };
-  actualizarIndicadorNotasRol();
+  pintarIndiceHistoria();
   return local;
 }
 async function guardarNotasRol(chatId, texto) {
@@ -811,7 +698,7 @@ async function guardarNotasRol(chatId, texto) {
   const limpio = String(texto || "").trim().slice(0, NOTAS_ROL_MAX);
   guardarNotasRolLocal(chatId, limpio);
   notasRolCache = { chatId, texto: limpio };
-  actualizarIndicadorNotasRol();
+  pintarIndiceHistoria();
   return true;
 }
 async function heredarNotasRol(personajeId, nuevoChatId, chats = chatsCache) {
@@ -857,11 +744,6 @@ function abrirNotasRol() {
   mostrarSeccionHistoria("notas");
   actualizarContadorNotasRol();
 }
-document.getElementById("chat-notas-btn")?.addEventListener("click", abrirNotasRol);
-document.getElementById("chat-notas-btn")?.addEventListener("contextmenu", (e) => {
-  e.preventDefault();
-  abrirNotasRol();
-});
 document.getElementById("notas-rol-input")?.addEventListener("input", (e) => {
   e.target.dataset.tocado = "1";
   actualizarContadorNotasRol();
