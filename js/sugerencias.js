@@ -1,3 +1,6 @@
+import { chatInput, tecladoTactil } from "./comunidad.js";
+import { app } from "./estado.js";
+import { renderTextoUsuario } from "./nucleo.js";
 const SUGERENCIAS_INICIO = {
   "05733c7d-e34a-44b6-a3f3-85267c8aaf57": ["*Me siento y tomo la taza.* No quiero la recompensa. Quiero oír tu versión.", "¿Cuatro cazarrecompensas? Conozco una salida por la cocina. Ven conmigo.", "*Me quedo de pie, sin tocar el té.* ¿Y por qué tendría que creerte?"],
   "a1694733-687b-4ad4-937b-1f016d9ec161": ["*Cierro las cortinas.* Dos horas. Ni un minuto más.", "Estás sangrando. Siéntate, voy por el botiquín.", "*No me muevo.* Primero dime qué robaste."],
@@ -5,10 +8,10 @@ const SUGERENCIAS_INICIO = {
   "c11a5ce7-ba84-4e19-add1-36614f33f939": ["*Abro la puerta del todo.* Pasa, rápido. La clave está pegada en el router.", "¿Cinco sabores? Trato hecho, pero yo elijo primero.", "*Me río.* ¿Te da miedo jugarlo sola? Está bien, yo juego contigo."],
   "34034681-410e-456e-8c97-63fd88a4ebfa": ["*Miro a mi alrededor sin entender nada.* Hace un segundo estaba en mi casa. ¿Dónde estoy?", "¿Cómo que probablemente? ¡Devuélveme ahora mismo!", "*Señalo la estantería.* Perdón... ¿ese gato acaba de hablar?"]
 };
-function pintarSugerencias() {
-  const lista = SUGERENCIAS_INICIO[currentCharacter?.id], texto = chatInput.value.trim(), visibles = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
+export function pintarSugerencias() {
+  const lista = SUGERENCIAS_INICIO[app.currentCharacter?.id], texto = chatInput.value.trim(), visibles = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
   let caja = document.getElementById("sugerencias");
-  if (!lista || currentGrupo || !currentChatId || isStreaming || historialTieneMas || visibles.length !== 1 || visibles[0].rol !== "assistant" || texto && !lista.includes(texto)) {
+  if (!lista || app.currentGrupo || !app.currentChatId || app.isStreaming || app.historialTieneMas || visibles.length !== 1 || visibles[0].rol !== "assistant" || texto && !lista.includes(texto)) {
     caja?.remove();
     return;
   }
@@ -28,3 +31,4 @@ function pintarSugerencias() {
   }
   caja.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(lista[b.dataset.i] === texto)));
 }
+export { SUGERENCIAS_INICIO };

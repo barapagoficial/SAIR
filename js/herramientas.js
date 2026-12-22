@@ -1,8 +1,18 @@
+import { abrirModalClave, prepararModalRol, settingsBtn, showAuth } from "./arranque.js";
+import { abrirChatConPersonaje, agregarBotones, chatSendBtn, listarPersonajesComunidad, parsearSystemPrompt } from "./comunidad.js";
+import { abrirAjustesRol, cargarLotesCR, errorRespuestaCR, exigirIA, fijarMotorIA, irATiendaCR, llamarFuncionCR, prepararAccionCR, textoVenceCR, usaCR } from "./creditos.js";
+import { actualizarHistorialChat, cargarHistorialCompleto, enviarAGeminiStreamOriginal } from "./personajes.js";
+import { elegirDeBiblioteca, mensajeErrorImagen } from "./biblioteca.js";
+import { app } from "./estado.js";
+import { INSTRUCCION_CONTINUACION, LIMITE_CARACTERES_AUTO, MAX_CONTINUACIONES_AUTO, PREFIJO_BUFFER_CONTINUACION, RECAP_INSTRUCCION, RECAP_PROMPT_SISTEMA, SISTEMA_NEUTRO, actualizarUIPerfil, closeModal, confirmarSAIR, crearErrorBloqueo, dialogoSAIR, digestoTramos, esErrorDeBloqueo, escapeHtml, generarConGeminiResiliente, getGeminiKey, guardarInfoUsuarioLocal, hacerDeslizable, isOwner, limitarMensajesPorLongitud, limpiarCacheUsuario, mensajeBloqueoConAyuda, openModal, playErrorSound, procesarHistorialSiEsNecesario, recapitularPorTramos, renderMarkdown, respuestasIncompletas, sanitizeImageUrl, shakeElement, showToast, unirDigestoTramos } from "./nucleo.js";
+import { contenidoObras, empezarObra, fallarObra, historiaEnPantalla, mostrarSeccionHistoria, pintarIndiceHistoria, terminarObra } from "./historia.js";
+import { cerrarFueraDeVista, empezarGeneracion, establecerHistorialChat, finalizarGeneracionUI, origenEnVista, textoDetenido, transmitirStream } from "./chat.js";
+import { INTRO_LIMPIEZA_MS } from "./extras.js";
 const POLITICAS_ACEPTADAS_KEY = "sair1_politicas_aceptadas";
 const POLITICAS_VERSION = "2026-11-27b";
 const politicasModal = document.getElementById("politicas-modal");
-function verificarPoliticas() {
-  if (!currentUser) return;
+export function verificarPoliticas() {
+  if (!app.currentUser) return;
   const aceptadas = localStorage.getItem(POLITICAS_ACEPTADAS_KEY) === POLITICAS_VERSION;
   politicasModal.querySelector(".politicas-modal").classList.remove("solo-lectura");
   if (!aceptadas) {
@@ -26,50 +36,6 @@ function verificarPoliticas() {
     console.log("✅ Políticas ya aceptadas");
   }
 }
-document.getElementById("btn-aceptar-politicas").addEventListener("click", function() {
-  localStorage.setItem(POLITICAS_ACEPTADAS_KEY, POLITICAS_VERSION);
-  politicasModal._preventClose = false;
-  politicasModal.classList.remove("visible");
-  document.querySelectorAll(".modal-overlay").forEach((m) => {
-    if (m.id !== "politicas-modal") {
-      m.style.pointerEvents = "";
-      m.style.opacity = "";
-    }
-  });
-  showToast("✅ Privacidad y Términos aceptados", "success");
-  setTimeout(mostrarNovedadesSiToca, 800);
-  console.log("✅ Políticas aceptadas por el usuario");
-});
-document.getElementById("btn-rechazar-politicas")?.addEventListener("click", async function() {
-  if (await confirmarSAIR("¿Rechazar y cerrar sesión?", "Sin aceptar la Privacidad y los Términos no puedes usar SAIR. Se cerrará tu sesión.", { aceptar: "Rechazar y salir", cancelar: "Volver", peligro: true })) {
-    if (sbClient) {
-      sbClient.auth.signOut().then(() => {
-        localStorage.removeItem(POLITICAS_ACEPTADAS_KEY);
-        currentUser = null;
-        userRole = null;
-        userUsername = null;
-        userRoleName = null;
-        limpiarCacheUsuario();
-        document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
-        document.getElementById("chat-view").classList.remove("visible");
-        document.getElementById("dashboard").classList.remove("visible");
-        document.getElementById("auth-screen").classList.remove("visible");
-        settingsBtn.classList.add("hidden");
-        showAuth();
-        showToast("👋 Has rechazado las políticas", "error");
-      }).catch((err) => {
-        showToast("Error al cerrar sesión", "error");
-      });
-    } else {
-      window.location.reload();
-    }
-  }
-});
-politicasModal.addEventListener("click", function(e) {
-  if (e.target === politicasModal && politicasModal._preventClose) {
-    e.stopPropagation();
-  }
-});
 function mostrarPestanaPoliticas(cual) {
   document.querySelectorAll(".politicas-tab").forEach((t) => {
     const activa = t.dataset.politica === cual;
@@ -83,11 +49,10 @@ function mostrarPestanaPoliticas(cual) {
   const overlay = document.getElementById("politicas-modal");
   if (overlay.scrollTop > 0) overlay.scrollTop = 0;
 }
-document.querySelectorAll(".politicas-tab").forEach((t) => t.addEventListener("click", () => mostrarPestanaPoliticas(t.dataset.politica)));
-function abrirPoliticas(cual = "privacidad") {
+export function abrirPoliticas(cual = "privacidad") {
   mostrarPestanaPoliticas(cual);
   const modal = document.getElementById("politicas-modal");
-  modal.querySelector(".politicas-modal").classList.toggle("solo-lectura", !currentUser || localStorage.getItem(POLITICAS_ACEPTADAS_KEY) === POLITICAS_VERSION);
+  modal.querySelector(".politicas-modal").classList.toggle("solo-lectura", !app.currentUser || localStorage.getItem(POLITICAS_ACEPTADAS_KEY) === POLITICAS_VERSION);
   modal._preventClose = false;
   modal.classList.add("visible");
   modal.addEventListener("click", function handler(e) {
@@ -98,15 +63,13 @@ function abrirPoliticas(cual = "privacidad") {
     }
   }, { once: true });
 }
-document.getElementById("btn-ver-politicas").addEventListener("click", () => abrirPoliticas());
-document.getElementById("btn-cerrar-politicas")?.addEventListener("click", () => politicasModal.classList.remove("visible"));
-function prosaHtml(texto) {
+export function prosaHtml(texto) {
   return String(texto || "").trim().split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${renderMarkdown(p)}</p>`).join("");
 }
-function contarPalabras(texto) {
+export function contarPalabras(texto) {
   return (String(texto || "").match(/\S+/g) || []).length;
 }
-function htmlCargaHerramienta({ tema = "recap", titulo, sub = "", pasos = [], idSub = "" }) {
+export function htmlCargaHerramienta({ tema = "recap", titulo, sub = "", pasos = [], idSub = "" }) {
   const spin = tema === "historiador" ? "historiador-spinner" : "recap-spinner";
   return `<div class="herr-carga tema-${tema}" role="status" aria-live="polite">
 <div class="${spin}"><div class="${spin}-core"></div></div>
@@ -116,7 +79,7 @@ ${pasos.length ? `<ol class="herr-pasos">${pasos.map((p, i) => `<li class="${i =
 <div class="herr-carga-pie"><div class="recap-progress"><div class="recap-progress-bar"></div></div><span class="herr-tiempo" aria-hidden="true">0:00</span></div>
 </div>`;
 }
-function iniciarCargaHerramienta(contenedor, msPorPaso = 6e3) {
+export function iniciarCargaHerramienta(contenedor, msPorPaso = 6e3) {
   if (!contenedor) return;
   if (contenedor._cargaTimer) clearInterval(contenedor._cargaTimer);
   const t0 = Date.now();
@@ -138,7 +101,7 @@ function iniciarCargaHerramienta(contenedor, msPorPaso = 6e3) {
     });
   }, 500);
 }
-function descargarTexto(nombre, texto) {
+export function descargarTexto(nombre, texto) {
   try {
     const url = URL.createObjectURL(new Blob([texto], { type: "text/plain;charset=utf-8" }));
     const a = document.createElement("a");
@@ -152,11 +115,11 @@ function descargarTexto(nombre, texto) {
     showToast("❌ No se pudo descargar", "error");
   }
 }
-function nombreArchivo(base) {
+export function nombreArchivo(base) {
   return `${String(base || "SAIR").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "sair"}.txt`;
 }
 const OBRAS_PREFIX = "sair1_obras_";
-function leerObras(chatId) {
+export function leerObras(chatId) {
   try {
     const lista = JSON.parse(localStorage.getItem(OBRAS_PREFIX + chatId) || "[]");
     return Array.isArray(lista) ? lista.filter((o) => o && o.id && o.tipo) : [];
@@ -164,7 +127,7 @@ function leerObras(chatId) {
     return [];
   }
 }
-function escribirObras(chatId, lista) {
+export function escribirObras(chatId, lista) {
   try {
     if (lista.length) localStorage.setItem(OBRAS_PREFIX + chatId, JSON.stringify(lista));
     else localStorage.removeItem(OBRAS_PREFIX + chatId);
@@ -173,7 +136,7 @@ function escribirObras(chatId, lista) {
     return false;
   }
 }
-function guardarObra(chatId, obra) {
+export function guardarObra(chatId, obra) {
   if (!chatId) return false;
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return escribirObras(chatId, [{ ...obra, id, fecha: Date.now() }, ...leerObras(chatId)]) ? id : false;
@@ -184,15 +147,15 @@ function mostrarRecapProgreso(i, n) {
   if (!sub) return;
   sub.textContent = String(i && n ? `Resumiendo la historia por partes… (${i}/${n})` : "Resumiendo la historia por partes…");
 }
-async function ejecutarRecapitulacion() {
-  const nombre = currentCharacter?.nombre || "el personaje", chatId = empezarObra("recap");
+export async function ejecutarRecapitulacion() {
+  const nombre = app.currentCharacter?.nombre || "el personaje", chatId = empezarObra("recap");
   if (!chatId) return;
   try {
     const systemPrompt = `${RECAP_PROMPT_SISTEMA}
 
-CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos del rol "user") y ${currentCharacter?.nombre || "el personaje"} (turnos del rol "model").`;
-    const parsedRecap = parsearSystemPrompt(currentCharacter?.system_prompt);
-    const intensidadRecap = currentCharacter?.intensidad || parsedRecap.intensidad || "maxima";
+CONTEXTO DE LA CONVERSACIÓN: participan ${app.userRoleName || "el usuario"} (turnos del rol "user") y ${app.currentCharacter?.nombre || "el personaje"} (turnos del rol "model").`;
+    const parsedRecap = parsearSystemPrompt(app.currentCharacter?.system_prompt);
+    const intensidadRecap = app.currentCharacter?.intensidad || parsedRecap.intensidad || "maxima";
     const { mensajes } = await cargarHistorialCompleto(chatId);
     const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
     if (mensajesUtiles.length < 2) {
@@ -249,13 +212,12 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
     actualmente = actualmente.replace(/^(?:PARTE 2|Actualmente|⚡)\s*[:.-]?\s*/i, "").trim();
     terminarObra("recap", chatId, { nombre, historia, actualmente });
     if (omitidosRecap > 0) showToast(`Resumen hecho sin ${omitidosRecap} fragmento${omitidosRecap !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
-    else if (!historiaEnPantalla("resumen") || currentChatId !== chatId) showToast(currentChatId === chatId ? "Resumen listo" : "Listo el resumen del otro chat", "success");
+    else if (!historiaEnPantalla("resumen") || app.currentChatId !== chatId) showToast(app.currentChatId === chatId ? "Resumen listo" : "Listo el resumen del otro chat", "success");
   } catch (err) {
     console.error("Error en recapitulación:", err);
     fallarObra("recap", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
 }
-
 const HISTORIADOR_PROMPT_SISTEMA = `Eres el Historiador oficial de una saga de ficción. Tu única tarea es leer la ficha del rol y la conversación completa entre el usuario y el personaje, y escribir UN CAPÍTULO de la historia en prosa narrativa.
 
 REGLAS DEL CAPÍTULO:
@@ -274,7 +236,7 @@ Capítulo: "Título evocador del capítulo"
 ===CAPITULO===
 Aquí va la prosa del capítulo.`;
 const HISTORIADOR_INSTRUCCION = "Escribe el capítulo completo: el título tras el marcador ===TITULO=== y la prosa tras el marcador ===CAPITULO===.";
-function mostrarCargaObra(tipo) {
+export function mostrarCargaObra(tipo) {
   const cont = contenidoObras(tipo);
   cont.innerHTML = tipo === "recap" ? htmlCargaHerramienta({ titulo: "Resumiendo la historia…", sub: "Esto puede tardar unos segundos según el largo del chat.", pasos: ["Leyendo toda la conversación", "Ordenando lo que pasó", "Escribiendo la historia", "Describiendo cómo están ahora"] }) : htmlCargaHerramienta({ titulo: "Escribiendo el capítulo…", sub: "Convierte toda la conversación en una novela. Puede tardar un minuto.", idSub: "historiador-loading-sub", pasos: ["Leyendo la conversación y la ficha", "Buscando los momentos clave", "Escribiendo el capítulo", "Puliendo la prosa"] });
   iniciarCargaHerramienta(cont, tipo === "recap" ? 6e3 : 8e3);
@@ -371,13 +333,13 @@ function mostrarHistoriadorContinuando(n) {
   const sub = document.getElementById("historiador-loading-sub");
   if (sub) sub.textContent = `El capítulo es largo: sigue escribiéndose… (parte ${n + 1})`;
 }
-async function ejecutarHistoriador() {
-  const nombre = currentCharacter?.nombre || "el personaje", chatId = empezarObra("capitulo");
+export async function ejecutarHistoriador() {
+  const nombre = app.currentCharacter?.nombre || "el personaje", chatId = empezarObra("capitulo");
   if (!chatId) return;
   try {
-    const parsedHist = parsearSystemPrompt(currentCharacter?.system_prompt);
+    const parsedHist = parsearSystemPrompt(app.currentCharacter?.system_prompt);
     const fichaRol = [
-      currentCharacter?.nombre ? `Personaje: ${currentCharacter.nombre}` : null,
+      app.currentCharacter?.nombre ? `Personaje: ${app.currentCharacter.nombre}` : null,
       parsedHist.personalidad ? `[Personalidad]
 ${parsedHist.personalidad}` : null,
       parsedHist.escenario ? `[Escenario]
@@ -390,8 +352,8 @@ ${parsedHist.ejemplos}` : null
 FICHA DEL ROL:
 ${fichaRol}
 
-CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos "user") y ${currentCharacter?.nombre || "el personaje"} (turnos "model"). Los turnos aparecen en orden cronológico, del inicio al final de la historia.`);
-    const intensidadHist = currentCharacter?.intensidad || parsedHist.intensidad || "maxima";
+CONTEXTO DE LA CONVERSACIÓN: participan ${app.userRoleName || "el usuario"} (turnos "user") y ${app.currentCharacter?.nombre || "el personaje"} (turnos "model"). Los turnos aparecen en orden cronológico, del inicio al final de la historia.`);
+    const intensidadHist = app.currentCharacter?.intensidad || parsedHist.intensidad || "maxima";
     const { mensajes } = await cargarHistorialCompleto(chatId);
     const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
     if (mensajesUtiles.length < 2) {
@@ -422,25 +384,19 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
     terminarObra("capitulo", chatId, { nombre, titulo, capitulo });
     if (omitidosHist > 0) showToast(`Capítulo escrito sin ${omitidosHist} fragmento${omitidosHist !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
     else if (incompletoHist) showToast("El capítulo es muy largo y quedó sin terminar. Prueba de nuevo o con un chat más corto.", "error");
-    else if (!historiaEnPantalla("capitulos") || currentChatId !== chatId) showToast(currentChatId === chatId ? "Capítulo listo" : "Listo el capítulo del otro chat", "success");
+    else if (!historiaEnPantalla("capitulos") || app.currentChatId !== chatId) showToast(app.currentChatId === chatId ? "Capítulo listo" : "Listo el capítulo del otro chat", "success");
   } catch (err) {
     console.error("Error en el Historiador:", err);
     fallarObra("capitulo", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
 }
-document.getElementById("btn-ajustes-rol")?.addEventListener("click", () => abrirAjustesRol());
-document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
-  closeModal("settings-modal");
-  if (typeof abrirModalClave === "function") abrirModalClave("cambiar");
-});
-document.getElementById("btn-borrar-cuenta")?.addEventListener("click", () => borrarMiCuenta());
 async function borrarMiCuenta() {
-  if (!currentUser?.email) return;
+  if (!app.currentUser?.email) return;
   if (isOwner()) {
     showToast("La cuenta Owner no se puede eliminar desde la app", "error");
     return;
   }
-  const saldo = (Number(crSaldo?.flash) || 0) + (Number(crSaldo?.pro) || 0);
+  const saldo = (Number(app.crSaldo?.flash) || 0) + (Number(app.crSaldo?.pro) || 0);
   const avisoCR = saldo > 0 ? ` También pierdes tus ${saldo} CR sin usar.` : "";
   const seguro = await confirmarSAIR("¿Eliminar tu cuenta?", `Se borran tu perfil, tus personajes, tus chats, tus grupos y tus notas. Quien ya chateaba con tus personajes públicos conserva una copia privada, para no perder sus chats.${avisoCR} No se puede deshacer.`, { aceptar: "Continuar", peligro: true });
   if (!seguro) return;
@@ -457,7 +413,7 @@ async function borrarMiCuenta() {
     return;
   }
   try {
-    const { error: errClave } = await sbClient.auth.signInWithPassword({ email: currentUser.email, password: clave });
+    const { error: errClave } = await app.sbClient.auth.signInWithPassword({ email: app.currentUser.email, password: clave });
     if (errClave) throw new Error(/invalid/i.test(errClave.message) ? "La contraseña no es correcta" : errClave.message);
     const res = await llamarFuncionCR("borrar-cuenta", { confirmar: "BORRAR" });
     if (!res.ok) throw await errorRespuestaCR(res);
@@ -466,7 +422,7 @@ async function borrarMiCuenta() {
       Object.keys(localStorage).filter((k) => k.startsWith("sair1_")).forEach((k) => localStorage.removeItem(k));
     } catch {
     }
-    await sbClient.auth.signOut().catch(() => {
+    await app.sbClient.auth.signOut().catch(() => {
     });
     showToast("Tu cuenta fue eliminada");
     setTimeout(() => location.reload(), 1200);
@@ -481,9 +437,9 @@ function mostrarBanner(show) {
   banner.classList.toggle("visible", show);
 }
 async function consultarEstadoApp() {
-  if (!sbClient) return;
+  if (!app.sbClient) return;
   try {
-    const { data, error } = await sbClient.from("estado_app").select("actualizacion_pendiente").eq("id", 1).single();
+    const { data, error } = await app.sbClient.from("estado_app").select("actualizacion_pendiente").eq("id", 1).single();
     if (error) {
       console.warn("⚠️ Error consultando estado_app:", error.message);
       return;
@@ -495,11 +451,11 @@ async function consultarEstadoApp() {
 }
 function suscribirActualizaciones() {
   if (channelNotificaciones) {
-    sbClient.removeChannel(channelNotificaciones);
+    app.sbClient.removeChannel(channelNotificaciones);
     channelNotificaciones = null;
   }
-  if (!sbClient) return;
-  channelNotificaciones = sbClient.channel("estado_app_changes").on("postgres_changes", { event: "UPDATE", schema: "public", table: "estado_app", filter: "id=eq.1" }, (payload) => {
+  if (!app.sbClient) return;
+  channelNotificaciones = app.sbClient.channel("estado_app_changes").on("postgres_changes", { event: "UPDATE", schema: "public", table: "estado_app", filter: "id=eq.1" }, (payload) => {
     const nuevoValor = payload.new?.actualizacion_pendiente;
     if (typeof nuevoValor === "boolean") mostrarBanner(nuevoValor);
   }).subscribe((status) => {
@@ -507,16 +463,11 @@ function suscribirActualizaciones() {
     else if (status === "CHANNEL_ERROR") console.warn("⚠️ Error en canal de estado_app");
   });
 }
-function iniciarNotificaciones() {
-  if (!sbClient) return;
+export function iniciarNotificaciones() {
+  if (!app.sbClient) return;
   consultarEstadoApp();
   suscribirActualizaciones();
 }
-btnReload.addEventListener("click", () => {
-  window.location.reload();
-});
-document.getElementById("update-banner-close")?.addEventListener("click", () => mostrarBanner(false));
-hacerDeslizable(banner, () => mostrarBanner(false));
 let deferredPrompt = null;
 const installSection = document.getElementById("pwa-install-section");
 const installBtn = document.getElementById("btn-install-pwa");
@@ -612,34 +563,8 @@ async function instalarPwa() {
     abrirModalInstalacion();
   }
 }
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  mostrarBannerInstalacion();
-});
-window.addEventListener("appinstalled", () => {
-  deferredPrompt = null;
-  if (installSection) installSection.classList.add("installed");
-  ocultarBannerInstalacion();
-  closeModal("pwa-install-modal");
-  showToast("✅ ¡SAIR instalada con éxito!");
-});
-if (estaInstaladaComoPWA() && installSection) installSection.classList.add("installed");
-if (installBtn) installBtn.addEventListener("click", instalarPwa);
-if (bannerInstall) bannerInstall.addEventListener("click", instalarPwa);
-if (bannerClose) bannerClose.addEventListener("click", ocultarBannerInstalacion);
-hacerDeslizable(installBanner, ocultarBannerInstalacion);
-if (!estaInstaladaComoPWA()) {
-  const plat = plataformaInstalacion();
-  if (plat === "ios" || plat === "android") {
-    setTimeout(() => {
-      if (!deferredPrompt) mostrarBannerInstalacion();
-    }, 4e3);
-  }
-}
 const NOTAS_ROL_PREFIX = "sair1_notas_rol_";
 const NOTAS_ROL_MAX = 8e3;
-let notasRolCache = { chatId: null, texto: "" };
 function leerNotasRolLocal(chatId) {
   try {
     return String(localStorage.getItem(NOTAS_ROL_PREFIX + chatId) || "").trim();
@@ -655,14 +580,14 @@ function guardarNotasRolLocal(chatId, texto) {
   } catch {
   }
 }
-function obtenerNotasRolActual() {
-  if (!currentChatId) return "";
-  if (notasRolCache.chatId === currentChatId) return notasRolCache.texto || "";
-  const local = leerNotasRolLocal(currentChatId);
-  notasRolCache = { chatId: currentChatId, texto: local };
+export function obtenerNotasRolActual() {
+  if (!app.currentChatId) return "";
+  if (app.notasRolCache.chatId === app.currentChatId) return app.notasRolCache.texto || "";
+  const local = leerNotasRolLocal(app.currentChatId);
+  app.notasRolCache = { chatId: app.currentChatId, texto: local };
   return local;
 }
-function anexarNotasRolAlPrompt(systemPrompt) {
+export function anexarNotasRolAlPrompt(systemPrompt) {
   const notas = obtenerNotasRolActual();
   if (!notas) return systemPrompt;
   const recorte = notas.length > NOTAS_ROL_MAX ? notas.slice(0, NOTAS_ROL_MAX) : notas;
@@ -673,7 +598,7 @@ El usuario dejó estas notas canónicas para este chat. Son hechos verdaderos de
 ${recorte}
 [FIN DE LAS NOTAS PARA ROL]`;
 }
-function bloqueNotasRolTrasfondo() {
+export function bloqueNotasRolTrasfondo() {
   const notas = obtenerNotasRolActual();
   if (!notas) return "";
   const recorte = notas.length > NOTAS_ROL_MAX ? notas.slice(0, NOTAS_ROL_MAX) : notas;
@@ -682,26 +607,26 @@ ${recorte}
 [FIN DEL TRASFONDO]
 Esto es verdad en esta historia y manda sobre lo que improvises: no lo contradigas. Pero es trasfondo, no un guion: no hace falta usarlo en cada respuesta ni sacarlo pronto. Cada cosa aparece cuando la escena la pida de forma natural; mientras tanto, sigue lo que está pasando ahora. Si nombra a alguien que no está en la escena, no lo hagas aparecer sin un motivo en lo que está pasando. Lo que un personaje siente u oculta en secreto sigue oculto: apenas se nota en detalles pequeños dentro de su forma de ser, nunca de golpe ni con nervios evidentes, salvo que la escena lo empuje de verdad. No menciones que existe este trasfondo.`;
 }
-async function cargarNotasRol(chatId) {
+export async function cargarNotasRol(chatId) {
   if (!chatId) {
-    notasRolCache = { chatId: null, texto: "" };
+    app.notasRolCache = { chatId: null, texto: "" };
     pintarIndiceHistoria();
     return "";
   }
   const local = leerNotasRolLocal(chatId);
-  notasRolCache = { chatId, texto: local };
+  app.notasRolCache = { chatId, texto: local };
   pintarIndiceHistoria();
   return local;
 }
-async function guardarNotasRol(chatId, texto) {
+export async function guardarNotasRol(chatId, texto) {
   if (!chatId) return false;
   const limpio = String(texto || "").trim().slice(0, NOTAS_ROL_MAX);
   guardarNotasRolLocal(chatId, limpio);
-  notasRolCache = { chatId, texto: limpio };
+  app.notasRolCache = { chatId, texto: limpio };
   pintarIndiceHistoria();
   return true;
 }
-async function heredarNotasRol(personajeId, nuevoChatId, chats = chatsCache) {
+export async function heredarNotasRol(personajeId, nuevoChatId, chats = app.chatsCache) {
   const origen = (chats || []).filter((c) => c && c.id !== nuevoChatId && (!personajeId || !c.personaje_id || c.personaje_id === personajeId)).sort((x, y) => String(y.actualizado_en || "").localeCompare(String(x.actualizado_en || ""))).map((c) => leerNotasRolLocal(c.id)).find(Boolean);
   if (!origen) return false;
   return guardarNotasRol(nuevoChatId, origen);
@@ -718,18 +643,18 @@ function estatusNotasRol(texto) {
   if (!el) return;
   el.textContent = texto || "";
 }
-function notasRolSinGuardar() {
+export function notasRolSinGuardar() {
   const input = document.getElementById("notas-rol-input");
-  return !!input?.dataset.tocado && input.dataset.chat === currentChatId && historiaEnPantalla() && input.value.trim() !== obtenerNotasRolActual().trim();
+  return !!input?.dataset.tocado && input.dataset.chat === app.currentChatId && historiaEnPantalla() && input.value.trim() !== obtenerNotasRolActual().trim();
 }
-async function confirmarCerrarNotasRol() {
+export async function confirmarCerrarNotasRol() {
   if (document.getElementById("sair-dialogo").classList.contains("visible")) return;
   if (!await confirmarSAIR("¿Cerrar sin guardar?", "Lo que escribiste en las notas se perderá.", { aceptar: "Cerrar sin guardar", cancelar: "Seguir escribiendo", peligro: true })) return;
   delete document.getElementById("notas-rol-input").dataset.tocado;
   closeModal("historia-modal");
 }
-function abrirNotasRol() {
-  if (!currentChatId) {
+export function abrirNotasRol() {
+  if (!app.currentChatId) {
     showToast("⚠️ Selecciona un chat primero", "error");
     return;
   }
@@ -737,54 +662,13 @@ function abrirNotasRol() {
   if (!input) return;
   if (!notasRolSinGuardar()) {
     delete input.dataset.tocado;
-    input.dataset.chat = currentChatId;
+    input.dataset.chat = app.currentChatId;
     input.value = obtenerNotasRolActual();
     estatusNotasRol("Se guardan en este dispositivo.");
   }
   mostrarSeccionHistoria("notas");
   actualizarContadorNotasRol();
 }
-document.getElementById("notas-rol-input")?.addEventListener("input", (e) => {
-  e.target.dataset.tocado = "1";
-  actualizarContadorNotasRol();
-  estatusNotasRol("Sin guardar.");
-});
-document.getElementById("notas-rol-clear")?.addEventListener("click", () => {
-  const input = document.getElementById("notas-rol-input");
-  if (!input) return;
-  input.value = "";
-  input.dataset.tocado = "1";
-  actualizarContadorNotasRol();
-  estatusNotasRol("Sin guardar.");
-  try {
-    input.focus();
-  } catch {
-  }
-});
-document.getElementById("notas-rol-save")?.addEventListener("click", async () => {
-  if (!currentChatId) {
-    showToast("⚠️ Selecciona un chat primero", "error");
-    return;
-  }
-  const input = document.getElementById("notas-rol-input"), btn = document.getElementById("notas-rol-save");
-  const original = btn ? btn.textContent : "Guardar notas";
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "Guardando…";
-  }
-  try {
-    const texto = String(input?.value || "").trim();
-    await guardarNotasRol(currentChatId, texto);
-    estatusNotasRol("Guardadas.");
-    if (input) delete input.dataset.tocado;
-    showToast(texto ? "Notas guardadas" : "Notas vaciadas", "success");
-  } finally {
-    if (btn) {
-      btn.textContent = original;
-      actualizarContadorNotasRol();
-    }
-  }
-});
 const MOTIVOS_RESPUESTA_INCOMPLETA = {
   MAX_TOKENS: "⚠️ La respuesta se cortó: se alcanzó el límite de tokens del personaje.",
   BLOQUEO: "⚠️ La respuesta se interrumpió por los filtros de seguridad de Gemini.",
@@ -801,14 +685,14 @@ function renderAvisoRespuestaIncompleta(bubble, motivo) {
   aviso.innerHTML = `<span class="respuesta-incompleta-texto">${escapeHtml(MOTIVOS_RESPUESTA_INCOMPLETA[motivo] || MOTIVOS_RESPUESTA_INCOMPLETA.SIN_FINAL)}</span><button type="button" class="btn-continuar-respuesta">✂️ Continuar respuesta</button>`;
   bubble.appendChild(aviso);
 }
-function aplicarAvisoRespuestaIncompleta(bubble) {
+export function aplicarAvisoRespuestaIncompleta(bubble) {
   if (!bubble) return;
   const id = bubble.dataset?.mensajeId;
   if (id && respuestasIncompletas.has(String(id))) renderAvisoRespuestaIncompleta(bubble, respuestasIncompletas.get(String(id)));
 }
-function marcarRespuestaIncompleta(mensajeId) {
-  const motivo = motivoIncompletaUltimaGeneracion;
-  motivoIncompletaUltimaGeneracion = null;
+export function marcarRespuestaIncompleta(mensajeId) {
+  const motivo = app.motivoIncompletaUltimaGeneracion;
+  app.motivoIncompletaUltimaGeneracion = null;
   const id = mensajeId ? String(mensajeId) : "";
   if (!id) return false;
   if (!motivo) {
@@ -819,12 +703,12 @@ function marcarRespuestaIncompleta(mensajeId) {
   renderAvisoRespuestaIncompleta(document.querySelector(`.message-bubble[data-mensaje-id="${id}"]`), motivo);
   return true;
 }
-async function continuarRespuesta(bubble) {
-  if (isStreaming) {
+export async function continuarRespuesta(bubble) {
+  if (app.isStreaming) {
     showToast("Espera a que termine la respuesta actual", "error");
     return;
   }
-  if (!currentChatId || !currentCharacter) return;
+  if (!app.currentChatId || !app.currentCharacter) return;
   if (!exigirIA()) return;
   const mensajeId = bubble?.dataset?.mensajeId;
   if (!mensajeId) {
@@ -868,8 +752,8 @@ async function continuarRespuesta(bubble) {
     if (marcarRespuestaIncompleta(mensajeId)) showToast("⚠️ La respuesta sigue incompleta", "error");
     else showToast("✅ Respuesta completada", "success");
   } catch (err) {
-    if (generacionCancelada) {
-      generacionCancelada = false;
+    if (app.generacionCancelada) {
+      app.generacionCancelada = false;
       if (bubble) {
         bubble.innerHTML = renderMarkdown(bubble.dataset.originalText || "");
         agregarBotones(bubble, "assistant");
@@ -889,7 +773,6 @@ async function continuarRespuesta(bubble) {
     finalizarGeneracionUI(origen);
   }
 }
-const enviarAGeminiStreamOriginal = enviarAGeminiStream;
 function esCorteRecuperable(mensaje) {
   return /PROHIBITED_CONTENT|SAFETY|BLOCKLIST|SPII|RECITATION|MAX_TOKENS|Respuesta bloqueada por filtros|Gemini detuvo la respuesta/i.test(String(mensaje || ""));
 }
@@ -903,16 +786,16 @@ function combinarContinuacion(previo, extra) {
   }
   return limpio;
 }
-enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, origen = null) {
-  motivoIncompletaUltimaGeneracion = null;
+export async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
+  app.motivoIncompletaUltimaGeneracion = null;
   let historial = Array.isArray(mensajes) ? mensajes.slice() : [];
   let pendiente = nuevoMensaje;
   let acumulado = "";
   let ultimaGeneracion = "";
   for (let vuelta = 0; vuelta <= MAX_CONTINUACIONES_AUTO; vuelta++) {
-    if (generacionCancelada) return;
+    if (app.generacionCancelada) return;
     if (vuelta > 0) historial = historial.concat([{ id: `continuacion-${vuelta}`, rol: "assistant", contenido: ultimaGeneracion }]);
-    lastGeminiFinishReason = "";
+    app.lastGeminiFinishReason = "";
     let textoVuelta = "", emitidoVuelta = "", bufferPrefijo = "", corte = null;
     let prefijoListo = vuelta === 0;
     try {
@@ -934,7 +817,7 @@ enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, ori
     } catch (err) {
       const mensaje = String(err?.message || "");
       if (textoVuelta.trim() && esCorteRecuperable(mensaje)) corte = "bloqueo";
-      else if (usaCR() && textoVuelta.trim() && !generacionCancelada) corte = "sin_final";
+      else if (usaCR() && textoVuelta.trim() && !app.generacionCancelada) corte = "sin_final";
       else if (vuelta > 0 && acumulado.trim() && /no generó ninguna respuesta|no devolvió una respuesta válida|Tiempo de espera agotado/i.test(mensaje)) corte = "nada";
       else throw err;
     }
@@ -947,39 +830,38 @@ enviarAGeminiStream = async function* (systemPrompt, mensajes, nuevoMensaje, ori
     ultimaGeneracion = textoVuelta;
     if (corte === "nada") return;
     if (corte === "bloqueo") {
-      motivoIncompletaUltimaGeneracion = "BLOQUEO";
+      app.motivoIncompletaUltimaGeneracion = "BLOQUEO";
       return;
     }
     if (corte === "sin_final") {
-      motivoIncompletaUltimaGeneracion = "SIN_FINAL";
+      app.motivoIncompletaUltimaGeneracion = "SIN_FINAL";
       return;
     }
-    const finish = String(lastGeminiFinishReason || "").toUpperCase();
+    const finish = String(app.lastGeminiFinishReason || "").toUpperCase();
     if (finish === "SIN_FINAL" || finish === "FILTRO") {
-      motivoIncompletaUltimaGeneracion = finish;
+      app.motivoIncompletaUltimaGeneracion = finish;
       return;
     }
     const bloqueado = !!finish && finish !== "STOP" && finish !== "MAX_TOKENS";
     if (bloqueado) {
-      motivoIncompletaUltimaGeneracion = "BLOQUEO";
+      app.motivoIncompletaUltimaGeneracion = "BLOQUEO";
       return;
     }
     if (finish !== "MAX_TOKENS") {
-      motivoIncompletaUltimaGeneracion = null;
+      app.motivoIncompletaUltimaGeneracion = null;
       return;
     }
-    motivoIncompletaUltimaGeneracion = "MAX_TOKENS";
+    app.motivoIncompletaUltimaGeneracion = "MAX_TOKENS";
     if (usaCR()) return;
     if (vuelta >= MAX_CONTINUACIONES_AUTO) return;
     if (!textoVuelta.trim()) return;
     if (acumulado.length >= LIMITE_CARACTERES_AUTO) return;
     pendiente = INSTRUCCION_CONTINUACION;
   }
-};
-
+}
 const NOVEDADES_VISTA_KEY = "sair1_novedades_vista2";
 let changelogSAIR = null;
-async function cargarChangelogSAIR() {
+export async function cargarChangelogSAIR() {
   if (changelogSAIR) return changelogSAIR;
   const r = await fetch(`./Changelog.txt?v=${encodeURIComponent(window.SAIR_VERSION?.numero || Date.now())}`, { cache: "no-cache" });
   if (!r.ok) throw new Error("No se pudo cargar el historial de cambios");
@@ -1009,7 +891,7 @@ async function cargarChangelogSAIR() {
   changelogSAIR = versiones;
   return versiones;
 }
-function fechaNovedad(f) {
+export function fechaNovedad(f) {
   const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return f || "";
   try {
@@ -1018,7 +900,7 @@ function fechaNovedad(f) {
     return f;
   }
 }
-function cuerpoVersionNovedad(v) {
+export function cuerpoVersionNovedad(v) {
   return v.secciones.map((s) => `${s.titulo ? `<h4 class="nov-seccion">${escapeHtml(s.titulo.replace(/^[^\p{L}\p{N}«¿¡]+/u, ""))}</h4>` : ""}<ul class="nov-items">${s.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`).join("");
 }
 function htmlVersionNovedad(v, abierta, desplegada) {
@@ -1059,17 +941,11 @@ async function abrirNovedades(historial = false) {
   m.querySelector("#nov-ok")?.focus({ preventScroll: true });
   return true;
 }
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.getElementById("novedades-modal")) {
-    e.stopPropagation();
-    cerrarNovedades();
-  }
-}, true);
 let novedadesRevisando = false;
-async function mostrarNovedadesSiToca(intento = 0) {
+export async function mostrarNovedadesSiToca(intento = 0) {
   const actual = window.SAIR_VERSION?.numero;
-  if (!actual || !currentUser || novedadesRevisando) return;
-  if ((!userUsername || document.getElementById("intro-veil")) && intento < 8) {
+  if (!actual || !app.currentUser || novedadesRevisando) return;
+  if ((!app.userUsername || document.getElementById("intro-veil")) && intento < 8) {
     setTimeout(() => mostrarNovedadesSiToca(intento + 1), 1500);
     return;
   }
@@ -1088,22 +964,17 @@ async function mostrarNovedadesSiToca(intento = 0) {
     novedadesRevisando = false;
   }
 }
-document.getElementById("btn-ver-novedades")?.addEventListener("click", () => {
-  closeModal("settings-modal");
-  abrirNovedades(true);
-});
-setTimeout(mostrarNovedadesSiToca, (typeof INTRO_LIMPIEZA_MS === "number" ? INTRO_LIMPIEZA_MS : 2600) + 600);
 function bienvenidaClave() {
-  return `sair1_bienvenida_${currentUser?.id || ""}`;
+  return `sair1_bienvenida_${app.currentUser?.id || ""}`;
 }
 function debeMostrarBienvenida() {
-  if (!currentUser || currentUser.user_metadata?.bienvenida_vista) return false;
+  if (!app.currentUser || app.currentUser.user_metadata?.bienvenida_vista) return false;
   try {
     if (localStorage.getItem(bienvenidaClave())) return false;
   } catch {
     return false;
   }
-  return /^user_[a-z0-9]{6,}$/i.test(userUsername || "");
+  return /^user_[a-z0-9]{6,}$/i.test(app.userUsername || "");
 }
 function marcarBienvenidaVista() {
   try {
@@ -1111,7 +982,7 @@ function marcarBienvenidaVista() {
     if (window.SAIR_VERSION?.numero) localStorage.setItem(NOVEDADES_VISTA_KEY, window.SAIR_VERSION.numero);
   } catch {
   }
-  sbClient?.auth.updateUser({ data: { bienvenida_vista: true } }).catch(() => {
+  app.sbClient?.auth.updateUser({ data: { bienvenida_vista: true } }).catch(() => {
   });
 }
 function cerrarBienvenida() {
@@ -1127,9 +998,9 @@ function avatarBienvenidaHtml(url, nombre) {
 }
 async function abrirBienvenida() {
   document.getElementById("bienvenida-modal")?.remove();
-  const estado = { paso: 1, avatar: userAvatarUrl || null, guardando: false, regalo: null };
+  const estado = { paso: 1, avatar: app.userAvatarUrl || null, guardando: false, regalo: null };
   try {
-    const { data } = await sbClient.from("cr_regalos").select("creditos,creado_en").eq("user_id", currentUser.id).maybeSingle();
+    const { data } = await app.sbClient.from("cr_regalos").select("creditos,creado_en").eq("user_id", app.currentUser.id).maybeSingle();
     if (data?.creditos) estado.regalo = data;
   } catch {
   }
@@ -1144,7 +1015,7 @@ async function abrirBienvenida() {
   const pintar = () => {
     let cabeza = "", cuerpo = "", pie = "";
     if (estado.paso === 1) {
-      const sugerido = /^user_/i.test(userUsername || "") ? "" : userUsername || "";
+      const sugerido = /^user_/i.test(app.userUsername || "") ? "" : app.userUsername || "";
       cabeza = `<h2 id="bienv-titulo">¡Bienvenido a SAIR!</h2><p>Antes de empezar, ¿cómo quieres que te vean los demás?</p>`;
       cuerpo = `<div class="bienv-perfil"><button type="button" class="bienv-avatar" id="bienv-avatar" aria-label="Elegir foto de perfil">${avatarBienvenidaHtml(estado.avatar, sugerido || "?")}<span class="bienv-avatar-editar">${estado.avatar ? "Cambiar foto" : "Elegir foto"}</span></button><label class="form-label" for="bienv-nombre">Tu nombre de usuario</label><input type="text" id="bienv-nombre" class="form-input" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Ej: luna_rolera" value="${escapeHtml(sugerido)}"><p class="username-hint" id="bienv-hint">3-20 caracteres: letras, números y _.</p></div>`;
       pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="saltar">Ahora no</button><button type="button" class="btn btn-primary btn-small" data-bienv="guardar">Siguiente</button>`;
@@ -1155,10 +1026,10 @@ async function abrirBienvenida() {
       cuerpo = `${regalo}<div class="bienv-motores"><div class="bienv-motor"><span class="bienv-motor-ico" aria-hidden="true">🔑</span><div><strong>Gratis con tu API Key de Gemini</strong><p>Sacas una clave gratis de Google en 3 pasos y no le pagas nada a SAIR. Google pone un límite diario de uso.</p><button type="button" class="btn btn-ghost btn-small" data-bienv="gemini">${tieneKey ? "Ya tienes una clave ✓" : "Ver cómo sacarla"}</button></div></div><div class="bienv-motor bienv-motor-cr"><span class="bienv-motor-ico" aria-hidden="true">⚡</span><div><strong>Créditos de Rol</strong><p>Sin configurar nada: compras un paquete y chateas con nuestra IA. Cada mensaje gasta 1 CR.</p>${estado.regalo ? `<button type="button" class="btn btn-primary btn-small" data-bienv="usar-regalo">${usaCR() ? "Usando tus CR ✓" : "Usar mis CR de regalo"}</button>` : `<button type="button" class="btn btn-ghost btn-small" data-bienv="cr">Ver paquetes</button>`}</div></div></div>`;
       pie = `<button type="button" class="btn btn-ghost btn-small" data-bienv="atras">Atrás</button><button type="button" class="btn btn-primary btn-small" data-bienv="siguiente">Siguiente</button>`;
     } else {
-      const enChat = document.getElementById("chat-view")?.classList.contains("visible") && currentCharacter;
+      const enChat = document.getElementById("chat-view")?.classList.contains("visible") && app.currentCharacter;
       cabeza = `<h2 id="bienv-titulo">Tu primera historia</h2><p>${enChat ? "Todo listo para empezar." : "Elige un personaje de la Comunidad y salúdalo."}</p>`;
       if (enChat) {
-        cuerpo = `<div class="bienv-listo"><div class="bienv-sug-avatar">${avatarBienvenidaHtml(currentCharacter.avatar_url, currentCharacter.nombre)}</div><p><strong>${escapeHtml(currentCharacter.nombre)}</strong> ya te está esperando en el chat.</p></div>`;
+        cuerpo = `<div class="bienv-listo"><div class="bienv-sug-avatar">${avatarBienvenidaHtml(app.currentCharacter.avatar_url, app.currentCharacter.nombre)}</div><p><strong>${escapeHtml(app.currentCharacter.nombre)}</strong> ya te está esperando en el chat.</p></div>`;
         pie = `<button type="button" class="btn btn-primary btn-small" data-bienv="fin">¡A rolear!</button>`;
       } else {
         cuerpo = `<div class="bienv-sugeridos" id="bienv-sugeridos"><p class="bienv-vacio">Buscando personajes…</p></div>`;
@@ -1174,7 +1045,7 @@ async function abrirBienvenida() {
     if (estado.guardando) return;
     const input = m.querySelector("#bienv-nombre"), hint = m.querySelector("#bienv-hint"), btn = m.querySelector('[data-bienv="guardar"]');
     const nombre = input.value.trim(), avatar = sanitizeImageUrl(estado.avatar || "") || null;
-    const cambiaNombre = nombre !== userUsername, cambiaAvatar = avatar !== (sanitizeImageUrl(userAvatarUrl || "") || null);
+    const cambiaNombre = nombre !== app.userUsername, cambiaAvatar = avatar !== (sanitizeImageUrl(app.userAvatarUrl || "") || null);
     if (!/^[a-zA-Z0-9_]{3,20}$/.test(nombre)) {
       hint.textContent = nombre ? "❌ Usa 3-20 caracteres: letras, números y _." : "Escribe un nombre, o pulsa «Ahora no» para elegirlo después.";
       hint.className = "username-hint error";
@@ -1192,13 +1063,13 @@ async function abrirBienvenida() {
       const cambios = {};
       if (cambiaNombre) cambios.username = nombre;
       if (cambiaAvatar) cambios.avatar_url = avatar;
-      const { error } = await sbClient.from("perfiles").update(cambios).eq("user_id", currentUser.id);
+      const { error } = await app.sbClient.from("perfiles").update(cambios).eq("user_id", app.currentUser.id);
       if (error) {
         if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")) throw new Error("Ese nombre ya lo tiene alguien. Prueba con otro.");
         throw new Error(mensajeErrorImagen(error.message));
       }
-      if (cambiaNombre) userUsername = nombre;
-      if (cambiaAvatar) userAvatarUrl = avatar;
+      if (cambiaNombre) app.userUsername = nombre;
+      if (cambiaAvatar) app.userAvatarUrl = avatar;
       guardarInfoUsuarioLocal();
       actualizarUIPerfil();
       estado.paso = 2;
@@ -1282,7 +1153,7 @@ async function abrirBienvenida() {
 async function cargarSugeridosBienvenida(zona) {
   try {
     const { filas } = await listarPersonajesComunidad({ orden: "populares" });
-    const lista = filas.filter((p) => p.user_id !== currentUser?.id).slice(0, 3);
+    const lista = filas.filter((p) => p.user_id !== app.currentUser?.id).slice(0, 3);
     if (!zona.isConnected) return;
     if (!lista.length) {
       zona.innerHTML = `<p class="bienv-vacio">Todavía no hay personajes públicos. ¡Crea el primero con «Crear personaje»!</p>`;
@@ -1292,4 +1163,142 @@ async function cargarSugeridosBienvenida(zona) {
   } catch {
     if (zona.isConnected) zona.innerHTML = `<p class="bienv-vacio">No pude cargar los personajes. Míralos en la pestaña Comunidad.</p>`;
   }
+}
+export { changelogSAIR };
+export function iniciar() {
+document.getElementById("btn-aceptar-politicas").addEventListener("click", function() {
+  localStorage.setItem(POLITICAS_ACEPTADAS_KEY, POLITICAS_VERSION);
+  politicasModal._preventClose = false;
+  politicasModal.classList.remove("visible");
+  document.querySelectorAll(".modal-overlay").forEach((m) => {
+    if (m.id !== "politicas-modal") {
+      m.style.pointerEvents = "";
+      m.style.opacity = "";
+    }
+  });
+  showToast("✅ Privacidad y Términos aceptados", "success");
+  setTimeout(mostrarNovedadesSiToca, 800);
+  console.log("✅ Políticas aceptadas por el usuario");
+});
+document.getElementById("btn-rechazar-politicas")?.addEventListener("click", async function() {
+  if (await confirmarSAIR("¿Rechazar y cerrar sesión?", "Sin aceptar la Privacidad y los Términos no puedes usar SAIR. Se cerrará tu sesión.", { aceptar: "Rechazar y salir", cancelar: "Volver", peligro: true })) {
+    if (app.sbClient) {
+      app.sbClient.auth.signOut().then(() => {
+        localStorage.removeItem(POLITICAS_ACEPTADAS_KEY);
+        app.currentUser = null;
+        app.userRole = null;
+        app.userUsername = null;
+        app.userRoleName = null;
+        limpiarCacheUsuario();
+        document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
+        document.getElementById("chat-view").classList.remove("visible");
+        document.getElementById("dashboard").classList.remove("visible");
+        document.getElementById("auth-screen").classList.remove("visible");
+        settingsBtn.classList.add("hidden");
+        showAuth();
+        showToast("👋 Has rechazado las políticas", "error");
+      }).catch((err) => {
+        showToast("Error al cerrar sesión", "error");
+      });
+    } else {
+      window.location.reload();
+    }
+  }
+});
+politicasModal.addEventListener("click", function(e) {
+  if (e.target === politicasModal && politicasModal._preventClose) {
+    e.stopPropagation();
+  }
+});
+document.querySelectorAll(".politicas-tab").forEach((t) => t.addEventListener("click", () => mostrarPestanaPoliticas(t.dataset.politica)));
+document.getElementById("btn-ver-politicas").addEventListener("click", () => abrirPoliticas());
+document.getElementById("btn-cerrar-politicas")?.addEventListener("click", () => politicasModal.classList.remove("visible"));
+document.getElementById("btn-ajustes-rol")?.addEventListener("click", () => abrirAjustesRol());
+document.getElementById("btn-cambiar-clave")?.addEventListener("click", () => {
+  closeModal("settings-modal");
+  if (typeof abrirModalClave === "function") abrirModalClave("cambiar");
+});
+document.getElementById("btn-borrar-cuenta")?.addEventListener("click", () => borrarMiCuenta());
+btnReload.addEventListener("click", () => {
+  window.location.reload();
+});
+document.getElementById("update-banner-close")?.addEventListener("click", () => mostrarBanner(false));
+hacerDeslizable(banner, () => mostrarBanner(false));
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  mostrarBannerInstalacion();
+});
+window.addEventListener("appinstalled", () => {
+  deferredPrompt = null;
+  if (installSection) installSection.classList.add("installed");
+  ocultarBannerInstalacion();
+  closeModal("pwa-install-modal");
+  showToast("✅ ¡SAIR instalada con éxito!");
+});
+if (estaInstaladaComoPWA() && installSection) installSection.classList.add("installed");
+if (installBtn) installBtn.addEventListener("click", instalarPwa);
+if (bannerInstall) bannerInstall.addEventListener("click", instalarPwa);
+if (bannerClose) bannerClose.addEventListener("click", ocultarBannerInstalacion);
+hacerDeslizable(installBanner, ocultarBannerInstalacion);
+if (!estaInstaladaComoPWA()) {
+  const plat = plataformaInstalacion();
+  if (plat === "ios" || plat === "android") {
+    setTimeout(() => {
+      if (!deferredPrompt) mostrarBannerInstalacion();
+    }, 4e3);
+  }
+}
+document.getElementById("notas-rol-input")?.addEventListener("input", (e) => {
+  e.target.dataset.tocado = "1";
+  actualizarContadorNotasRol();
+  estatusNotasRol("Sin guardar.");
+});
+document.getElementById("notas-rol-clear")?.addEventListener("click", () => {
+  const input = document.getElementById("notas-rol-input");
+  if (!input) return;
+  input.value = "";
+  input.dataset.tocado = "1";
+  actualizarContadorNotasRol();
+  estatusNotasRol("Sin guardar.");
+  try {
+    input.focus();
+  } catch {
+  }
+});
+document.getElementById("notas-rol-save")?.addEventListener("click", async () => {
+  if (!app.currentChatId) {
+    showToast("⚠️ Selecciona un chat primero", "error");
+    return;
+  }
+  const input = document.getElementById("notas-rol-input"), btn = document.getElementById("notas-rol-save");
+  const original = btn ? btn.textContent : "Guardar notas";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Guardando…";
+  }
+  try {
+    const texto = String(input?.value || "").trim();
+    await guardarNotasRol(app.currentChatId, texto);
+    estatusNotasRol("Guardadas.");
+    if (input) delete input.dataset.tocado;
+    showToast(texto ? "Notas guardadas" : "Notas vaciadas", "success");
+  } finally {
+    if (btn) {
+      btn.textContent = original;
+      actualizarContadorNotasRol();
+    }
+  }
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("novedades-modal")) {
+    e.stopPropagation();
+    cerrarNovedades();
+  }
+}, true);
+document.getElementById("btn-ver-novedades")?.addEventListener("click", () => {
+  closeModal("settings-modal");
+  abrirNovedades(true);
+});
+setTimeout(mostrarNovedadesSiToca, (typeof INTRO_LIMPIEZA_MS === "number" ? INTRO_LIMPIEZA_MS : 2600) + 600);
 }

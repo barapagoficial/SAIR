@@ -1,3 +1,7 @@
+import { app } from "./estado.js";
+import { animarSalida, borrarDatosLocalesChat, closeModal, confirmarSAIR, ejecutarConRefresh, escapeHtml, openModal, sanitizeImageUrl, showToast } from "./nucleo.js";
+import { colorAuraDe } from "./personajes.js";
+import { cargarMisChats } from "./comunidad.js";
 const PAPELERA_KEY = "sair1_papelera", PAPELERA_DIAS = 30;
 const papeleraEstado = { lista: [], peticion: 0 };
 function leerPapeleraLocal() {
@@ -27,12 +31,12 @@ function limpiarPapeleraLocal() {
 }
 async function moverChatPapelera(chatId, accion) {
   return ejecutarConRefresh(async () => {
-    const { error } = await sbClient.rpc("papelera_chat", { p_chat_id: chatId, p_accion: accion });
+    const { error } = await app.sbClient.rpc("papelera_chat", { p_chat_id: chatId, p_accion: accion });
     if (error) throw new Error(error.message);
     return true;
   });
 }
-async function eliminarChat(chatId) {
+export async function eliminarChat(chatId) {
   await moverChatPapelera(chatId, "eliminar");
   anotarPapeleraLocal(chatId, Date.now());
   return true;
@@ -41,18 +45,18 @@ function diasEnPapelera(iso) {
   const quedan = Math.ceil((new Date(iso).getTime() + PAPELERA_DIAS * 864e5 - Date.now()) / 864e5);
   return quedan <= 1 ? "Se borra hoy" : `Se borra en ${quedan} días`;
 }
-async function cargarPapelera() {
-  if (!currentUser || !sbClient) return;
-  const peticion = ++papeleraEstado.peticion, usuario = currentUser.id;
+export async function cargarPapelera() {
+  if (!app.currentUser || !app.sbClient) return;
+  const peticion = ++papeleraEstado.peticion, usuario = app.currentUser.id;
   limpiarPapeleraLocal();
-  const { data, error } = await sbClient.rpc("chats_papelera");
-  if (peticion !== papeleraEstado.peticion || currentUser?.id !== usuario) return;
+  const { data, error } = await app.sbClient.rpc("chats_papelera");
+  if (peticion !== papeleraEstado.peticion || app.currentUser?.id !== usuario) return;
   if (error) console.warn("⚠️ Eliminados:", error.message);
   else papeleraEstado.lista = data || [];
   pintarEntradaPapelera();
   pintarPapelera();
 }
-function pintarEntradaPapelera() {
+export function pintarEntradaPapelera() {
   const btn = document.getElementById("pa-entrada"), n = papeleraEstado.lista.length;
   if (!btn) return;
   btn.hidden = !n;
@@ -100,15 +104,16 @@ async function accionPapelera(btn) {
     pintarPapelera();
     pintarEntradaPapelera();
     document.querySelector("#papelera-modal .modal")?.focus({ preventScroll: true });
-    if (accion === "restaurar" && currentView === "mis-chats") cargarMisChats();
+    if (accion === "restaurar" && app.currentView === "mis-chats") cargarMisChats();
     showToast(accion === "restaurar" ? "Chat recuperado" : "Chat borrado para siempre");
   } catch (err) {
     showToast(err.message, "error");
     cargarPapelera();
   }
 }
-function abrirPapelera() {
+export function abrirPapelera() {
   crearModalPapelera();
   pintarPapelera();
   openModal("papelera-modal");
 }
+export { papeleraEstado, ICONO_PAPELERA };

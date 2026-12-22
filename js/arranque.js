@@ -1,3 +1,14 @@
+import { PERSONAJE_COMPARTIDO_KEY, RESPUESTA_PORTADA_KEY, abrirPersonajeCompartidoPendiente, mostrarInvitacionCompartida, personajeCompartidoPendiente, renderCharacters } from "./personajes.js";
+import { cargarLotesCR, iaDisponible, iniciarCreditosRol, pintarMotorCR, pintarSaldoCR, usaCR } from "./creditos.js";
+import { miembrosGrupo } from "./grupos.js";
+import { mensajeErrorImagen, rutasBiblioteca } from "./biblioteca.js";
+import { CACHE, CONFIG, SAIR_RECUPERACION, actualizarIndicadoresChat, actualizarUIPerfil, animacionesCompletas, cargarInfoUsuarioLocal, cargarNombreRol, cargarPerfilYRol, closeModal, escapeHtml, getGeminiKey, guardarInfoUsuarioLocal, guardarNombreRol, isGeminiApiKey, isOwner, limpiarCacheUsuario, openModal, pintarLuz, playErrorSound, sanitizeImageUrl, saveGeminiKey, shakeElement, showToast, updateApiKeyUI } from "./nucleo.js";
+import { app } from "./estado.js";
+import { authScreen, dashboard, dejarVistaChat } from "./chat.js";
+import { animarLateral, cargarHistoriasMenu, historiasMenu, tecladoTactil } from "./comunidad.js";
+import { forzarRepintado } from "./extras.js";
+import { iniciarNotificaciones, mostrarNovedadesSiToca, verificarPoliticas } from "./herramientas.js";
+import { SUGERENCIAS_INICIO } from "./sugerencias.js";
 const ARRANQUE_TIMEOUT_MS = 8e3;
 function conTimeout(promesa, ms, etiqueta) {
   let timer;
@@ -11,12 +22,12 @@ function hayPantallaVisible() {
 }
 function mostrarPantallaDeRespaldo() {
   if (hayPantallaVisible()) return;
-  if (currentUser && cargarInfoUsuarioLocal()) {
+  if (app.currentUser && cargarInfoUsuarioLocal()) {
     actualizarUIPerfil();
     showDashboard();
   } else showAuth();
 }
-async function initApp() {
+export async function initApp() {
   setTimeout(() => {
     if (!hayPantallaVisible()) {
       console.warn("⚠️ Arranque lento: mostrando pantalla de respaldo");
@@ -24,33 +35,33 @@ async function initApp() {
     }
   }, ARRANQUE_TIMEOUT_MS + 2e3);
   try {
-    if (!sbClient) {
+    if (!app.sbClient) {
       if (!window.supabase?.createClient) {
         console.error("❌ Supabase no cargó");
         showAuth();
         return;
       }
-      sbClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+      app.sbClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage }
       });
       console.log("✅ Supabase client creado en initApp (fallback)");
     }
-    sbClient.auth.onAuthStateChange((event, session2) => {
+    app.sbClient.auth.onAuthStateChange((event, session2) => {
       if (event === "PASSWORD_RECOVERY") {
         SAIR_RECUPERACION.activa = true;
-        if (session2) currentUser = session2.user;
+        if (session2) app.currentUser = session2.user;
         if (dashboard.classList.contains("visible")) revisarRecuperacionClave();
       }
       if (event === "SIGNED_OUT") {
-        currentUser = null;
-        userRole = null;
-        userUsername = null;
-        userDescription = "";
-        userAvatarUrl = null;
-        userBackgroundUrl = null;
-        userAvatarPos = { x: 50, y: 50 };
-        userBackgroundPos = { x: 50, y: 50 };
-        userRoleName = null;
+        app.currentUser = null;
+        app.userRole = null;
+        app.userUsername = null;
+        app.userDescription = "";
+        app.userAvatarUrl = null;
+        app.userBackgroundUrl = null;
+        app.userAvatarPos = { x: 50, y: 50 };
+        app.userBackgroundPos = { x: 50, y: 50 };
+        app.userRoleName = null;
         limpiarCacheUsuario();
         try {
           localStorage.removeItem("sair_cached_user_info");
@@ -59,7 +70,7 @@ async function initApp() {
         showAuth();
       } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         if (session2) {
-          currentUser = session2.user;
+          app.currentUser = session2.user;
           if (document.getElementById("auth-screen").classList.contains("visible")) {
             cargarPerfilYRol().then(() => cargarNombreRol()).then(() => showDashboard());
           }
@@ -68,7 +79,7 @@ async function initApp() {
     });
     let session = null;
     try {
-      const { data, error: sessionError } = await conTimeout(sbClient.auth.getSession(), ARRANQUE_TIMEOUT_MS, "getSession");
+      const { data, error: sessionError } = await conTimeout(app.sbClient.auth.getSession(), ARRANQUE_TIMEOUT_MS, "getSession");
       if (sessionError) {
         console.warn("⚠️ Error obteniendo sesión:", sessionError.message);
       }
@@ -77,7 +88,7 @@ async function initApp() {
       console.warn("⚠️ No se pudo comprobar la sesión a tiempo:", err.message);
     }
     if (session) {
-      currentUser = session.user;
+      app.currentUser = session.user;
       const tieneCache = cargarInfoUsuarioLocal();
       if (tieneCache) {
         actualizarUIPerfil();
@@ -100,7 +111,7 @@ async function initApp() {
   }
 }
 const settingsBtn = document.getElementById("settings-btn");
-function showAuth() {
+export function showAuth() {
   document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
   const politicasEl = document.getElementById("politicas-modal");
   if (politicasEl) {
@@ -119,9 +130,9 @@ function showAuth() {
   document.getElementById("chat-view").classList.remove("visible");
   settingsBtn.classList.add("hidden");
   dejarVistaChat();
-  currentCharacter = null;
-  currentChatId = null;
-  if (!currentUser) olvidarCuentaEnPantalla();
+  app.currentCharacter = null;
+  app.currentChatId = null;
+  if (!app.currentUser) olvidarCuentaEnPantalla();
   const loginBtn = document.querySelector('#login-form button[type="submit"]');
   if (loginBtn) {
     loginBtn.disabled = false;
@@ -135,25 +146,25 @@ function showAuth() {
   cargarVitrinaPortada();
 }
 function olvidarCuentaEnPantalla() {
-  userUsername = null;
-  userDescription = "";
-  userAvatarUrl = null;
-  userBackgroundUrl = null;
-  userRoleName = null;
-  userAvatarPos = { x: 50, y: 50 };
-  userBackgroundPos = { x: 50, y: 50 };
+  app.userUsername = null;
+  app.userDescription = "";
+  app.userAvatarUrl = null;
+  app.userBackgroundUrl = null;
+  app.userRoleName = null;
+  app.userAvatarPos = { x: 50, y: 50 };
+  app.userBackgroundPos = { x: 50, y: 50 };
   actualizarUIPerfil();
-  crLotes = [];
-  crSaldo = { flash: 0, pro: 0, cargado: false };
+  app.crLotes = [];
+  app.crSaldo = { flash: 0, pro: 0, cargado: false };
   pintarSaldoCR();
 }
 async function mostrarRegalosPortada() {
   const zona = document.getElementById("auth-regalo");
-  if (!zona || !sbClient) return;
+  if (!zona || !app.sbClient) return;
   try {
-    const { data, error } = await sbClient.rpc("cr_regalos_restantes");
+    const { data, error } = await app.sbClient.rpc("cr_regalos_restantes");
     const quedan = Number(data);
-    if (error || !Number.isFinite(quedan) || quedan <= 0 || currentUser) {
+    if (error || !Number.isFinite(quedan) || quedan <= 0 || app.currentUser) {
       zona.hidden = true;
       return;
     }
@@ -210,7 +221,6 @@ function prepararVerClave() {
     });
   });
 }
-prepararVerClave();
 const TEXTOS_AUTH = {
   login: { titulo: "Entra a tu cuenta", sub: "" },
   register: { titulo: "Crea tu cuenta", sub: "" },
@@ -244,11 +254,11 @@ function avisarEnlaceRecuperacionInvalido() {
 }
 function revisarRecuperacionClave() {
   avisarEnlaceRecuperacionInvalido();
-  if (!SAIR_RECUPERACION.activa || SAIR_RECUPERACION.mostrada || !currentUser) return;
+  if (!SAIR_RECUPERACION.activa || SAIR_RECUPERACION.mostrada || !app.currentUser) return;
   SAIR_RECUPERACION.mostrada = true;
   abrirModalClave("recuperar");
 }
-function abrirModalClave(modo) {
+export function abrirModalClave(modo) {
   const cambiar = modo === "cambiar";
   document.getElementById("nueva-clave-form").reset();
   document.querySelectorAll('#nueva-clave-modal input[data-ver-clave]').forEach(ocultarClave);
@@ -306,13 +316,6 @@ function traducirErrorClave(err) {
   if (/session|jwt|expired/i.test(m)) return "Tu enlace expiró. Pide uno nuevo desde «¿Olvidaste tu contraseña?».";
   return "No se pudo completar. Revisa tu conexión e intenta de nuevo.";
 }
-document.getElementById("btn-olvide-clave")?.addEventListener("click", () => {
-  const email = document.getElementById("login-email").value.trim();
-  mostrarFormularioAuth("recover");
-  if (email) document.getElementById("recover-email").value = email;
-  requestAnimationFrame(() => document.getElementById("recover-email")?.focus());
-});
-document.getElementById("btn-volver-login")?.addEventListener("click", () => mostrarFormularioAuth("login"));
 let correoPorConfirmar = "", esperaReenvioHasta = 0, esperaReenvioTimer = null;
 function pintarEsperaReenvio() {
   const btn = document.getElementById("btn-confirmar-reenviar");
@@ -339,13 +342,13 @@ function mostrarConfirmarCorreo(email, recienEnviado = true) {
 }
 async function reenviarConfirmacion() {
   const msgEl = document.getElementById("confirmar-message"), btn = document.getElementById("btn-confirmar-reenviar");
-  if (!correoPorConfirmar || !sbClient || Date.now() < esperaReenvioHasta) return;
+  if (!correoPorConfirmar || !app.sbClient || Date.now() < esperaReenvioHasta) return;
   btn.disabled = true;
   btn.textContent = "Enviando…";
   msgEl.className = "form-message";
   msgEl.textContent = "";
   try {
-    const { error } = await sbClient.auth.resend({ type: "signup", email: correoPorConfirmar, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}` } });
+    const { error } = await app.sbClient.auth.resend({ type: "signup", email: correoPorConfirmar, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}` } });
     if (error) throw error;
     msgEl.className = "form-message success";
     msgEl.textContent = "Listo, te lo enviamos otra vez. Revisa también Spam.";
@@ -360,85 +363,6 @@ async function reenviarConfirmacion() {
   }
   pintarEsperaReenvio();
 }
-document.getElementById("btn-confirmar-reenviar")?.addEventListener("click", reenviarConfirmacion);
-document.getElementById("btn-confirmar-entrar")?.addEventListener("click", () => {
-  mostrarFormularioAuth("login");
-  const email = document.getElementById("login-email");
-  if (email && correoPorConfirmar) email.value = correoPorConfirmar;
-  requestAnimationFrame(() => document.getElementById(correoPorConfirmar ? "login-password" : "login-email")?.focus());
-});
-document.getElementById("btn-confirmar-otro")?.addEventListener("click", () => {
-  mostrarFormularioAuth("register");
-  requestAnimationFrame(() => document.getElementById("register-email")?.focus());
-});
-document.getElementById("recover-form")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = document.getElementById("recover-email").value.trim();
-  const msgEl = document.getElementById("recover-message");
-  const btn = e.target.querySelector('button[type="submit"]');
-  if (!email || !sbClient) return;
-  btn.disabled = true;
-  btn.textContent = "Enviando…";
-  msgEl.className = "form-message";
-  msgEl.textContent = "";
-  try {
-    const { error } = await sbClient.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` });
-    if (error) throw error;
-    msgEl.className = "form-message success";
-    msgEl.textContent = "Listo. Si hay una cuenta con ese correo, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.";
-    btn.textContent = "Enviar de nuevo";
-    setTimeout(() => {
-      btn.disabled = false;
-    }, 30e3);
-  } catch (err) {
-    console.warn("Recuperar contraseña:", err);
-    playErrorSound();
-    msgEl.className = "form-message error";
-    msgEl.textContent = traducirErrorClave(err);
-    btn.disabled = false;
-    btn.textContent = "Enviar enlace";
-  }
-});
-document.getElementById("nueva-clave-form")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const clave = document.getElementById("nueva-clave").value;
-  const confirmar = document.getElementById("nueva-clave-confirmar").value;
-  const msgEl = document.getElementById("nueva-clave-message");
-  const btn = document.getElementById("nueva-clave-guardar");
-  msgEl.className = "form-message";
-  msgEl.textContent = "";
-  if (clave !== confirmar) {
-    playErrorSound();
-    shakeElement(document.getElementById("nueva-clave-confirmar"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = "Las contraseñas no coinciden";
-    return;
-  }
-  if (!claveCumpleRequisitos(clave)) {
-    playErrorSound();
-    shakeElement(document.getElementById("nueva-clave"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
-    return;
-  }
-  btn.disabled = true;
-  btn.textContent = "Guardando…";
-  try {
-    const { error } = await sbClient.auth.updateUser({ password: clave });
-    if (error) throw error;
-    SAIR_RECUPERACION.activa = false;
-    closeModal("nueva-clave-modal");
-    showToast("✅ Contraseña actualizada", "success");
-  } catch (err) {
-    console.warn("Nueva contraseña:", err);
-    playErrorSound();
-    msgEl.className = "form-message error";
-    msgEl.textContent = traducirErrorClave(err);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Guardar contraseña";
-  }
-});
 function abrirAcceso(cual) {
   authScreen.classList.remove("guest-welcome");
   terminarSecuenciaPortada();
@@ -449,10 +373,6 @@ function abrirAcceso(cual) {
     if (document.activeElement !== campo) setTimeout(() => campo?.focus(), 500);
   });
 }
-document.getElementById("auth-entrar-btn")?.addEventListener("click", () => abrirAcceso("login"));
-document.getElementById("auth-volver-btn")?.addEventListener("click", () => {
-  authScreen.classList.add("guest-welcome");
-});
 const ESCENAS_PORTADA = {
   "05733c7d-e34a-44b6-a3f3-85267c8aaf57": { nombre: "Ren Kurogane", foto: "biblioteca/fotos/anime-guys.webp", color: "#eab308", escena: "*En el rincón más oscuro de la posada, un hombre de ojos dorados bebe té con una espada apoyada contra la mesa. Se da cuenta de que lo reconociste.* Siéntate. Si vas a gritar mi nombre para cobrar la recompensa, al menos espera a que termine mi té.", respuesta: "*Me siento y tomo la taza.* No quiero la recompensa. Quiero oír tu versión.", replica: "*Te sirve té sin preguntar.* Mi versión no sale en ningún cartel. *Mira la nieve por la ventana.* Bebe. Si todavía quieres oírla cuando se enfríe, te la cuento." },
   "a1694733-687b-4ad4-937b-1f016d9ec161": { nombre: "Kai Ishida", foto: "biblioteca/fotos/hood-anime-boy-hoodie-10-10.webp", color: "#22d3ee", escena: "*Son las tres de la mañana. La cerradura de tu puerta parpadea en verde y un chico encapuchado se mete adentro, con sangre en la manga.* No grites. No vine a robarte. Bueno, ya te robé el código de la puerta, pero eso no cuenta.", respuesta: "Estás sangrando. Siéntate, voy por el botiquín.", replica: "*Se deja caer en tu sofá.* ¿El botiquín? Pensé que ibas a llamar a seguridad. *El dron se apaga junto a su hombro.* Está bien. Pero apaga la luz de la ventana primero." },
@@ -606,7 +526,7 @@ function elegirEscenaPortada(i) {
 }
 function pintarVitrinaPortada(elegido) {
   const caja = document.getElementById("auth-vitrina"), escena = document.getElementById("pt-escena"), retrato = document.getElementById("pt-retrato");
-  if (!caja || !escena || !retrato || currentUser || !vitrinaPortada?.length) return;
+  if (!caja || !escena || !retrato || app.currentUser || !vitrinaPortada?.length) return;
   caja.hidden = false;
   const buscar = (id) => vitrinaPortada.findIndex((p) => p.id === id);
   let i = buscar(elegido);
@@ -626,7 +546,7 @@ function pintarVitrinaPortada(elegido) {
 async function cargarVitrinaPortada() {
   const caja = document.getElementById("auth-vitrina"), escena = document.getElementById("pt-escena"), retrato = document.getElementById("pt-retrato");
   if (!caja || !escena || !retrato) return;
-  if (currentUser) {
+  if (app.currentUser) {
     caja.hidden = true;
     escena.hidden = true;
     retrato.hidden = true;
@@ -639,10 +559,10 @@ async function cargarVitrinaPortada() {
     vitrinaPortada = Object.entries(ESCENAS_PORTADA).map(([id, e]) => ({ id, nombre: e.nombre, avatar_url: e.foto, theme_color: e.color, descripcion_corta: "" }));
     pintarVitrinaPortada();
     vitrinaPortadaCargando ||= (async () => {
-      if (typeof sbClient === "undefined" || !sbClient) return;
+      if (typeof app.sbClient === "undefined" || !app.sbClient) return;
       try {
         const filas = await Promise.all(vitrinaPortada.map(async (p) => {
-          const { data, error } = await sbClient.rpc("personaje_compartido", { p_id: p.id });
+          const { data, error } = await app.sbClient.rpc("personaje_compartido", { p_id: p.id });
           if (error) throw error;
           return data?.nombre ? { ...p, ...data } : null;
         }));
@@ -669,230 +589,7 @@ async function abrirRegistroPortada(p) {
   if (etiqueta) etiqueta.textContent = "Vas a empezar con";
   abrirAcceso("register");
 }
-document.getElementById("auth-vitrina-fila")?.addEventListener("click", (e) => {
-  const b = e.target.closest(".av-cara"), i = b ? Number(b.dataset.i) : -1;
-  if (i < 0 || i === escenaPortada) return;
-  eligioPortada = true;
-  elegirEscenaPortada(i);
-});
-document.getElementById("auth-start-btn")?.addEventListener("click", async () => {
-  const p = vitrinaPortada?.[escenaPortada];
-  if (!p) return abrirAcceso("register");
-  const pendiente = personajeCompartidoPendiente();
-  if (!eligioPortada && pendiente && !vitrinaPortada.some((x) => x.id === pendiente)) {
-    await mostrarInvitacionCompartida();
-    return abrirAcceso("register");
-  }
-  guardarEleccionPortada(p);
-  await abrirRegistroPortada(p);
-});
 const escenaPortadaEl = document.getElementById("pt-escena");
-escenaPortadaEl?.addEventListener("input", (e) => {
-  if (e.target.id === "pt-respuesta") ajustarCajaPortada(e.target);
-});
-escenaPortadaEl?.addEventListener("keydown", (e) => {
-  if (e.target.id !== "pt-respuesta" || e.key !== "Enter" || e.shiftKey || e.isComposing || tecladoTactil.matches) return;
-  e.preventDefault();
-  e.target.form.requestSubmit();
-});
-escenaPortadaEl?.addEventListener("focusin", (e) => {
-  if (e.target.id === "pt-respuesta") terminarSecuenciaPortada();
-});
-escenaPortadaEl?.addEventListener("click", (e) => {
-  const idea = e.target.closest(".pt-idea"), caja = escenaPortadaEl.querySelector("#pt-respuesta");
-  if (!idea || !caja) return;
-  terminarSecuenciaPortada();
-  caja.value = idea.dataset.t;
-  ajustarCajaPortada(caja);
-  caja.focus();
-  caja.setSelectionRange(caja.value.length, caja.value.length);
-});
-escenaPortadaEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const p = vitrinaPortada?.[escenaPortada], caja = escenaPortadaEl.querySelector("#pt-respuesta"), guion = escenaPortadaEl.querySelector(".pt-guion"), texto = (caja?.value || "").trim().slice(0, 600);
-  if (!p || !guion || !texto) return;
-  terminarSecuenciaPortada();
-  guion.querySelectorAll(".tuya, .pt-espera").forEach((n) => n.remove());
-  guion.insertAdjacentHTML("beforeend", `<div class="pt-linea tu tuya aparece"><p>${textoEscenaPortada(texto)}</p></div><p class="pt-espera">${escapeHtml(primerNombrePortada(p.nombre))} te responderá cuando entres.</p>`);
-  try {
-    localStorage.setItem(RESPUESTA_PORTADA_KEY, JSON.stringify({ id: p.id, texto, t: Date.now() }));
-  } catch {
-  }
-  eligioPortada = true;
-  guardarEleccionPortada(p);
-  caja.value = "";
-  ajustarCajaPortada(caja);
-  await abrirRegistroPortada(p);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && authScreen.classList.contains("visible") && !authScreen.classList.contains("guest-welcome") && !document.querySelector(".modal-overlay.visible")) document.getElementById("auth-volver-btn")?.click();
-});
-authScreen.addEventListener("click", (e) => {
-  if (e.target === authScreen && !authScreen.classList.contains("guest-welcome") && window.matchMedia("(max-width: 959px)").matches) document.getElementById("auth-volver-btn")?.click();
-});
-document.querySelectorAll(".auth-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    if (typeof mostrarFormularioAuth === "function") return mostrarFormularioAuth(tab.dataset.tab);
-    document.querySelectorAll(".auth-tab").forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
-    document.querySelectorAll(".auth-form").forEach((f) => f.classList.remove("active"));
-    document.getElementById(`${tab.dataset.tab}-form`).classList.add("active");
-    document.querySelectorAll(".form-message").forEach((m) => {
-      m.className = "form-message";
-      m.textContent = "";
-    });
-  });
-});
-document.getElementById("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = document.getElementById("login-email").value, password = document.getElementById("login-password").value, msgEl = document.getElementById("login-message"), btn = e.target.querySelector("button[type=submit]");
-  btn.disabled = true;
-  btn.textContent = "Entrando…";
-  msgEl.className = "form-message";
-  try {
-    const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
-    if (error) {
-      playErrorSound();
-      shakeElement(document.getElementById("login-email"));
-      shakeElement(document.getElementById("login-password"));
-      msgEl.className = "form-message error";
-      msgEl.textContent = traducirErrorClave(error);
-      btn.disabled = false;
-      btn.textContent = "Entrar";
-      if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || "")) return mostrarConfirmarCorreo(email, false);
-    } else {
-      currentUser = data.user;
-      const perfilPromise = cargarPerfilYRol();
-      const rolePromise = cargarNombreRol();
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout cargando perfil")), 3e3));
-      try {
-        await Promise.race([Promise.all([perfilPromise, rolePromise]), timeoutPromise]);
-      } catch (perfilErr) {
-        console.warn("⚠️ Error cargando perfil:", perfilErr);
-        userRole = "user";
-        userUsername = email.split("@")[0];
-      }
-      msgEl.className = "form-message success";
-      msgEl.textContent = `¡Bienvenido, ${userUsername || "usuario"}!`;
-      document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
-      document.getElementById("chat-view").classList.remove("visible");
-      limpiarCacheUsuario();
-      setTimeout(showDashboard, 800);
-    }
-  } catch (err) {
-    console.error("Error login:", err);
-    playErrorSound();
-    shakeElement(document.getElementById("login-email"));
-    shakeElement(document.getElementById("login-password"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = "Error de conexión. Intenta de nuevo.";
-    btn.disabled = false;
-    btn.textContent = "Entrar";
-  }
-});
-document.getElementById("register-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = document.getElementById("register-email").value, password = document.getElementById("register-password").value, confirm = document.getElementById("register-confirm").value, msgEl = document.getElementById("register-message"), btn = e.target.querySelector("button[type=submit]");
-  if (password !== confirm) {
-    playErrorSound();
-    shakeElement(document.getElementById("register-password"));
-    shakeElement(document.getElementById("register-confirm"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = "Las contraseñas no coinciden";
-    return;
-  }
-  if (!claveCumpleRequisitos(password)) {
-    playErrorSound();
-    shakeElement(document.getElementById("register-password"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
-    return;
-  }
-  const edad13 = document.getElementById("register-edad13"), edad18 = document.getElementById("register-edad18");
-  if (!edad13?.checked) {
-    playErrorSound();
-    if (edad13) shakeElement(edad13.closest("label") || edad13);
-    msgEl.className = "form-message error";
-    msgEl.textContent = "Necesitas tener al menos 13 años para usar SAIR";
-    return;
-  }
-  btn.disabled = true;
-  btn.textContent = "Creando...";
-  msgEl.className = "form-message";
-  try {
-    const { error } = await sbClient.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}`, data: { mayor_13: true, mayor_18: !!edad18?.checked } } });
-    if (error) {
-      playErrorSound();
-      shakeElement(document.getElementById("register-email"));
-      shakeElement(document.getElementById("register-password"));
-      msgEl.className = "form-message error";
-      msgEl.textContent = traducirErrorClave(error);
-      btn.disabled = false;
-      btn.textContent = "Crear cuenta";
-    } else {
-      btn.disabled = false;
-      btn.textContent = "Crear cuenta";
-      document.getElementById("register-password").value = "";
-      document.getElementById("register-confirm").value = "";
-      mostrarConfirmarCorreo(email.trim(), true);
-    }
-  } catch (err) {
-    playErrorSound();
-    shakeElement(document.getElementById("register-email"));
-    shakeElement(document.getElementById("register-password"));
-    msgEl.className = "form-message error";
-    msgEl.textContent = "Error de conexión";
-    btn.disabled = false;
-    btn.textContent = "Crear cuenta";
-  }
-});
-document.getElementById("logout-btn").addEventListener("click", () => {
-  closeModal("settings-modal");
-  document.getElementById("logout-modal").classList.add("visible");
-});
-document.getElementById("cancel-logout").addEventListener("click", () => {
-  document.getElementById("logout-modal").classList.remove("visible");
-});
-document.getElementById("confirm-logout").addEventListener("click", async () => {
-  const btn = document.getElementById("confirm-logout");
-  const originalText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "Cerrando...";
-  try {
-    await sbClient.auth.signOut();
-    currentUser = null;
-    userRole = null;
-    userUsername = null;
-    userAvatarUrl = null;
-    userRoleName = null;
-    limpiarCacheUsuario();
-    document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
-    document.getElementById("chat-view").classList.remove("visible");
-    document.getElementById("dashboard").classList.remove("visible");
-    document.getElementById("auth-screen").classList.remove("visible");
-    settingsBtn.classList.add("hidden");
-    await new Promise((r) => setTimeout(r, 100));
-    showAuth();
-    showToast("👋 Sesión cerrada correctamente", "success");
-    document.querySelectorAll(".auth-form").forEach((f) => f.classList.remove("active"));
-    document.querySelector('[data-tab="login"]').classList.add("active");
-    document.getElementById("login-form").classList.add("active");
-    document.querySelectorAll(".form-message").forEach((m) => {
-      m.className = "form-message";
-      m.textContent = "";
-    });
-    document.getElementById("login-email").value = "";
-    document.getElementById("login-password").value = "";
-  } catch (err) {
-    showToast("❌ Error al cerrar sesión", "error");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = originalText;
-  }
-});
-document.getElementById("logout-modal").addEventListener("click", (e) => {
-  if (e.target === document.getElementById("logout-modal")) document.getElementById("logout-modal").classList.remove("visible");
-});
 const perfilEd = { foto: null, portada: null, posFoto: { x: 50, y: 50 }, posPortada: { x: 50, y: 50 }, vista: "foto", propias: {}, inicio: "", medidas: {}, arrastre: null };
 const peEl = (id) => document.getElementById(id);
 const pePos = (que) => que === "foto" ? "posFoto" : "posPortada";
@@ -991,10 +688,10 @@ function elegirImagenPerfil(url) {
   if (vivo && que === "foto") peEl("pe-foto").animate([{ transform: "scale(.88)" }, { transform: "scale(1.05)", offset: .6 }, { transform: "none" }], { duration: 380, easing: "ease-out" });
 }
 function abrirEditorPerfil() {
-  Object.assign(perfilEd, { foto: sanitizeImageUrl(userAvatarUrl) || null, portada: sanitizeImageUrl(userBackgroundUrl) || null, posFoto: { ...userAvatarPos }, posPortada: { ...userBackgroundPos }, vista: "foto", arrastre: null });
+  Object.assign(perfilEd, { foto: sanitizeImageUrl(app.userAvatarUrl) || null, portada: sanitizeImageUrl(app.userBackgroundUrl) || null, posFoto: { ...app.userAvatarPos }, posPortada: { ...app.userBackgroundPos }, vista: "foto", arrastre: null });
   perfilEd.propias = { foto: perfilEd.foto, portada: perfilEd.portada };
-  peEl("profile-username").value = userUsername || "";
-  peEl("profile-description").value = userDescription || "";
+  peEl("profile-username").value = app.userUsername || "";
+  peEl("profile-description").value = app.userDescription || "";
   perfilEd.inicio = estadoPerfil();
   openModal("profile-modal");
   pintarImagenPerfil("portada");
@@ -1013,6 +710,398 @@ function soltarImagenPerfil() {
   perfilEd.arrastre = null;
   peEl("pe-portada").classList.remove("mueve-foto", "mueve-portada");
 }
+function posEntera(v) {
+  return Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+}
+const formProfile = document.getElementById("form-profile");
+function nombreRolValido(nombre) {
+  return /^[a-zA-Z0-9_]{3,30}$/.test(nombre);
+}
+function hayCambiosRol() {
+  return document.getElementById("role-name").value.trim() !== (app.userRoleName || "") || document.getElementById("gemini-api-key").value.trim() !== (getGeminiKey() || "");
+}
+export function pintarBotonRol() {
+  const btn = document.getElementById("btn-save-role"), cambios = hayCambiosRol() || !app.userRoleName;
+  if (btn.disabled) return;
+  btn.textContent = cambios ? "Guardar" : "Listo";
+  btn.classList.toggle("cambios", cambios);
+}
+function actualizarPreviewRol() {
+  const input = document.getElementById("role-name"), caja = document.getElementById("ar-nom"), nota = document.getElementById("role-hint");
+  const val = input.value.trim(), mal = !!val && !nombreRolValido(val);
+  caja.dataset.v = input.value || input.placeholder;
+  caja.classList.toggle("mal", mal);
+  nota.classList.toggle("mal", mal);
+  nota.textContent = mal ? "Usa de 3 a 30 letras, números o guion bajo (_), sin espacios ni tildes." : val ? "Así te llaman tus personajes. Toca tu nombre para cambiarlo." : "Escribe cómo quieres que te llamen tus personajes.";
+  pintarBotonRol();
+}
+function personajeParaSaludar() {
+  const actual = app.currentCharacter?.esGrupo ? miembrosGrupo()[0]?.pj : app.currentCharacter;
+  if (actual) return actual;
+  const recientes = [...document.querySelectorAll(".mp-historia[data-personaje]")].map((b) => historiasMenu.personajes.get(b.dataset.personaje));
+  return [...recientes, ...CACHE.personajes || []].find((p) => sanitizeImageUrl(p?.avatar_url)) || { nombre: "Tu personaje", avatar_url: "biblioteca/fotos/gothic-bat-girl.webp" };
+}
+export function prepararModalRol() {
+  const pj = personajeParaSaludar(), nombre = pj.nombre || "Tu personaje", foto = sanitizeImageUrl(pj.avatar_url);
+  document.getElementById("ar-quien").textContent = nombre;
+  const caja = document.getElementById("ar-foto");
+  caja.innerHTML = foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
+  const img = caja.querySelector("img");
+  if (img) img.addEventListener("load", () => pintarLuz("ar-luz", img), { once: true });
+  else pintarLuz("ar-luz");
+  document.getElementById("role-name").value = app.userRoleName || "";
+  document.getElementById("gemini-api-key").type = "password";
+  updateApiKeyUI();
+  actualizarPreviewRol();
+  pintarMotorCR();
+  cargarLotesCR().catch(() => {
+  });
+}
+const hamburgerBtn = document.getElementById("btn-hamburger"), sidebar = document.getElementById("chat-sidebar");
+const scrollBtn = document.getElementById("scroll-to-bottom-btn");
+const messagesContainer = document.getElementById("chat-messages");
+let scrollRaf = null, scrollBtnVisible = false, nuevosMientrasArriba = 0;
+function distanciaAlFinal() {
+  return messagesContainer.scrollHeight - messagesContainer.clientHeight - messagesContainer.scrollTop;
+}
+function pintarBotonFinal() {
+  if (!scrollBtn) return;
+  scrollBtn.classList.toggle("visible", scrollBtnVisible);
+  scrollBtn.classList.toggle("has-new", scrollBtnVisible && nuevosMientrasArriba > 0);
+  const badge = document.getElementById("scroll-nuevo");
+  if (badge) badge.textContent = scrollBtnVisible && nuevosMientrasArriba > 0 ? nuevosMientrasArriba > 9 ? "9+" : String(nuevosMientrasArriba) : "";
+  scrollBtn.setAttribute("aria-hidden", String(!scrollBtnVisible));
+  scrollBtn.tabIndex = scrollBtnVisible ? 0 : -1;
+}
+function toggleScrollButton() {
+  if (!messagesContainer || !scrollBtn || scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = null;
+    const d = distanciaAlFinal(), umbral = Math.max(220, messagesContainer.clientHeight * 0.5);
+    if (!scrollBtnVisible && d > umbral) scrollBtnVisible = true;
+    else if (scrollBtnVisible && d < 60) {
+      scrollBtnVisible = false;
+      nuevosMientrasArriba = 0;
+    }
+    pintarBotonFinal();
+  });
+}
+export { settingsBtn, ESCENAS_PORTADA };
+export function iniciar() {
+prepararVerClave();
+document.getElementById("btn-olvide-clave")?.addEventListener("click", () => {
+  const email = document.getElementById("login-email").value.trim();
+  mostrarFormularioAuth("recover");
+  if (email) document.getElementById("recover-email").value = email;
+  requestAnimationFrame(() => document.getElementById("recover-email")?.focus());
+});
+document.getElementById("btn-volver-login")?.addEventListener("click", () => mostrarFormularioAuth("login"));
+document.getElementById("btn-confirmar-reenviar")?.addEventListener("click", reenviarConfirmacion);
+document.getElementById("btn-confirmar-entrar")?.addEventListener("click", () => {
+  mostrarFormularioAuth("login");
+  const email = document.getElementById("login-email");
+  if (email && correoPorConfirmar) email.value = correoPorConfirmar;
+  requestAnimationFrame(() => document.getElementById(correoPorConfirmar ? "login-password" : "login-email")?.focus());
+});
+document.getElementById("btn-confirmar-otro")?.addEventListener("click", () => {
+  mostrarFormularioAuth("register");
+  requestAnimationFrame(() => document.getElementById("register-email")?.focus());
+});
+document.getElementById("recover-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("recover-email").value.trim();
+  const msgEl = document.getElementById("recover-message");
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (!email || !app.sbClient) return;
+  btn.disabled = true;
+  btn.textContent = "Enviando…";
+  msgEl.className = "form-message";
+  msgEl.textContent = "";
+  try {
+    const { error } = await app.sbClient.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` });
+    if (error) throw error;
+    msgEl.className = "form-message success";
+    msgEl.textContent = "Listo. Si hay una cuenta con ese correo, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.";
+    btn.textContent = "Enviar de nuevo";
+    setTimeout(() => {
+      btn.disabled = false;
+    }, 30e3);
+  } catch (err) {
+    console.warn("Recuperar contraseña:", err);
+    playErrorSound();
+    msgEl.className = "form-message error";
+    msgEl.textContent = traducirErrorClave(err);
+    btn.disabled = false;
+    btn.textContent = "Enviar enlace";
+  }
+});
+document.getElementById("nueva-clave-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const clave = document.getElementById("nueva-clave").value;
+  const confirmar = document.getElementById("nueva-clave-confirmar").value;
+  const msgEl = document.getElementById("nueva-clave-message");
+  const btn = document.getElementById("nueva-clave-guardar");
+  msgEl.className = "form-message";
+  msgEl.textContent = "";
+  if (clave !== confirmar) {
+    playErrorSound();
+    shakeElement(document.getElementById("nueva-clave-confirmar"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = "Las contraseñas no coinciden";
+    return;
+  }
+  if (!claveCumpleRequisitos(clave)) {
+    playErrorSound();
+    shakeElement(document.getElementById("nueva-clave"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Guardando…";
+  try {
+    const { error } = await app.sbClient.auth.updateUser({ password: clave });
+    if (error) throw error;
+    SAIR_RECUPERACION.activa = false;
+    closeModal("nueva-clave-modal");
+    showToast("✅ Contraseña actualizada", "success");
+  } catch (err) {
+    console.warn("Nueva contraseña:", err);
+    playErrorSound();
+    msgEl.className = "form-message error";
+    msgEl.textContent = traducirErrorClave(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Guardar contraseña";
+  }
+});
+document.getElementById("auth-entrar-btn")?.addEventListener("click", () => abrirAcceso("login"));
+document.getElementById("auth-volver-btn")?.addEventListener("click", () => {
+  authScreen.classList.add("guest-welcome");
+});
+document.getElementById("auth-vitrina-fila")?.addEventListener("click", (e) => {
+  const b = e.target.closest(".av-cara"), i = b ? Number(b.dataset.i) : -1;
+  if (i < 0 || i === escenaPortada) return;
+  eligioPortada = true;
+  elegirEscenaPortada(i);
+});
+document.getElementById("auth-start-btn")?.addEventListener("click", async () => {
+  const p = vitrinaPortada?.[escenaPortada];
+  if (!p) return abrirAcceso("register");
+  const pendiente = personajeCompartidoPendiente();
+  if (!eligioPortada && pendiente && !vitrinaPortada.some((x) => x.id === pendiente)) {
+    await mostrarInvitacionCompartida();
+    return abrirAcceso("register");
+  }
+  guardarEleccionPortada(p);
+  await abrirRegistroPortada(p);
+});
+escenaPortadaEl?.addEventListener("input", (e) => {
+  if (e.target.id === "pt-respuesta") ajustarCajaPortada(e.target);
+});
+escenaPortadaEl?.addEventListener("keydown", (e) => {
+  if (e.target.id !== "pt-respuesta" || e.key !== "Enter" || e.shiftKey || e.isComposing || tecladoTactil.matches) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
+escenaPortadaEl?.addEventListener("focusin", (e) => {
+  if (e.target.id === "pt-respuesta") terminarSecuenciaPortada();
+});
+escenaPortadaEl?.addEventListener("click", (e) => {
+  const idea = e.target.closest(".pt-idea"), caja = escenaPortadaEl.querySelector("#pt-respuesta");
+  if (!idea || !caja) return;
+  terminarSecuenciaPortada();
+  caja.value = idea.dataset.t;
+  ajustarCajaPortada(caja);
+  caja.focus();
+  caja.setSelectionRange(caja.value.length, caja.value.length);
+});
+escenaPortadaEl?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const p = vitrinaPortada?.[escenaPortada], caja = escenaPortadaEl.querySelector("#pt-respuesta"), guion = escenaPortadaEl.querySelector(".pt-guion"), texto = (caja?.value || "").trim().slice(0, 600);
+  if (!p || !guion || !texto) return;
+  terminarSecuenciaPortada();
+  guion.querySelectorAll(".tuya, .pt-espera").forEach((n) => n.remove());
+  guion.insertAdjacentHTML("beforeend", `<div class="pt-linea tu tuya aparece"><p>${textoEscenaPortada(texto)}</p></div><p class="pt-espera">${escapeHtml(primerNombrePortada(p.nombre))} te responderá cuando entres.</p>`);
+  try {
+    localStorage.setItem(RESPUESTA_PORTADA_KEY, JSON.stringify({ id: p.id, texto, t: Date.now() }));
+  } catch {
+  }
+  eligioPortada = true;
+  guardarEleccionPortada(p);
+  caja.value = "";
+  ajustarCajaPortada(caja);
+  await abrirRegistroPortada(p);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && authScreen.classList.contains("visible") && !authScreen.classList.contains("guest-welcome") && !document.querySelector(".modal-overlay.visible")) document.getElementById("auth-volver-btn")?.click();
+});
+authScreen.addEventListener("click", (e) => {
+  if (e.target === authScreen && !authScreen.classList.contains("guest-welcome") && window.matchMedia("(max-width: 959px)").matches) document.getElementById("auth-volver-btn")?.click();
+});
+document.querySelectorAll(".auth-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    if (typeof mostrarFormularioAuth === "function") return mostrarFormularioAuth(tab.dataset.tab);
+    document.querySelectorAll(".auth-tab").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    document.querySelectorAll(".auth-form").forEach((f) => f.classList.remove("active"));
+    document.getElementById(`${tab.dataset.tab}-form`).classList.add("active");
+    document.querySelectorAll(".form-message").forEach((m) => {
+      m.className = "form-message";
+      m.textContent = "";
+    });
+  });
+});
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("login-email").value, password = document.getElementById("login-password").value, msgEl = document.getElementById("login-message"), btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  btn.textContent = "Entrando…";
+  msgEl.className = "form-message";
+  try {
+    const { data, error } = await app.sbClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      playErrorSound();
+      shakeElement(document.getElementById("login-email"));
+      shakeElement(document.getElementById("login-password"));
+      msgEl.className = "form-message error";
+      msgEl.textContent = traducirErrorClave(error);
+      btn.disabled = false;
+      btn.textContent = "Entrar";
+      if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || "")) return mostrarConfirmarCorreo(email, false);
+    } else {
+      app.currentUser = data.user;
+      const perfilPromise = cargarPerfilYRol();
+      const rolePromise = cargarNombreRol();
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout cargando perfil")), 3e3));
+      try {
+        await Promise.race([Promise.all([perfilPromise, rolePromise]), timeoutPromise]);
+      } catch (perfilErr) {
+        console.warn("⚠️ Error cargando perfil:", perfilErr);
+        app.userRole = "user";
+        app.userUsername = email.split("@")[0];
+      }
+      msgEl.className = "form-message success";
+      msgEl.textContent = `¡Bienvenido, ${app.userUsername || "usuario"}!`;
+      document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
+      document.getElementById("chat-view").classList.remove("visible");
+      limpiarCacheUsuario();
+      setTimeout(showDashboard, 800);
+    }
+  } catch (err) {
+    console.error("Error login:", err);
+    playErrorSound();
+    shakeElement(document.getElementById("login-email"));
+    shakeElement(document.getElementById("login-password"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = "Error de conexión. Intenta de nuevo.";
+    btn.disabled = false;
+    btn.textContent = "Entrar";
+  }
+});
+document.getElementById("register-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("register-email").value, password = document.getElementById("register-password").value, confirm = document.getElementById("register-confirm").value, msgEl = document.getElementById("register-message"), btn = e.target.querySelector("button[type=submit]");
+  if (password !== confirm) {
+    playErrorSound();
+    shakeElement(document.getElementById("register-password"));
+    shakeElement(document.getElementById("register-confirm"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = "Las contraseñas no coinciden";
+    return;
+  }
+  if (!claveCumpleRequisitos(password)) {
+    playErrorSound();
+    shakeElement(document.getElementById("register-password"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = MENSAJE_CLAVE_REQUISITOS;
+    return;
+  }
+  const edad13 = document.getElementById("register-edad13"), edad18 = document.getElementById("register-edad18");
+  if (!edad13?.checked) {
+    playErrorSound();
+    if (edad13) shakeElement(edad13.closest("label") || edad13);
+    msgEl.className = "form-message error";
+    msgEl.textContent = "Necesitas tener al menos 13 años para usar SAIR";
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Creando...";
+  msgEl.className = "form-message";
+  try {
+    const { error } = await app.sbClient.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}${location.pathname}${personajeCompartidoPendiente() ? "?personaje=" + personajeCompartidoPendiente() : ""}`, data: { mayor_13: true, mayor_18: !!edad18?.checked } } });
+    if (error) {
+      playErrorSound();
+      shakeElement(document.getElementById("register-email"));
+      shakeElement(document.getElementById("register-password"));
+      msgEl.className = "form-message error";
+      msgEl.textContent = traducirErrorClave(error);
+      btn.disabled = false;
+      btn.textContent = "Crear cuenta";
+    } else {
+      btn.disabled = false;
+      btn.textContent = "Crear cuenta";
+      document.getElementById("register-password").value = "";
+      document.getElementById("register-confirm").value = "";
+      mostrarConfirmarCorreo(email.trim(), true);
+    }
+  } catch (err) {
+    playErrorSound();
+    shakeElement(document.getElementById("register-email"));
+    shakeElement(document.getElementById("register-password"));
+    msgEl.className = "form-message error";
+    msgEl.textContent = "Error de conexión";
+    btn.disabled = false;
+    btn.textContent = "Crear cuenta";
+  }
+});
+document.getElementById("logout-btn").addEventListener("click", () => {
+  closeModal("settings-modal");
+  document.getElementById("logout-modal").classList.add("visible");
+});
+document.getElementById("cancel-logout").addEventListener("click", () => {
+  document.getElementById("logout-modal").classList.remove("visible");
+});
+document.getElementById("confirm-logout").addEventListener("click", async () => {
+  const btn = document.getElementById("confirm-logout");
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Cerrando...";
+  try {
+    await app.sbClient.auth.signOut();
+    app.currentUser = null;
+    app.userRole = null;
+    app.userUsername = null;
+    app.userAvatarUrl = null;
+    app.userRoleName = null;
+    limpiarCacheUsuario();
+    document.querySelectorAll(".modal-overlay.visible").forEach((m) => m.classList.remove("visible"));
+    document.getElementById("chat-view").classList.remove("visible");
+    document.getElementById("dashboard").classList.remove("visible");
+    document.getElementById("auth-screen").classList.remove("visible");
+    settingsBtn.classList.add("hidden");
+    await new Promise((r) => setTimeout(r, 100));
+    showAuth();
+    showToast("👋 Sesión cerrada correctamente", "success");
+    document.querySelectorAll(".auth-form").forEach((f) => f.classList.remove("active"));
+    document.querySelector('[data-tab="login"]').classList.add("active");
+    document.getElementById("login-form").classList.add("active");
+    document.querySelectorAll(".form-message").forEach((m) => {
+      m.className = "form-message";
+      m.textContent = "";
+    });
+    document.getElementById("login-email").value = "";
+    document.getElementById("login-password").value = "";
+  } catch (err) {
+    showToast("❌ Error al cerrar sesión", "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+});
+document.getElementById("logout-modal").addEventListener("click", (e) => {
+  if (e.target === document.getElementById("logout-modal")) document.getElementById("logout-modal").classList.remove("visible");
+});
 peEl("user-badge").addEventListener("click", abrirEditorPerfil);
 peEl("pe-seg").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pe]");
@@ -1050,10 +1139,6 @@ peEl("pe-portada").addEventListener("keydown", (e) => {
 window.addEventListener("resize", () => {
   if (peEl("profile-modal").classList.contains("visible")) moverRayaPerfil();
 });
-function posEntera(v) {
-  return Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-}
-const formProfile = document.getElementById("form-profile");
 formProfile.addEventListener("submit", async (e) => {
   e.preventDefault();
   const nombre = peEl("profile-username"), btn = peEl("pe-guardar");
@@ -1063,17 +1148,17 @@ formProfile.addEventListener("submit", async (e) => {
   btn.textContent = "Guardando…";
   let repetido = false;
   try {
-    const { error } = await sbClient.from("perfiles").update({ username, descripcion: descripcion || null, avatar_url: foto, fondo_url: portada, avatar_pos_x: posEntera(posFoto.x), avatar_pos_y: posEntera(posFoto.y), fondo_pos_x: posEntera(posPortada.x), fondo_pos_y: posEntera(posPortada.y) }).eq("user_id", currentUser.id);
+    const { error } = await app.sbClient.from("perfiles").update({ username, descripcion: descripcion || null, avatar_url: foto, fondo_url: portada, avatar_pos_x: posEntera(posFoto.x), avatar_pos_y: posEntera(posFoto.y), fondo_pos_x: posEntera(posPortada.x), fondo_pos_y: posEntera(posPortada.y) }).eq("user_id", app.currentUser.id);
     if (error) {
       repetido = error.code === "23505" || /duplicate|unique/i.test(error.message || "");
       throw new Error(repetido ? "Ese nombre ya lo tiene alguien. Prueba con otro." : mensajeErrorImagen(error.message));
     }
-    userUsername = username;
-    userDescription = descripcion;
-    userAvatarUrl = foto;
-    userBackgroundUrl = portada;
-    userAvatarPos = { ...posFoto };
-    userBackgroundPos = { ...posPortada };
+    app.userUsername = username;
+    app.userDescription = descripcion;
+    app.userAvatarUrl = foto;
+    app.userBackgroundUrl = portada;
+    app.userAvatarPos = { ...posFoto };
+    app.userBackgroundPos = { ...posPortada };
     guardarInfoUsuarioLocal();
     actualizarUIPerfil();
     closeModal("profile-modal");
@@ -1091,49 +1176,6 @@ formProfile.addEventListener("submit", async (e) => {
 document.getElementById("settings-btn").addEventListener("click", () => {
   actualizarUIPerfil();
 });
-function nombreRolValido(nombre) {
-  return /^[a-zA-Z0-9_]{3,30}$/.test(nombre);
-}
-function hayCambiosRol() {
-  return document.getElementById("role-name").value.trim() !== (userRoleName || "") || document.getElementById("gemini-api-key").value.trim() !== (getGeminiKey() || "");
-}
-function pintarBotonRol() {
-  const btn = document.getElementById("btn-save-role"), cambios = hayCambiosRol() || !userRoleName;
-  if (btn.disabled) return;
-  btn.textContent = cambios ? "Guardar" : "Listo";
-  btn.classList.toggle("cambios", cambios);
-}
-function actualizarPreviewRol() {
-  const input = document.getElementById("role-name"), caja = document.getElementById("ar-nom"), nota = document.getElementById("role-hint");
-  const val = input.value.trim(), mal = !!val && !nombreRolValido(val);
-  caja.dataset.v = input.value || input.placeholder;
-  caja.classList.toggle("mal", mal);
-  nota.classList.toggle("mal", mal);
-  nota.textContent = mal ? "Usa de 3 a 30 letras, números o guion bajo (_), sin espacios ni tildes." : val ? "Así te llaman tus personajes. Toca tu nombre para cambiarlo." : "Escribe cómo quieres que te llamen tus personajes.";
-  pintarBotonRol();
-}
-function personajeParaSaludar() {
-  const actual = currentCharacter?.esGrupo ? miembrosGrupo()[0]?.pj : currentCharacter;
-  if (actual) return actual;
-  const recientes = [...document.querySelectorAll(".mp-historia[data-personaje]")].map((b) => historiasMenu.personajes.get(b.dataset.personaje));
-  return [...recientes, ...CACHE.personajes || []].find((p) => sanitizeImageUrl(p?.avatar_url)) || { nombre: "Tu personaje", avatar_url: "biblioteca/fotos/gothic-bat-girl.webp" };
-}
-function prepararModalRol() {
-  const pj = personajeParaSaludar(), nombre = pj.nombre || "Tu personaje", foto = sanitizeImageUrl(pj.avatar_url);
-  document.getElementById("ar-quien").textContent = nombre;
-  const caja = document.getElementById("ar-foto");
-  caja.innerHTML = foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase());
-  const img = caja.querySelector("img");
-  if (img) img.addEventListener("load", () => pintarLuz("ar-luz", img), { once: true });
-  else pintarLuz("ar-luz");
-  document.getElementById("role-name").value = userRoleName || "";
-  document.getElementById("gemini-api-key").type = "password";
-  updateApiKeyUI();
-  actualizarPreviewRol();
-  pintarMotorCR();
-  cargarLotesCR().catch(() => {
-  });
-}
 document.getElementById("form-role").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("role-name"), campoClave = document.getElementById("gemini-api-key"), btn = document.getElementById("btn-save-role");
@@ -1158,7 +1200,7 @@ document.getElementById("form-role").addEventListener("submit", async (e) => {
   btn.disabled = true;
   btn.textContent = "Guardando…";
   try {
-    if (nombre !== userRoleName) await guardarNombreRol(nombre);
+    if (nombre !== app.userRoleName) await guardarNombreRol(nombre);
     updateApiKeyUI();
     actualizarIndicadoresChat();
     if (iaDisponible()) {
@@ -1179,7 +1221,6 @@ document.getElementById("chat-role-btn").addEventListener("click", () => {
   prepararModalRol();
   openModal("role-modal");
 });
-const hamburgerBtn = document.getElementById("btn-hamburger"), sidebar = document.getElementById("chat-sidebar");
 hamburgerBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   if (sidebar.classList.toggle("open")) animarLateral(1200);
@@ -1192,34 +1233,6 @@ document.addEventListener("click", (e) => {
 document.getElementById("chat-list").addEventListener("click", (e) => {
   if (window.innerWidth <= 768 && e.target.closest(".lat-abrir")) setTimeout(() => sidebar.classList.remove("open"), 300);
 });
-const scrollBtn = document.getElementById("scroll-to-bottom-btn");
-const messagesContainer = document.getElementById("chat-messages");
-let scrollRaf = null, scrollBtnVisible = false, nuevosMientrasArriba = 0;
-function distanciaAlFinal() {
-  return messagesContainer.scrollHeight - messagesContainer.clientHeight - messagesContainer.scrollTop;
-}
-function pintarBotonFinal() {
-  if (!scrollBtn) return;
-  scrollBtn.classList.toggle("visible", scrollBtnVisible);
-  scrollBtn.classList.toggle("has-new", scrollBtnVisible && nuevosMientrasArriba > 0);
-  const badge = document.getElementById("scroll-nuevo");
-  if (badge) badge.textContent = scrollBtnVisible && nuevosMientrasArriba > 0 ? nuevosMientrasArriba > 9 ? "9+" : String(nuevosMientrasArriba) : "";
-  scrollBtn.setAttribute("aria-hidden", String(!scrollBtnVisible));
-  scrollBtn.tabIndex = scrollBtnVisible ? 0 : -1;
-}
-function toggleScrollButton() {
-  if (!messagesContainer || !scrollBtn || scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = null;
-    const d = distanciaAlFinal(), umbral = Math.max(220, messagesContainer.clientHeight * 0.5);
-    if (!scrollBtnVisible && d > umbral) scrollBtnVisible = true;
-    else if (scrollBtnVisible && d < 60) {
-      scrollBtnVisible = false;
-      nuevosMientrasArriba = 0;
-    }
-    pintarBotonFinal();
-  });
-}
 if (messagesContainer) {
   messagesContainer.addEventListener("scroll", toggleScrollButton, { passive: true });
   let ultimoMensaje = null, revisionPendiente = false;
@@ -1251,3 +1264,4 @@ if (scrollBtn) {
   });
 }
 console.log("✅ SAIR cargado correctamente");
+}

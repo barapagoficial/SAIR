@@ -1,5 +1,10 @@
+import { chatInput, esErrorTablaInexistente } from "./comunidad.js";
+import { app } from "./estado.js";
+import { confirmarSAIR, escapeHtml, getGeminiModel, openModal, reemplazarUserEnTexto, showToast } from "./nucleo.js";
+import { historiaEnPantalla, htmlVacioHistoria, mostrarSeccionHistoria, pieHistoria, pintarIndiceHistoria } from "./historia.js";
+import { actualizarEstadoBotonEnviar } from "./chat.js";
 const INTRO_LIMPIEZA_MS = 2600;
-function forzarRepintado() {
+export function forzarRepintado() {
   try {
     requestAnimationFrame(() => {
       document.body.style.opacity = "0.999";
@@ -10,40 +15,12 @@ function forzarRepintado() {
   } catch (e) {
   }
 }
-(function iniciarEntrada() {
-  try {
-    const veil = document.getElementById("intro-veil");
-    if (document.body.classList.contains("performance-light")) {
-      veil?.remove();
-      forzarRepintado();
-      return;
-    }
-    document.body.classList.add("intro-anim");
-    if (veil) {
-      let retirado = false;
-      const retirar = () => {
-        if (!retirado) {
-          retirado = true;
-          veil.remove();
-          forzarRepintado();
-        }
-      };
-      veil.addEventListener("animationend", (e) => {
-        if (e.target === veil && e.animationName === "veilExit") retirar();
-      });
-      setTimeout(retirar, INTRO_LIMPIEZA_MS);
-    }
-    setTimeout(() => document.body.classList.remove("intro-anim"), INTRO_LIMPIEZA_MS);
-  } catch (err) {
-    console.warn("⚠️ No se pudo iniciar la animación de entrada:", err);
-  }
-})();
 const LOREBOOK_LOCAL_PREFIX = "sair1_lorebook_";
 const LOREBOOK_MAX_ENTRADAS = 60;
 const LOREBOOK_MAX_CARACTERES_PROMPT = 4e3;
 const LOREBOOK_MENSAJES_ESCANEADOS = 6;
 const lore = { personajeId: null, entradas: [], enNube: true, editandoId: null };
-function normalizarParaBuscar(t) {
+export function normalizarParaBuscar(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 function clavesDeTexto(t) {
@@ -64,12 +41,12 @@ function guardarLorebookLocal(personajeId, entradas) {
     throw new Error("No hay espacio en este dispositivo para guardarla");
   }
 }
-async function cargarLorebook(personajeId) {
+export async function cargarLorebook(personajeId) {
   lore.personajeId = personajeId;
   lore.entradas = [];
-  if (!personajeId || !currentUser) return;
+  if (!personajeId || !app.currentUser) return;
   if (lore.enNube) {
-    const { data, error } = await sbClient.from("lorebook_entradas").select("id,nombre,claves,contenido,siempre,activa,creado_en").eq("user_id", currentUser.id).eq("personaje_id", personajeId).order("creado_en", { ascending: true });
+    const { data, error } = await app.sbClient.from("lorebook_entradas").select("id,nombre,claves,contenido,siempre,activa,creado_en").eq("user_id", app.currentUser.id).eq("personaje_id", personajeId).order("creado_en", { ascending: true });
     if (lore.personajeId !== personajeId) return;
     if (!error) {
       lore.entradas = data || [];
@@ -100,7 +77,7 @@ function entradasLorebookActivas(mensajes, nuevoMensaje) {
   }
   return elegidas;
 }
-function anexarLorebookAlPrompt(mensajes, nuevoMensaje, systemPrompt) {
+export function anexarLorebookAlPrompt(mensajes, nuevoMensaje, systemPrompt) {
   const entradas = entradasLorebookActivas(mensajes, nuevoMensaje);
   if (!entradas.length) return systemPrompt;
   const fichas = entradas.map((e) => `• ${e.nombre}: ${e.contenido}`).join("\n");
@@ -119,7 +96,7 @@ async function guardarEntradaLorebook(datos) {
   if (!fila.siempre && !fila.claves.length) throw new Error("Escribe al menos una palabra o marca «Leerla siempre»");
   if (!datos.id && lore.entradas.length >= LOREBOOK_MAX_ENTRADAS) throw new Error(`Máximo ${LOREBOOK_MAX_ENTRADAS} entradas`);
   if (lore.enNube) {
-    const r = datos.id ? await sbClient.from("lorebook_entradas").update({ ...fila, actualizado_en: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", datos.id).eq("user_id", currentUser.id).select("id,nombre,claves,contenido,siempre,activa,creado_en").single() : await sbClient.from("lorebook_entradas").insert({ ...fila, user_id: currentUser.id, personaje_id: personajeId }).select("id,nombre,claves,contenido,siempre,activa,creado_en").single();
+    const r = datos.id ? await app.sbClient.from("lorebook_entradas").update({ ...fila, actualizado_en: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", datos.id).eq("user_id", app.currentUser.id).select("id,nombre,claves,contenido,siempre,activa,creado_en").single() : await app.sbClient.from("lorebook_entradas").insert({ ...fila, user_id: app.currentUser.id, personaje_id: personajeId }).select("id,nombre,claves,contenido,siempre,activa,creado_en").single();
     if (!r.error) {
       if (datos.id) lore.entradas = lore.entradas.map((e) => e.id === datos.id ? r.data : e);
       else lore.entradas.push(r.data);
@@ -135,14 +112,14 @@ async function guardarEntradaLorebook(datos) {
 }
 async function borrarEntradaLorebook(id) {
   if (lore.enNube && !String(id).startsWith("local-")) {
-    const { error } = await sbClient.from("lorebook_entradas").delete().eq("id", id).eq("user_id", currentUser.id);
+    const { error } = await app.sbClient.from("lorebook_entradas").delete().eq("id", id).eq("user_id", app.currentUser.id);
     if (error) throw new Error(error.message);
   }
   lore.entradas = lore.entradas.filter((e) => e.id !== id);
   if (!lore.enNube) guardarLorebookLocal(lore.personajeId, lore.entradas);
 }
 function pintarLorebook() {
-  const lista = document.getElementById("lorebook-lista"), editando = !document.getElementById("lorebook-form").hidden, nombre = escapeHtml(currentCharacter?.nombre || "este personaje");
+  const lista = document.getElementById("lorebook-lista"), editando = !document.getElementById("lorebook-form").hidden, nombre = escapeHtml(app.currentCharacter?.nombre || "este personaje");
   lista.hidden = editando;
   lista.innerHTML = lore.entradas.length ? lore.entradas.map((e) => {
     const pausada = e.activa === false, cuando = pausada ? "En pausa: la IA no la lee" : e.siempre ? "Se lee siempre" : `Se lee con: ${escapeHtml((e.claves || []).join(", "))}`;
@@ -150,7 +127,7 @@ function pintarLorebook() {
   }).join("") : htmlVacioHistoria("Todavía no hay entradas", "Escribe lugares, personajes secundarios, reglas u objetos importantes. La IA lee cada uno solo cuando alguien lo menciona.");
   const lleno = lore.entradas.length >= LOREBOOK_MAX_ENTRADAS;
   if (editando) pieHistoria("mundo", "", '<button type="button" class="s6-sec" id="lorebook-cancelar">Cancelar</button><button type="submit" form="lorebook-form" class="s6-bot" id="lorebook-guardar">Guardar entrada</button>');
-  else pieHistoria("mundo", `${lleno ? `Llegaste al máximo de ${LOREBOOK_MAX_ENTRADAS}.` : currentGrupo ? "Valen para todos los chats de este grupo." : `Valen para todos tus chats con ${nombre}.`}${lore.enNube ? "" : " Se guardan solo en este dispositivo."}`, `<button type="button" class="s6-bot" id="lorebook-nueva"${lleno ? " disabled" : ""}>Agregar una entrada</button>`);
+  else pieHistoria("mundo", `${lleno ? `Llegaste al máximo de ${LOREBOOK_MAX_ENTRADAS}.` : app.currentGrupo ? "Valen para todos los chats de este grupo." : `Valen para todos tus chats con ${nombre}.`}${lore.enNube ? "" : " Se guardan solo en este dispositivo."}`, `<button type="button" class="s6-bot" id="lorebook-nueva"${lleno ? " disabled" : ""}>Agregar una entrada</button>`);
   pintarIndiceHistoria();
 }
 function mostrarFormularioLorebook(entrada = null) {
@@ -169,59 +146,18 @@ function ocultarFormularioLorebook() {
   document.getElementById("lorebook-form").hidden = true;
   pintarLorebook();
 }
-async function abrirLorebook() {
-  if (!currentCharacter) {
+export async function abrirLorebook() {
+  if (!app.currentCharacter) {
     showToast("Abre un chat primero", "error");
     return;
   }
-  const personaje = currentCharacter;
+  const personaje = app.currentCharacter;
   if (lore.personajeId !== personaje.id) await cargarLorebook(personaje.id);
-  if (currentCharacter !== personaje) return;
+  if (app.currentCharacter !== personaje) return;
   if (!historiaEnPantalla()) ocultarFormularioLorebook();
   else pintarLorebook();
   mostrarSeccionHistoria("mundo");
 }
-document.querySelector('#historia-modal .hi-pag[data-hi="mundo"] .hi-pie').addEventListener("click", (e) => {
-  if (e.target.id === "lorebook-nueva") mostrarFormularioLorebook();
-  else if (e.target.id === "lorebook-cancelar") ocultarFormularioLorebook();
-});
-document.getElementById("lorebook-form")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const btn = document.getElementById("lorebook-guardar");
-  if (btn.disabled) return;
-  btn.disabled = true;
-  try {
-    const previa = lore.entradas.find((x) => x.id === lore.editandoId);
-    await guardarEntradaLorebook({ id: lore.editandoId, nombre: document.getElementById("lorebook-nombre").value, claves: document.getElementById("lorebook-claves").value, contenido: document.getElementById("lorebook-texto").value, siempre: document.getElementById("lorebook-siempre").checked, activa: previa ? previa.activa !== false : true });
-    ocultarFormularioLorebook();
-    showToast("Entrada guardada");
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-  } finally {
-    btn.disabled = false;
-  }
-});
-document.getElementById("lorebook-lista")?.addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-accion]");
-  if (!b) return;
-  const id = b.closest(".hi-lugar")?.dataset.id;
-  const entrada = lore.entradas.find((x) => String(x.id) === id);
-  if (!entrada) return;
-  try {
-    if (b.dataset.accion === "editar") {
-      mostrarFormularioLorebook(entrada);
-      return;
-    }
-    if (b.dataset.accion === "borrar") {
-      if (!await confirmarSAIR(`¿Borrar «${entrada.nombre}»?`, "La IA dejará de leerla y no se puede recuperar.", { aceptar: "Borrar", peligro: true })) return;
-      await borrarEntradaLorebook(entrada.id);
-    }
-    if (b.dataset.accion === "alternar") await guardarEntradaLorebook({ ...entrada, claves: (entrada.claves || []).join(","), activa: entrada.activa === false });
-    pintarLorebook();
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-  }
-});
 const USO_CHAT_PREFIX = "sair1_uso_chat_";
 const USO_DIA_KEY = "sair1_uso_dia";
 let usoSiguienteId = 0;
@@ -262,12 +198,12 @@ function sumarUso(chatId, entrada, salida, peticion) {
   }
   actualizarIndicadorUso();
 }
-function iniciarPeticionUso(chatId = currentChatId) {
+export function iniciarPeticionUso(chatId = app.currentChatId) {
   const id = ++usoSiguienteId;
   usoPeticiones.set(id, { chatId, entrada: 0, salida: 0, contada: false });
   return id;
 }
-function anotarUso(id, meta) {
+export function anotarUso(id, meta) {
   const p = usoPeticiones.get(id);
   if (!p || !meta) return;
   const entrada = Number(meta.promptTokenCount) || 0;
@@ -280,7 +216,7 @@ function anotarUso(id, meta) {
   p.contada = true;
   if (usoPeticiones.size > 50) usoPeticiones.delete(usoPeticiones.keys().next().value);
 }
-function anotarUsoUnico(meta) {
+export function anotarUsoUnico(meta) {
   if (meta) anotarUso(iniciarPeticionUso(), meta);
 }
 function formatoTokens(n) {
@@ -290,15 +226,15 @@ function formatoTokens(n) {
     return String(n);
   }
 }
-function actualizarIndicadorUso() {
+export function actualizarIndicadorUso() {
   const el = document.getElementById("chat-uso-indicator");
   if (!el) return;
-  const u = leerUsoChat(currentChatId), total = u.entrada + u.salida;
+  const u = leerUsoChat(app.currentChatId), total = u.entrada + u.salida;
   el.textContent = total ? `🔢 ${formatoTokens(total)} tokens` : "🔢 Uso";
   el.title = total ? `Este chat: ${u.peticiones} respuestas · ${total.toLocaleString("es")} tokens. Pulsa para ver el detalle.` : "Uso de tu API Key en este chat";
 }
 function abrirUso() {
-  const c = leerUsoChat(currentChatId), d = leerUsoDia();
+  const c = leerUsoChat(app.currentChatId), d = leerUsoDia();
   const fila = (t, v) => `<div class="uso-fila"><span>${t}</span><strong>${v}</strong></div>`;
   document.getElementById("uso-detalle").innerHTML = `
 <h3 class="uso-titulo">Este chat</h3>${fila("Respuestas y peticiones", c.peticiones.toLocaleString("es"))}${fila("Tokens enviados (contexto)", c.entrada.toLocaleString("es"))}${fila("Tokens generados", c.salida.toLocaleString("es"))}
@@ -306,38 +242,21 @@ function abrirUso() {
 <p class="uso-nota">Modelo actual: <strong>${escapeHtml(getGeminiModel())}</strong>. El nivel gratuito de Gemini limita las peticiones por minuto y por día según el modelo; consulta tus límites en Google AI Studio. Los datos son aproximados y se guardan solo en este navegador.</p>`;
   openModal("uso-modal");
 }
-document.getElementById("chat-uso-indicator")?.addEventListener("click", abrirUso);
-document.getElementById("chat-uso-indicator")?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    abrirUso();
-  }
-});
-document.getElementById("uso-reiniciar")?.addEventListener("click", async () => {
-  if (!await confirmarSAIR("¿Poner a cero los contadores?", "Se reinician los contadores de este chat y los de hoy.", { aceptar: "Reiniciar" })) return;
-  try {
-    if (currentChatId) localStorage.removeItem(USO_CHAT_PREFIX + currentChatId);
-    localStorage.removeItem(USO_DIA_KEY);
-  } catch {
-  }
-  actualizarIndicadorUso();
-  abrirUso();
-});
 const BORRADOR_PREFIX = "sair1_borrador_";
 let borradorTimer = null;
-function guardarBorradorDe(chatId, t) {
+export function guardarBorradorDe(chatId, t) {
   try {
     if (t.trim()) localStorage.setItem(BORRADOR_PREFIX + chatId, JSON.stringify({ t: t.slice(0, 8e3), f: Date.now() }));
     else localStorage.removeItem(BORRADOR_PREFIX + chatId);
   } catch {
   }
 }
-function guardarBorradorAhora() {
+export function guardarBorradorAhora() {
   clearTimeout(borradorTimer);
   borradorTimer = null;
-  if (currentChatId) guardarBorradorDe(currentChatId, chatInput.value);
+  if (app.currentChatId) guardarBorradorDe(app.currentChatId, chatInput.value);
 }
-function borrarBorrador(chatId) {
+export function borrarBorrador(chatId) {
   clearTimeout(borradorTimer);
   borradorTimer = null;
   try {
@@ -345,7 +264,7 @@ function borrarBorrador(chatId) {
   } catch {
   }
 }
-function restaurarBorrador(chatId) {
+export function restaurarBorrador(chatId) {
   let t = "";
   try {
     const raw = localStorage.getItem(BORRADOR_PREFIX + chatId);
@@ -358,14 +277,6 @@ function restaurarBorrador(chatId) {
   actualizarEstadoBotonEnviar();
   if (t) showToast("📝 Recuperado lo que dejaste escrito");
 }
-chatInput.addEventListener("input", () => {
-  clearTimeout(borradorTimer);
-  borradorTimer = setTimeout(guardarBorradorAhora, 400);
-});
-window.addEventListener("pagehide", guardarBorradorAhora);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") guardarBorradorAhora();
-});
 const VOZ_LS = { AUTO: "sair1_voz_auto", VOZ: "sair1_voz_nombre", VEL: "sair1_voz_velocidad" };
 const vozDisponible = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -411,7 +322,7 @@ function actualizarBotonLeer(bubble, activo) {
   btn.setAttribute("aria-pressed", activo ? "true" : "false");
   btn.classList.toggle("leyendo", activo);
 }
-function detenerLectura() {
+export function detenerLectura() {
   voz.sesion++;
   if (vozDisponible) {
     try {
@@ -454,23 +365,11 @@ function leerEnVozAlta(texto, bubble = null) {
   };
   siguiente(0);
 }
-function leerRespuestaNueva(mensajeId, texto) {
+export function leerRespuestaNueva(mensajeId, texto) {
   if (!vozDisponible || !vozConfig().auto || !texto?.trim()) return;
   const bubble = document.querySelector(`.message-bubble[data-mensaje-id="${CSS.escape(String(mensajeId || ""))}"]`);
   leerEnVozAlta(texto, bubble);
 }
-document.getElementById("chat-messages")?.addEventListener("click", (e) => {
-  const btn = e.target.closest(".btn-leer");
-  if (!btn) return;
-  e.stopPropagation();
-  const bubble = btn.closest(".message-bubble");
-  if (voz.burbuja === bubble) {
-    detenerLectura();
-    return;
-  }
-  leerEnVozAlta(bubble.dataset.originalText || "", bubble);
-});
-window.addEventListener("pagehide", detenerLectura);
 function nombreVoz(v) {
   const nombre = v.name.replace(/\s+-\s+.*$/, ""), pais = /[-_]([A-Z]{2})\b/.exec(v.lang)?.[1];
   let region = "";
@@ -487,46 +386,8 @@ function rellenarVoces() {
   sel.innerHTML = vs.length ? vs.map((v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(nombreVoz(v))}</option>`).join("") : '<option value="">Voz predeterminada</option>';
   if (actual) sel.value = actual.name;
 }
-(function iniciarAjustesVoz() {
-  const seccion = document.getElementById("voz-section");
-  if (!seccion) return;
-  if (!vozDisponible) {
-    seccion.querySelector(".voz-controles").hidden = true;
-    document.getElementById("voz-nota").textContent = "Tu navegador no permite leer en voz alta.";
-  } else {
-    const cfg = vozConfig(), auto = document.getElementById("voz-auto"), vel = document.getElementById("voz-velocidad");
-    auto.checked = cfg.auto;
-    vel.value = String(cfg.velocidad);
-    auto.addEventListener("change", () => {
-      localStorage.setItem(VOZ_LS.AUTO, auto.checked ? "true" : "false");
-      if (!auto.checked) detenerLectura();
-    });
-    vel.addEventListener("input", () => {
-      localStorage.setItem(VOZ_LS.VEL, vel.value);
-    });
-    document.getElementById("voz-voz").addEventListener("change", (e) => localStorage.setItem(VOZ_LS.VOZ, e.target.value));
-    document.getElementById("voz-probar").addEventListener("click", () => leerEnVozAlta("Hola, soy la voz que leerá las respuestas de tus personajes."));
-    rellenarVoces();
-    speechSynthesis.addEventListener?.("voiceschanged", rellenarVoces);
-    const chips = document.getElementById("voz-velocidades");
-    const marcarVel = () => chips?.querySelectorAll("[data-vel]").forEach((b) => {
-      const activo = Math.abs(parseFloat(b.dataset.vel) - parseFloat(vel.value)) < 0.05;
-      b.setAttribute("aria-pressed", String(activo));
-    });
-    chips?.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-vel]");
-      if (!b) return;
-      vel.value = b.dataset.vel;
-      vel.dispatchEvent(new Event("input"));
-      marcarVel();
-    });
-    marcarVel();
-  }
-  if (!Reconocimiento) document.getElementById("voz-nota").textContent += " El dictado por voz no está disponible en este navegador (prueba Chrome o Edge).";
-})();
 let dictado = null;
 const micBtn = document.getElementById("chat-mic-btn");
-if (Reconocimiento && micBtn) micBtn.hidden = false;
 function actualizarBotonMic(activo) {
   if (!micBtn) return;
   micBtn.classList.toggle("escuchando", activo);
@@ -534,7 +395,7 @@ function actualizarBotonMic(activo) {
   micBtn.title = activo ? "Dejar de dictar" : "Dictar por voz";
   micBtn.setAttribute("aria-label", micBtn.title);
 }
-function detenerDictado() {
+export function detenerDictado() {
   if (dictado) {
     try {
       dictado.abort();
@@ -600,4 +461,151 @@ function alternarDictado(idiomaForzado) {
     showToast("🎤 No se pudo iniciar el dictado", "error");
   }
 }
+export { INTRO_LIMPIEZA_MS, lore, vozDisponible, ICONO_ALTAVOZ };
+export function iniciar() {
+(function iniciarEntrada() {
+  try {
+    const veil = document.getElementById("intro-veil");
+    if (document.body.classList.contains("performance-light")) {
+      veil?.remove();
+      forzarRepintado();
+      return;
+    }
+    document.body.classList.add("intro-anim");
+    if (veil) {
+      let retirado = false;
+      const retirar = () => {
+        if (!retirado) {
+          retirado = true;
+          veil.remove();
+          forzarRepintado();
+        }
+      };
+      veil.addEventListener("animationend", (e) => {
+        if (e.target === veil && e.animationName === "veilExit") retirar();
+      });
+      setTimeout(retirar, INTRO_LIMPIEZA_MS);
+    }
+    setTimeout(() => document.body.classList.remove("intro-anim"), INTRO_LIMPIEZA_MS);
+  } catch (err) {
+    console.warn("⚠️ No se pudo iniciar la animación de entrada:", err);
+  }
+})();
+document.querySelector('#historia-modal .hi-pag[data-hi="mundo"] .hi-pie').addEventListener("click", (e) => {
+  if (e.target.id === "lorebook-nueva") mostrarFormularioLorebook();
+  else if (e.target.id === "lorebook-cancelar") ocultarFormularioLorebook();
+});
+document.getElementById("lorebook-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("lorebook-guardar");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const previa = lore.entradas.find((x) => x.id === lore.editandoId);
+    await guardarEntradaLorebook({ id: lore.editandoId, nombre: document.getElementById("lorebook-nombre").value, claves: document.getElementById("lorebook-claves").value, contenido: document.getElementById("lorebook-texto").value, siempre: document.getElementById("lorebook-siempre").checked, activa: previa ? previa.activa !== false : true });
+    ocultarFormularioLorebook();
+    showToast("Entrada guardada");
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("lorebook-lista")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-accion]");
+  if (!b) return;
+  const id = b.closest(".hi-lugar")?.dataset.id;
+  const entrada = lore.entradas.find((x) => String(x.id) === id);
+  if (!entrada) return;
+  try {
+    if (b.dataset.accion === "editar") {
+      mostrarFormularioLorebook(entrada);
+      return;
+    }
+    if (b.dataset.accion === "borrar") {
+      if (!await confirmarSAIR(`¿Borrar «${entrada.nombre}»?`, "La IA dejará de leerla y no se puede recuperar.", { aceptar: "Borrar", peligro: true })) return;
+      await borrarEntradaLorebook(entrada.id);
+    }
+    if (b.dataset.accion === "alternar") await guardarEntradaLorebook({ ...entrada, claves: (entrada.claves || []).join(","), activa: entrada.activa === false });
+    pintarLorebook();
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  }
+});
+document.getElementById("chat-uso-indicator")?.addEventListener("click", abrirUso);
+document.getElementById("chat-uso-indicator")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    abrirUso();
+  }
+});
+document.getElementById("uso-reiniciar")?.addEventListener("click", async () => {
+  if (!await confirmarSAIR("¿Poner a cero los contadores?", "Se reinician los contadores de este chat y los de hoy.", { aceptar: "Reiniciar" })) return;
+  try {
+    if (app.currentChatId) localStorage.removeItem(USO_CHAT_PREFIX + app.currentChatId);
+    localStorage.removeItem(USO_DIA_KEY);
+  } catch {
+  }
+  actualizarIndicadorUso();
+  abrirUso();
+});
+chatInput.addEventListener("input", () => {
+  clearTimeout(borradorTimer);
+  borradorTimer = setTimeout(guardarBorradorAhora, 400);
+});
+window.addEventListener("pagehide", guardarBorradorAhora);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") guardarBorradorAhora();
+});
+document.getElementById("chat-messages")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".btn-leer");
+  if (!btn) return;
+  e.stopPropagation();
+  const bubble = btn.closest(".message-bubble");
+  if (voz.burbuja === bubble) {
+    detenerLectura();
+    return;
+  }
+  leerEnVozAlta(bubble.dataset.originalText || "", bubble);
+});
+window.addEventListener("pagehide", detenerLectura);
+(function iniciarAjustesVoz() {
+  const seccion = document.getElementById("voz-section");
+  if (!seccion) return;
+  if (!vozDisponible) {
+    seccion.querySelector(".voz-controles").hidden = true;
+    document.getElementById("voz-nota").textContent = "Tu navegador no permite leer en voz alta.";
+  } else {
+    const cfg = vozConfig(), auto = document.getElementById("voz-auto"), vel = document.getElementById("voz-velocidad");
+    auto.checked = cfg.auto;
+    vel.value = String(cfg.velocidad);
+    auto.addEventListener("change", () => {
+      localStorage.setItem(VOZ_LS.AUTO, auto.checked ? "true" : "false");
+      if (!auto.checked) detenerLectura();
+    });
+    vel.addEventListener("input", () => {
+      localStorage.setItem(VOZ_LS.VEL, vel.value);
+    });
+    document.getElementById("voz-voz").addEventListener("change", (e) => localStorage.setItem(VOZ_LS.VOZ, e.target.value));
+    document.getElementById("voz-probar").addEventListener("click", () => leerEnVozAlta("Hola, soy la voz que leerá las respuestas de tus personajes."));
+    rellenarVoces();
+    speechSynthesis.addEventListener?.("voiceschanged", rellenarVoces);
+    const chips = document.getElementById("voz-velocidades");
+    const marcarVel = () => chips?.querySelectorAll("[data-vel]").forEach((b) => {
+      const activo = Math.abs(parseFloat(b.dataset.vel) - parseFloat(vel.value)) < 0.05;
+      b.setAttribute("aria-pressed", String(activo));
+    });
+    chips?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-vel]");
+      if (!b) return;
+      vel.value = b.dataset.vel;
+      vel.dispatchEvent(new Event("input"));
+      marcarVel();
+    });
+    marcarVel();
+  }
+  if (!Reconocimiento) document.getElementById("voz-nota").textContent += " El dictado por voz no está disponible en este navegador (prueba Chrome o Edge).";
+})();
+if (Reconocimiento && micBtn) micBtn.hidden = false;
 micBtn?.addEventListener("click", alternarDictado);
+}

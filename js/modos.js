@@ -1,8 +1,10 @@
+import { app } from "./estado.js";
+import { INSTRUCCION_SEGUIR, cambiarTextoBarra, cerrarPopoverContexto, showToast } from "./nucleo.js";
 const MODOS_CHAT = { rapido: "Rápido", clasico: "Clásico", adaptativo: "Adaptativo" };
 const MODO_CHAT_PREFIX = "sair1_modo_chat_";
 const CIERRE_INSTRUCCION_MODO = "Lo que hace el último mensaje de {{user}}, aunque no diga quién, lo hizo {{user}}: no se lo pases a otro personaje. Arranca con lo que el personaje hace o contesta, no repitiendo palabras de ese mensaje.";
-function leerModoChat(chatId = currentChatId) {
-  if (!chatId || currentCharacter?.esGrupo) return "clasico";
+export function leerModoChat(chatId = app.currentChatId) {
+  if (!chatId || app.currentCharacter?.esGrupo) return "clasico";
   try {
     const modo = localStorage.getItem(MODO_CHAT_PREFIX + chatId);
     return Object.hasOwn(MODOS_CHAT, modo || "") ? modo : "clasico";
@@ -10,7 +12,7 @@ function leerModoChat(chatId = currentChatId) {
     return "clasico";
   }
 }
-function guardarModoChat(chatId, modo) {
+export function guardarModoChat(chatId, modo) {
   if (!chatId || !Object.hasOwn(MODOS_CHAT, modo)) return false;
   try {
     if (modo === "clasico") localStorage.removeItem(MODO_CHAT_PREFIX + chatId);
@@ -20,7 +22,7 @@ function guardarModoChat(chatId, modo) {
     return false;
   }
 }
-function contarPalabrasTurno(texto) {
+export function contarPalabrasTurno(texto) {
   return (String(texto || "").match(/[\p{L}\p{N}]+/gu) || []).length;
 }
 function mensajesUsuarioRecientes(conversacion, nuevoMensaje = "", max = 5) {
@@ -46,7 +48,7 @@ function accionPermitidaRapido(conversacion, nuevoMensaje = "") {
   const ultimo = mensajesUsuarioRecientes(conversacion, nuevoMensaje, 1)[0] || "";
   return /\*[^*\n]+\*/.test(ultimo) && !previas.at(-1);
 }
-function instruccionModoRapido(conversacion, nuevoMensaje) {
+export function instruccionModoRapido(conversacion, nuevoMensaje) {
   const accion = accionPermitidaRapido(conversacion, nuevoMensaje) ? "Si de verdad hace falta, puedes meter UNA acción entre *asteriscos* de 6 palabras o menos; si no, solo diálogo." : "Esta vez sin acciones ni narración: solo lo que dice el personaje.";
   return `[Para esta respuesta] Rol rápido: una o dos frases cortas, 25 palabras como máximo y en un solo párrafo, como se habla en persona (hasta 45 solo si {{user}} pide que le cuenten o expliquen algo). ${accion} Aunque el saludo o tus respuestas anteriores sean más largos, ahora va así de corto, sin perder la forma de hablar del personaje. ${CIERRE_INSTRUCCION_MODO}`;
 }
@@ -55,10 +57,10 @@ function rangoAdaptativo(ritmo) {
   return { desde: Math.round(meta * 0.7), hasta: Math.round(meta * 1.25) };
 }
 function pintarRitmoAdaptativo() {
-  const ritmo = ritmoUsuario(historialCompleto), r = ritmo && rangoAdaptativo(ritmo);
+  const ritmo = ritmoUsuario(app.historialCompleto), r = ritmo && rangoAdaptativo(ritmo);
   document.getElementById("cz-ritmo").textContent = r ? `Como escribes ahora, te respondería entre ${r.desde} y ${r.hasta} palabras.` : "Escribe tu primer mensaje y toma tu ritmo.";
 }
-function instruccionModoAdaptativo(conversacion, nuevoMensaje) {
+export function instruccionModoAdaptativo(conversacion, nuevoMensaje) {
   const ritmo = ritmoUsuario(conversacion, nuevoMensaje);
   if (!ritmo) return "";
   const { desde, hasta } = rangoAdaptativo(ritmo);
@@ -66,10 +68,10 @@ function instruccionModoAdaptativo(conversacion, nuevoMensaje) {
   const forma = ritmo.narracion < 0.12 ? "{{user}} casi solo habla: responde con diálogo y, si hace falta, una acción muy breve." : ritmo.narracion < 0.6 ? "{{user}} mezcla diálogo y acciones: haz lo mismo, en una proporción parecida." : "{{user}} narra más de lo que habla: narra tú también, con acciones y detalles de la escena, y deja el diálogo en lo justo.";
   return `[Para esta respuesta] Sigue el ritmo de {{user}}: entre ${desde} y ${hasta} palabras, ${parrafos}, aunque tus respuestas anteriores tengan otro largo. ${forma} Acompaña también su tono (si bromea, si va en serio, si va con calma), pero a la manera del personaje: su personalidad y su forma de hablar no cambian. ${CIERRE_INSTRUCCION_MODO}`;
 }
-function pintarModoChat() {
+export function pintarModoChat() {
   const btn = document.getElementById("modo-chat-btn");
   if (!btn) return;
-  const visible = !!currentChatId && !!currentCharacter && !currentCharacter.esGrupo;
+  const visible = !!app.currentChatId && !!app.currentCharacter && !app.currentCharacter.esGrupo;
   const modo = leerModoChat();
   btn.hidden = !visible;
   btn.dataset.modo = modo;
@@ -84,6 +86,7 @@ function cerrarPopoverModo() {
   if (pop) pop.hidden = true;
   document.getElementById("modo-chat-btn")?.setAttribute("aria-expanded", "false");
 }
+export function iniciar() {
 document.getElementById("modo-chat-btn")?.addEventListener("click", (e) => {
   const pop = document.getElementById("modo-chat-popover");
   const abrir = pop.hidden;
@@ -97,7 +100,7 @@ document.getElementById("modo-chat-popover")?.addEventListener("click", (e) => {
   const modo = e.target.closest("[data-modo]")?.dataset.modo;
   if (!modo) return;
   const cambia = modo !== leerModoChat();
-  const guardado = !cambia || guardarModoChat(currentChatId, modo);
+  const guardado = !cambia || guardarModoChat(app.currentChatId, modo);
   pintarModoChat();
   document.getElementById("modo-chat-btn").focus({ preventScroll: true });
   if (!guardado) showToast("No se pudo guardar el modo en este dispositivo", "error");
@@ -112,3 +115,4 @@ document.addEventListener("keydown", (e) => {
   document.getElementById("modo-chat-btn").focus({ preventScroll: true });
 });
 document.getElementById("contexto-medidor")?.addEventListener("click", cerrarPopoverModo);
+}

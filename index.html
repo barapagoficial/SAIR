@@ -64,7 +64,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/estetica.css">
+<link rel="modulepreload" href="js/main.js" fetchpriority="low">
+<link rel="modulepreload" href="js/arranque.js" fetchpriority="low">
+<link rel="modulepreload" href="js/biblioteca.js" fetchpriority="low">
+<link rel="modulepreload" href="js/chat.js" fetchpriority="low">
+<link rel="modulepreload" href="js/comunidad.js" fetchpriority="low">
+<link rel="modulepreload" href="js/creditos.js" fetchpriority="low">
+<link rel="modulepreload" href="js/diario.js" fetchpriority="low">
+<link rel="modulepreload" href="js/estado.js" fetchpriority="low">
+<link rel="modulepreload" href="js/extras.js" fetchpriority="low">
+<link rel="modulepreload" href="js/grupos.js" fetchpriority="low">
+<link rel="modulepreload" href="js/herramientas.js" fetchpriority="low">
+<link rel="modulepreload" href="js/historia.js" fetchpriority="low">
+<link rel="modulepreload" href="js/modos.js" fetchpriority="low">
+<link rel="modulepreload" href="js/nucleo.js" fetchpriority="low">
+<link rel="modulepreload" href="js/papelera.js" fetchpriority="low">
+<link rel="modulepreload" href="js/personajes.js" fetchpriority="low">
+<link rel="modulepreload" href="js/sugerencias.js" fetchpriority="low">
 </head>
 <body data-theme="dark">
 
@@ -605,20 +621,6 @@
 
 <script defer src="version.js"></script>
 <script defer src="supabase.js"></script>
-<script defer src="js/nucleo.js"></script>
-<script defer src="js/creditos.js"></script>
-<script defer src="js/historia.js"></script>
-<script defer src="js/biblioteca.js"></script>
-<script defer src="js/personajes.js"></script>
-<script defer src="js/comunidad.js"></script>
-<script defer src="js/chat.js"></script>
-<script defer src="js/extras.js"></script>
-<script defer src="js/arranque.js"></script>
-<script defer src="js/herramientas.js"></script>
-<script defer src="js/diario.js"></script>
-<script defer src="js/grupos.js"></script>
-<script defer src="js/modos.js"></script>
-<script defer src="js/sugerencias.js"></script>
-<script defer src="js/papelera.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

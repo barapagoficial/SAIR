@@ -1,5 +1,15 @@
 SAIR — Changelog
 
+[6.7] — 2026-12-22
+
+✨ Novedades
+- SAIR abre mucho más rápido cuando ya la has usado antes, sobre todo con mala señal.
+- Los botones de cada mensaje son más discretos: solo íconos, sin tapar la escena. En PC, deja el mouse encima para ver qué hace cada uno.
+- Las imágenes animadas de la biblioteca pesan menos de la mitad y se ven igual.
+
+🔧 Arreglos
+- Mejoras internas de orden, estabilidad y seguridad.
+
 [6.6.2] — 2026-12-22
 
 ✨ Novedades

@@ -1,16 +1,27 @@
+import { ESCENAS_PORTADA, showAuth } from "./arranque.js";
+import { abrirChatConPersonaje, abrirEditorPersonaje, abrirPerfilBuscado, abrirReporte, cerrarMenusTarjetas, comunidad, crearChatDesdePortada, esErrorTablaInexistente, listarPersonajesComunidad, parsearSystemPrompt, pintarListaChats, renderComunidad, renderMisChats, renderPersonas } from "./comunidad.js";
+import { CR_AVISO_SIN_IA, enviarCRStream, renderTiendaCR, usaCR } from "./creditos.js";
+import { miembrosGrupo, nombreMiembro, renderGrupos, traducirErrorGrupo } from "./grupos.js";
+import { bloqueFijadosParaIA, conOrigen } from "./chat.js";
+import { app } from "./estado.js";
+import { CACHE, CHAT_LIMITE, COLS_MENSAJE_VARIANTES, ICONOS, LOADING, animarSalida, borrarDatosLocalesChat, cargarPerfilYRol, colorHexValido, componerResumenGuardado, confirmarSAIR, construirSystemPrompt, ejecutarConRefresh, esMayorDe18, escapeHtml, geminiHeaders, geminiUrl, getGeminiKey, getGeminiModel, getSafetySettings, isCacheValid, isOwner, mensajeErrorGemini, mostrarEnlaceSAIR, obtenerUsernamesBatch, procesarAvatar, reemplazarUserEnTexto, sanitizeImageUrl, sanitizeThemeColor, separarMarcaResumen, showToast } from "./nucleo.js";
+import { anexarNotasRolAlPrompt, bloqueNotasRolTrasfondo, obtenerNotasRolActual } from "./herramientas.js";
+import { mensajeErrorImagen } from "./biblioteca.js";
+import { contarPalabrasTurno, instruccionModoAdaptativo, instruccionModoRapido, leerModoChat } from "./modos.js";
+import { anexarLorebookAlPrompt, anotarUso, iniciarPeticionUso, normalizarParaBuscar } from "./extras.js";
 const COLS_PERSONAJE_BASE = "id,nombre,descripcion_corta,avatar_url,publico,user_id,creado_en";
 const COLS_PERSONAJE_EXTRA = "color_aura,tags,likes_count,oculto";
 let extrasPersonajeEnNube = true;
 const ETIQUETAS_PERSONAJE = { fantasia: "🐉 Fantasía", romance: "💕 Romance", aventura: "🗺️ Aventura", accion: "⚔️ Acción", terror: "👻 Terror", misterio: "🔍 Misterio", scifi: "🚀 Ciencia ficción", comedia: "😂 Comedia", drama: "🎭 Drama", anime: "🌸 Anime", historico: "🏛️ Histórico", cotidiano: "☕ Vida cotidiana" };
 const MAX_ETIQUETAS = 5;
-function normalizarEtiquetas(lista) {
+export function normalizarEtiquetas(lista) {
   return [...new Set((Array.isArray(lista) ? lista : []).filter((t) => Object.prototype.hasOwnProperty.call(ETIQUETAS_PERSONAJE, t)))].slice(0, MAX_ETIQUETAS);
 }
-function esErrorColumnaInexistente(error) {
+export function esErrorColumnaInexistente(error) {
   const t = `${error?.code || ""} ${error?.message || ""}`;
   return /42703|PGRST204|column .* does not exist|Could not find the '.*' column/i.test(t);
 }
-async function consultarConExtras(construir, colsRepliegue = COLS_PERSONAJE_BASE) {
+export async function consultarConExtras(construir, colsRepliegue = COLS_PERSONAJE_BASE) {
   if (extrasPersonajeEnNube) {
     const r = await construir(`${COLS_PERSONAJE_BASE},${COLS_PERSONAJE_EXTRA}`);
     if (!r.error || !esErrorColumnaInexistente(r.error)) return r;
@@ -35,63 +46,48 @@ async function guardarPersonajeConRepliegue(ejecutar, payload) {
   if (r.error) throw new Error(mensajeErrorImagen(r.error.message));
   return r.data;
 }
-function colorAuraDe(p) {
+export function colorAuraDe(p) {
   if (/^#[0-9a-f]{6}$/i.test(p?.color_aura || "")) return p.color_aura.toLowerCase();
   return sanitizeThemeColor(parsearSystemPrompt(p?.system_prompt).themeColor);
 }
-async function crearPersonaje(datos) {
-  if (!currentUser) throw new Error("No hay sesión");
+export async function crearPersonaje(datos) {
+  if (!app.currentUser) throw new Error("No hay sesión");
   if (!datos.nombre?.trim()) throw new Error("El nombre es obligatorio");
   const system_prompt = construirSystemPrompt(datos);
   let avatar_url = await procesarAvatar();
   if (avatar_url === void 0) avatar_url = null;
-  const payload = { user_id: currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: colorHexValido(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
-  return ejecutarConRefresh(() => guardarPersonajeConRepliegue((p) => sbClient.from("personajes").insert(p).select().single(), payload));
+  const payload = { user_id: app.currentUser.id, nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, avatar_url, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: colorHexValido(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
+  return ejecutarConRefresh(() => guardarPersonajeConRepliegue((p) => app.sbClient.from("personajes").insert(p).select().single(), payload));
 }
-async function actualizarPersonaje(id, datos) {
-  if (!currentUser) throw new Error("No hay sesión");
+export async function actualizarPersonaje(id, datos) {
+  if (!app.currentUser) throw new Error("No hay sesión");
   const system_prompt = construirSystemPrompt(datos);
   const avatar_url = await procesarAvatar();
   const updates = { nombre: datos.nombre.trim(), descripcion_corta: (datos.descripcion_corta || "").slice(0, 200), system_prompt, publico: !!datos.publico, saludo: datos.saludo || null, intensidad: datos.intensidad || "suave", color_aura: colorHexValido(datos.themeColor), tags: normalizarEtiquetas(datos.tags) };
   if (avatar_url !== void 0) updates.avatar_url = avatar_url;
-  return ejecutarConRefresh(() => guardarPersonajeConRepliegue((u) => sbClient.from("personajes").update(u).eq("id", id).eq("user_id", currentUser.id).select().single(), updates));
+  return ejecutarConRefresh(() => guardarPersonajeConRepliegue((u) => app.sbClient.from("personajes").update(u).eq("id", id).eq("user_id", app.currentUser.id).select().single(), updates));
 }
-async function listarPersonajes() {
-  if (!currentUser) return [];
+export async function listarPersonajes() {
+  if (!app.currentUser) return [];
   return ejecutarConRefresh(async () => {
-    const { data, error } = await consultarConExtras((cols) => sbClient.from("personajes").select(cols).eq("user_id", currentUser.id).order("creado_en", { ascending: false }), `${COLS_PERSONAJE_BASE},system_prompt`);
+    const { data, error } = await consultarConExtras((cols) => app.sbClient.from("personajes").select(cols).eq("user_id", app.currentUser.id).order("creado_en", { ascending: false }), `${COLS_PERSONAJE_BASE},system_prompt`);
     if (error) throw new Error(error.message);
     return data || [];
   });
 }
-function etiquetasSeleccionadas() {
+export function etiquetasSeleccionadas() {
   return [...document.querySelectorAll('#char-etiquetas .etiqueta-chip[aria-pressed="true"]')].map((b) => b.dataset.tag);
 }
-function marcarEtiquetasEditor(lista) {
+export function marcarEtiquetasEditor(lista) {
   const sel = new Set(normalizarEtiquetas(lista));
   document.querySelectorAll("#char-etiquetas .etiqueta-chip").forEach((b) => b.setAttribute("aria-pressed", sel.has(b.dataset.tag) ? "true" : "false"));
 }
-function actualizarDisponibilidadEtiquetas() {
+export function actualizarDisponibilidadEtiquetas() {
   const grupo = document.getElementById("char-etiquetas-grupo");
   if (grupo) grupo.hidden = !extrasPersonajeEnNube;
 }
-(function iniciarSelectorEtiquetas() {
-  const cont = document.getElementById("char-etiquetas");
-  if (!cont) return;
-  cont.innerHTML = Object.entries(ETIQUETAS_PERSONAJE).map(([k, v]) => `<button type="button" class="etiqueta-chip" data-tag="${k}" aria-pressed="false">${v}</button>`).join("");
-  cont.addEventListener("click", (e) => {
-    const b = e.target.closest(".etiqueta-chip");
-    if (!b) return;
-    const activa = b.getAttribute("aria-pressed") === "true";
-    if (!activa && etiquetasSeleccionadas().length >= MAX_ETIQUETAS) {
-      showToast(`Máximo ${MAX_ETIQUETAS} etiquetas`, "error");
-      return;
-    }
-    b.setAttribute("aria-pressed", activa ? "false" : "true");
-  });
-})();
 function htmlTarjetaPersonaje(p, esComunidad, entrada = -1) {
-  const id = escapeHtml(p.id), nombre = escapeHtml(p.nombre), propio = p.user_id === currentUser?.id, img = sanitizeImageUrl(p.avatar_url);
+  const id = escapeHtml(p.id), nombre = escapeHtml(p.nombre), propio = p.user_id === app.currentUser?.id, img = sanitizeImageUrl(p.avatar_url);
   const foto = img ? `<img src="${img.replace(/"/g, "&quot;")}" alt="" loading="lazy">` : escapeHtml(p.nombre.charAt(0).toUpperCase());
   const estado = esComunidad || !p.publico ? "" : p.oculto ? '<span class="pj-estado revision" title="Recibió varios reportes y no se ve en la Comunidad hasta que el equipo de SAIR lo revise">En revisión</span>' : '<span class="pj-estado">Público</span>';
   const autor = esComunidad ? `<button type="button" class="pj-autor" data-user-id="${escapeHtml(p.user_id)}" disabled>Cargando…</button>` : "";
@@ -112,9 +108,9 @@ function htmlTarjetaPersonaje(p, esComunidad, entrada = -1) {
 let likesEnNube = true;
 let misLikes = /* @__PURE__ */ new Set();
 let misLikesCargados = false;
-async function cargarMisLikes() {
-  if (misLikesCargados || !likesEnNube || !currentUser) return;
-  const { data, error } = await sbClient.from("personajes_likes").select("personaje_id").eq("user_id", currentUser.id).order("creado_en", { ascending: false }).limit(1e3);
+export async function cargarMisLikes() {
+  if (misLikesCargados || !likesEnNube || !app.currentUser) return;
+  const { data, error } = await app.sbClient.from("personajes_likes").select("personaje_id").eq("user_id", app.currentUser.id).order("creado_en", { ascending: false }).limit(1e3);
   if (error) {
     if (esErrorTablaInexistente(error) || esErrorColumnaInexistente(error)) {
       likesEnNube = false;
@@ -126,7 +122,7 @@ async function cargarMisLikes() {
   misLikes = new Set((data || []).map((r) => String(r.personaje_id)));
   misLikesCargados = true;
 }
-async function alternarLike(btn) {
+export async function alternarLike(btn) {
   const id = btn.dataset.id, dado = misLikes.has(id);
   const contador = btn.querySelector(".like-count");
   const pintar = (activo, delta) => {
@@ -148,7 +144,7 @@ async function alternarLike(btn) {
     pintar(true, 1);
   }
   try {
-    const { error } = dado ? await sbClient.from("personajes_likes").delete().eq("personaje_id", id).eq("user_id", currentUser.id) : await sbClient.from("personajes_likes").insert({ personaje_id: id, user_id: currentUser.id });
+    const { error } = dado ? await app.sbClient.from("personajes_likes").delete().eq("personaje_id", id).eq("user_id", app.currentUser.id) : await app.sbClient.from("personajes_likes").insert({ personaje_id: id, user_id: app.currentUser.id });
     if (error && error.code !== "23505") throw new Error(error.message);
   } catch (err) {
     if (dado) {
@@ -166,7 +162,7 @@ async function alternarLike(btn) {
 function enlacePersonaje(id) {
   return `${location.origin}${location.pathname}?personaje=${encodeURIComponent(id)}`;
 }
-async function compartirPersonaje(id, nombre) {
+export async function compartirPersonaje(id, nombre) {
   const url = enlacePersonaje(id);
   const datos = { title: `${nombre} · SAIR`, text: `Chatea con ${nombre} en SAIR`, url };
   if (navigator.share) {
@@ -195,7 +191,7 @@ function respuestaPortadaPendiente(id) {
   }
   return null;
 }
-function personajeCompartidoPendiente() {
+export function personajeCompartidoPendiente() {
   try {
     const d = JSON.parse(localStorage.getItem(PERSONAJE_COMPARTIDO_KEY) || "null");
     if (d && /^[0-9a-f-]{36}$/i.test(d.id) && Date.now() - d.t < PERSONAJE_COMPARTIDO_DURA) return d.id;
@@ -204,25 +200,13 @@ function personajeCompartidoPendiente() {
   }
   return null;
 }
-(function capturarPersonajeCompartido() {
-  try {
-    const params = new URLSearchParams(location.search), id = params.get("personaje");
-    if (id && /^[0-9a-f-]{36}$/i.test(id)) localStorage.setItem(PERSONAJE_COMPARTIDO_KEY, JSON.stringify({ id, t: Date.now() }));
-    if (params.has("personaje")) {
-      params.delete("personaje");
-      const q = params.toString();
-      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
-    }
-  } catch {
-  }
-})();
-async function mostrarInvitacionCompartida(datos) {
+export async function mostrarInvitacionCompartida(datos) {
   const id = personajeCompartidoPendiente(), zona = document.getElementById("auth-invitacion");
-  if (!id || !zona || typeof sbClient === "undefined") return;
+  if (!id || !zona || typeof app.sbClient === "undefined") return;
   try {
-    const { data, error } = datos?.id === id ? { data: datos } : await sbClient.rpc("personaje_compartido", { p_id: id });
+    const { data, error } = datos?.id === id ? { data: datos } : await app.sbClient.rpc("personaje_compartido", { p_id: id });
     if (error || !data?.nombre) return;
-    if (typeof currentUser !== "undefined" && currentUser) return;
+    if (typeof app.currentUser !== "undefined" && app.currentUser) return;
     const nombre = escapeHtml(data.nombre), img = sanitizeImageUrl(data.avatar_url || "");
     const color = /^#[0-9a-f]{3,8}$/i.test(data.theme_color || "") ? data.theme_color : "#ff4d8f";
     const avatar = img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(data.nombre.trim().charAt(0).toUpperCase() || "?")}</span>`;
@@ -237,7 +221,7 @@ async function mostrarInvitacionCompartida(datos) {
   } catch {
   }
 }
-async function abrirPersonajeCompartidoPendiente() {
+export async function abrirPersonajeCompartidoPendiente() {
   const id = personajeCompartidoPendiente(), respuesta = id ? respuestaPortadaPendiente(id) : null;
   try {
     localStorage.removeItem(PERSONAJE_COMPARTIDO_KEY);
@@ -245,11 +229,11 @@ async function abrirPersonajeCompartidoPendiente() {
   }
   const zona = document.getElementById("auth-invitacion");
   if (zona) zona.hidden = true;
-  if (!currentUser) return false;
+  if (!app.currentUser) return false;
   try {
     if (!id) return false;
     await abrirChatConPersonaje(id);
-    if (respuesta && currentCharacter?.id === id && !chatsCache.length) await crearChatDesdePortada(id, respuesta.texto);
+    if (respuesta && app.currentCharacter?.id === id && !app.chatsCache.length) await crearChatDesdePortada(id, respuesta.texto);
     return true;
   } catch {
     showToast("Ese personaje ya no existe o dejó de ser público", "error");
@@ -261,17 +245,17 @@ async function abrirPersonajeCompartidoPendiente() {
     }
   }
 }
-async function obtenerPersonaje(id) {
+export async function obtenerPersonaje(id) {
   return ejecutarConRefresh(async () => {
-    const { data, error } = await sbClient.from("personajes").select("*").or(`publico.eq.true,user_id.eq.${currentUser.id}`).eq("id", id).single();
+    const { data, error } = await app.sbClient.from("personajes").select("*").or(`publico.eq.true,user_id.eq.${app.currentUser.id}`).eq("id", id).single();
     if (error) throw new Error("Personaje no encontrado");
     return data;
   });
 }
 async function eliminarPersonaje(id) {
   return ejecutarConRefresh(async () => {
-    const { data: chats } = await sbClient.from("chats").select("id").eq("user_id", currentUser.id).eq("personaje_id", id);
-    const { error } = await sbClient.from("personajes").delete().eq("id", id).eq("user_id", currentUser.id);
+    const { data: chats } = await app.sbClient.from("chats").select("id").eq("user_id", app.currentUser.id).eq("personaje_id", id);
+    const { error } = await app.sbClient.from("personajes").delete().eq("id", id).eq("user_id", app.currentUser.id);
     if (error) throw new Error(error.message);
     (chats || []).forEach((c) => borrarDatosLocalesChat(c.id));
     try {
@@ -281,42 +265,42 @@ async function eliminarPersonaje(id) {
     return true;
   });
 }
-async function listarAnuncios() {
+export async function listarAnuncios() {
   return ejecutarConRefresh(async () => {
-    const { data, error } = await sbClient.from("anuncios").select("*").order("creado_en", { ascending: false }).limit(50);
+    const { data, error } = await app.sbClient.from("anuncios").select("*").order("creado_en", { ascending: false }).limit(50);
     if (error) throw new Error(error.message);
     return data || [];
   });
 }
-async function crearAnuncio(titulo, contenido) {
+export async function crearAnuncio(titulo, contenido) {
   if (!isOwner()) throw new Error("Solo el Owner puede publicar anuncios");
   return ejecutarConRefresh(async () => {
-    const { data, error } = await sbClient.from("anuncios").insert({ user_id: currentUser.id, titulo: titulo.trim(), contenido: contenido.trim() }).select().single();
+    const { data, error } = await app.sbClient.from("anuncios").insert({ user_id: app.currentUser.id, titulo: titulo.trim(), contenido: contenido.trim() }).select().single();
     if (error) throw new Error(error.message);
     return data;
   });
 }
-async function eliminarAnuncio(id) {
+export async function eliminarAnuncio(id) {
   if (!isOwner()) throw new Error("No autorizado");
   return ejecutarConRefresh(async () => {
-    const { error } = await sbClient.from("anuncios").delete().eq("id", id);
+    const { error } = await app.sbClient.from("anuncios").delete().eq("id", id);
     if (error) throw new Error(error.message);
     return true;
   });
 }
-async function crearNuevoChat(personajeId, historialInicial = []) {
-  if (!currentUser) throw new Error("No hay sesión");
+export async function crearNuevoChat(personajeId, historialInicial = []) {
+  if (!app.currentUser) throw new Error("No hay sesión");
   return ejecutarConRefresh(async () => {
-    if (String(currentCharacter?.id) !== String(personajeId)) {
-      const { data: personaje, error: pError } = await sbClient.from("personajes").select("id").or(`publico.eq.true,user_id.eq.${currentUser.id}`).eq("id", personajeId).single();
+    if (String(app.currentCharacter?.id) !== String(personajeId)) {
+      const { data: personaje, error: pError } = await app.sbClient.from("personajes").select("id").or(`publico.eq.true,user_id.eq.${app.currentUser.id}`).eq("id", personajeId).single();
       if (pError || !personaje) throw new Error("No tienes permiso para chatear con este personaje");
     }
-    if (currentGrupo && String(personajeId) === String(currentGrupo.id)) {
-      const { data: dataGrupo, error: errorGrupo } = await sbClient.from("chats").insert({ user_id: currentUser.id, grupo_id: personajeId, historial: [] }).select().single();
+    if (app.currentGrupo && String(personajeId) === String(app.currentGrupo.id)) {
+      const { data: dataGrupo, error: errorGrupo } = await app.sbClient.from("chats").insert({ user_id: app.currentUser.id, grupo_id: personajeId, historial: [] }).select().single();
       if (errorGrupo) throw new Error(traducirErrorGrupo(errorGrupo));
       return dataGrupo;
     }
-    const { data, error } = await sbClient.from("chats").insert({ user_id: currentUser.id, personaje_id: personajeId, historial: [] }).select().single();
+    const { data, error } = await app.sbClient.from("chats").insert({ user_id: app.currentUser.id, personaje_id: personajeId, historial: [] }).select().single();
     if (error) throw new Error(error.message);
     if (historialInicial.length) {
       await reemplazarHistorialNormalizado(data.id, historialInicial);
@@ -324,18 +308,18 @@ async function crearNuevoChat(personajeId, historialInicial = []) {
     return data;
   });
 }
-async function listarChats(personajeId) {
+export async function listarChats(personajeId) {
   return ejecutarConRefresh(async () => {
-    const consulta = sbClient.from("chats").select("id,creado_en,actualizado_en,resumen,resumen_version,personaje_id,titulo,mensajes(rol,contenido)").eq("user_id", currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" });
-    const { data, error } = await (currentGrupo && String(personajeId) === String(currentGrupo.id) ? consulta.eq("grupo_id", personajeId) : consulta.eq("personaje_id", personajeId)).order("actualizado_en", { ascending: false });
+    const consulta = app.sbClient.from("chats").select("id,creado_en,actualizado_en,resumen,resumen_version,personaje_id,titulo,mensajes(rol,contenido)").eq("user_id", app.currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" });
+    const { data, error } = await (app.currentGrupo && String(personajeId) === String(app.currentGrupo.id) ? consulta.eq("grupo_id", personajeId) : consulta.eq("personaje_id", personajeId)).order("actualizado_en", { ascending: false });
     if (error) throw new Error(error.message);
     return (data || []).map(({ mensajes, ...chat }) => ({ ...chat, ultimo: mensajes?.[0] || null }));
   });
 }
-function tituloChat(chat) {
+export function tituloChat(chat) {
   return chat && chat.titulo && chat.titulo.trim() || `Chat ${String(chat && chat.id || "").substring(0, 6)}`;
 }
-function vistaPreviaChat(chat) {
+export function vistaPreviaChat(chat) {
   const texto = separarMarcaResumen(chat && chat.resumen || "").texto;
   const seccion = (titulo) => (texto.match(new RegExp(`##\\s*${titulo}[^\\n]*\\n([\\s\\S]*?)(?=\\n##|$)`, "i")) || [])[1] || "";
   const resumen = reemplazarUserEnTexto(seccion("Ahora mismo") || seccion("Historia") || texto).replace(/\{\{user\}\}/gi, "tú").replace(/[#*_>]+/g, "").replace(/\s+/g, " ").trim();
@@ -344,9 +328,9 @@ function vistaPreviaChat(chat) {
 async function guardarTituloChat(chatId, titulo) {
   const limpio = String(titulo || "").trim().slice(0, 80);
   try {
-    const { error } = await sbClient.rpc("renombrar_chat", { p_chat_id: chatId, p_titulo: limpio });
+    const { error } = await app.sbClient.rpc("renombrar_chat", { p_chat_id: chatId, p_titulo: limpio });
     if (error) throw new Error("No se pudo guardar el título");
-    const chat = chatsCache.find((c) => c.id === chatId);
+    const chat = app.chatsCache.find((c) => c.id === chatId);
     if (chat) chat.titulo = limpio || null;
     showToast(limpio ? "✅ Chat renombrado" : "✅ Título restablecido");
     return true;
@@ -355,7 +339,7 @@ async function guardarTituloChat(chatId, titulo) {
     return false;
   }
 }
-function editarTituloChat(item, chat) {
+export function editarTituloChat(item, chat) {
   const abrir = item.querySelector(".lat-abrir");
   if (!abrir) return;
   const input = document.createElement("input");
@@ -388,16 +372,16 @@ function editarTituloChat(item, chat) {
     }
   });
 }
-async function cargarHistorialChat(chatId, opciones = {}) {
+export async function cargarHistorialChat(chatId, opciones = {}) {
   const paginado = opciones.paginado === true;
   const limite = Math.max(1, Math.min(Number(opciones.limit) || CHAT_LIMITE, 100));
   const offset = Math.max(0, Number(opciones.offset) || 0);
   return ejecutarConRefresh(async () => {
-    const { data: chat, error: chatError } = await sbClient.from("chats").select("resumen,resumen_version").eq("id", chatId).eq("user_id", currentUser.id).single();
+    const { data: chat, error: chatError } = await app.sbClient.from("chats").select("resumen,resumen_version").eq("id", chatId).eq("user_id", app.currentUser.id).single();
     if (chatError) throw new Error(chatError.message);
     let rows = [], totalMensajes = 0;
     const consultaMensajes = (columnas, extra) => {
-      const q = sbClient.from("mensajes").select(columnas, extra).eq("chat_id", chatId);
+      const q = app.sbClient.from("mensajes").select(columnas, extra).eq("chat_id", chatId);
       return paginado ? q.order("orden", { ascending: false, nullsFirst: false }).order("creado_en", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).range(offset, offset + limite - 1) : q.order("orden", { ascending: true, nullsFirst: false }).order("creado_en", { ascending: true }).order("id", { ascending: true });
     };
     const extraSelect = paginado ? { count: "exact" } : {};
@@ -428,10 +412,10 @@ async function cargarHistorialChat(chatId, opciones = {}) {
     return { mensajes, historialGemini, totalMensajes, hasMore, offset, limit: limite, paginado };
   });
 }
-async function cargarHistorialCompleto(chatId) {
+export async function cargarHistorialCompleto(chatId) {
   return cargarHistorialChat(chatId, { paginado: false });
 }
-async function reemplazarHistorialNormalizado(chatId, historial) {
+export async function reemplazarHistorialNormalizado(chatId, historial) {
   const resumenItem = (historial || []).find((m) => m?.rol === "summary");
   const mensajes = (historial || []).filter((m) => m && ["user", "assistant"].includes(m.rol)).map((m) => {
     const item = { id: m.id || null, rol: m.rol, contenido: String(m.contenido || ""), creado_en: m.creado_en || null };
@@ -442,20 +426,20 @@ async function reemplazarHistorialNormalizado(chatId, historial) {
     }
     return item;
   });
-  const { error } = await sbClient.rpc("reemplazar_historial_chat", { p_chat_id: chatId, p_resumen: resumenItem?.contenido ? componerResumenGuardado(resumenItem.contenido, resumenItem.hasta) : null, p_resumen_version: resumenItem?.summary_version || 1, p_mensajes: mensajes });
+  const { error } = await app.sbClient.rpc("reemplazar_historial_chat", { p_chat_id: chatId, p_resumen: resumenItem?.contenido ? componerResumenGuardado(resumenItem.contenido, resumenItem.hasta) : null, p_resumen_version: resumenItem?.summary_version || 1, p_mensajes: mensajes });
   if (error) throw new Error(error.message);
   return true;
 }
-async function guardarMensaje(chatId, rol, contenido) {
+export async function guardarMensaje(chatId, rol, contenido) {
   return ejecutarConRefresh(async () => {
-    const { data, error } = await sbClient.rpc("guardar_mensaje_chat", { p_chat_id: chatId, p_rol: rol, p_contenido: contenido });
+    const { data, error } = await app.sbClient.rpc("guardar_mensaje_chat", { p_chat_id: chatId, p_rol: rol, p_contenido: contenido });
     if (error) throw new Error(error.message);
     const nuevoMsg = Array.isArray(data) ? data[0] : data;
     if (!nuevoMsg) throw new Error("No se pudo guardar el mensaje");
     return nuevoMsg;
   });
 }
-async function eliminarMensajeDeChat(chatId, mensajeId) {
+export async function eliminarMensajeDeChat(chatId, mensajeId) {
   return ejecutarConRefresh(async () => {
     const { mensajes } = await cargarHistorialCompleto(chatId), nuevoHistorial = mensajes.filter((m) => m.id !== mensajeId);
     if (nuevoHistorial.length === mensajes.length) throw new Error("Mensaje no encontrado");
@@ -463,7 +447,7 @@ async function eliminarMensajeDeChat(chatId, mensajeId) {
     return true;
   });
 }
-async function actualizarHistorialChat(chatId, nuevoHistorial) {
+export async function actualizarHistorialChat(chatId, nuevoHistorial) {
   return ejecutarConRefresh(async () => reemplazarHistorialNormalizado(chatId, nuevoHistorial));
 }
 function normasComunidadGemini(publico, adulto) {
@@ -511,12 +495,12 @@ const PALABRAS_VACIAS_GESTOS = new Set("a al algo como con de del el ella ellas 
 function normalizarGesto(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zñ\s]/g, " ").replace(/\s+/g, " ").trim();
 }
-function gestosRepetidosIA(conversacion, ventana = 6) {
+export function gestosRepetidosIA(conversacion, ventana = 6) {
   const recientes = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => String(m.contenido || ""));
   if (recientes.length < 2) return [];
   const nombres = new Set();
   for (const txt of recientes) for (const m of txt.matchAll(/[a-záéíóúñ,]\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)|(?:^|\n)\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?:/g)) nombres.add(normalizarGesto(m[1] || m[2]));
-  for (const n of [currentCharacter?.nombre, typeof userRoleName === "string" ? userRoleName : ""]) for (const p of normalizarGesto(n).split(" ")) if (p) nombres.add(p);
+  for (const n of [app.currentCharacter?.nombre, typeof app.userRoleName === "string" ? app.userRoleName : ""]) for (const p of normalizarGesto(n).split(" ")) if (p) nombres.add(p);
   const vistos = new Map();
   recientes.forEach((txt, idx) => {
     const propios = new Set();
@@ -559,14 +543,14 @@ function etiquetasSaludo(saludo) {
 function nombresConocidosRol(conversacion) {
   const nombres = new Set();
   const sumar = (n) => { for (const p of String(n || "").toLowerCase().split(/\s+/)) if (p.length > 1 && !PALABRAS_VACIAS_GESTOS.has(p)) nombres.add(p); };
-  sumar(currentCharacter?.nombre);
-  if (typeof currentGrupo !== "undefined" && currentGrupo && typeof miembrosGrupo === "function") for (const m of miembrosGrupo()) sumar(nombreMiembro(m));
-  for (const e of etiquetasSaludo(currentCharacter?.saludo)) sumar(e);
+  sumar(app.currentCharacter?.nombre);
+  if (typeof app.currentGrupo !== "undefined" && app.currentGrupo && typeof miembrosGrupo === "function") for (const m of miembrosGrupo()) sumar(nombreMiembro(m));
+  for (const e of etiquetasSaludo(app.currentCharacter?.saludo)) sumar(e);
   for (const m of conversacion.filter((x) => x.rol === "assistant").slice(-8)) for (const e of etiquetasSaludo(m.contenido)) sumar(e);
   if (typeof obtenerNotasRolActual === "function") for (const m of String(obtenerNotasRolActual() || "").matchAll(/[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}/g)) sumar(m[0]);
   return nombres;
 }
-function accionesSinSujetoUsuario(texto, conversacion) {
+export function accionesSinSujetoUsuario(texto, conversacion) {
   const frags = String(texto || "").match(/\*[^*\n]{3,}\*/g) || [];
   if (!frags.length) return [];
   const nombres = nombresConocidosRol(conversacion);
@@ -577,7 +561,7 @@ function accionesSinSujetoUsuario(texto, conversacion) {
   }).slice(0, 2).map((f) => f.length > 110 ? f.slice(0, 110) + "…" : f);
 }
 const GESTOS_GASTADOS = [[/(?:muerd|mord)[a-záéíóú]*\s+(?:\S+\s+){0,3}labio/i, "morderse el labio"], [/lengua\s+por\s+(?:los|sus|el|su)\s+labio|\blam[a-záéíóú]*\s+(?:los|sus|el|su)\s+labio/i, "pasarse la lengua por los labios"], [/(?:suelt|solt)[a-záéíóú]*\s+(?:todo\s+)?el\s+aire/i, "soltar el aire"], [/como si(?!\p{L})/iu, "comparar con «como si…»"], [/se qued[aoóé]\s+(?:\S+\s+){0,2}(?:quiet|callad|inmóvil|mirando|en silencio)/i, "quedarse quieto, callado o mirando"], [/(?<!\p{L})un (?:segundo|momento|instante)(?!\p{L})/iu, "la pausa de «un segundo»"]];
-function gestosGastadosIA(conversacion, ventana = 3) {
+export function gestosGastadosIA(conversacion, ventana = 3) {
   const texto = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => (String(m.contenido || "").match(/\*[^*\n]+\*/g) || []).join(" ")).join(" ");
   return GESTOS_GASTADOS.filter(([re]) => re.test(texto)).map(([, nombre]) => nombre);
 }
@@ -591,17 +575,17 @@ function avisoMexicanismos(conversacion, ficha) {
 function castellanismosEn(texto) {
   return [...new Set((String(texto || "").match(CASTELLANISMOS) || []).map((t) => t.toLowerCase()))];
 }
-function pideEspanolDeEspana(texto) {
+export function pideEspanolDeEspana(texto) {
   return /(?<!\p{L})(?:españa|madrileñ[oa]s?|andalu[zc]\p{L}*|sevillan[oa]s?|castellan[oa]s?|galleg[oa]s?|barcelon[eé]s\p{L}*|vallecan[oa]s?)(?!\p{L})/iu.test(String(texto || ""));
 }
 const CAMBIOS_LATINOS = [[/vale/, "está bien"], [/un ordenador/, "una computadora"], [/(?:el|su|mi|tu) ordenador/, (t) => t.replace(/^el/i, "la").replace(/ordenador/i, "computadora")], [/del ordenador/, "de la computadora"], [/al ordenador/, "a la computadora"], [/compañero de piso/, "compañero de apartamento"], [/compañera de piso/, "compañera de apartamento"], [/compañeros de piso/, "compañeros de apartamento"], [/compañeras de piso/, "compañeras de apartamento"], [/el móvil/, "el celular"], [/su móvil/, "su celular"], [/tu móvil/, "tu celular"], [/mi móvil/, "mi celular"], [/un móvil/, "un celular"], [/zumo/, "jugo"], [/zumos/, "jugos"], [/patatas/, "papas"], [/coger/, "agarrar"], [/coges/, "agarras"], [/coge/, "agarra"], [/cogen/, "agarran"], [/cojo/, "agarro"], [/cogió/, "agarró"], [/cogí/, "agarré"], [/cogiendo/, "agarrando"], [/cogido/, "agarrado"], [/qué rollo/, "qué aburrido"], [/me apetece/, "se me antoja"], [/te apetece/, "se te antoja"]].map(([re, a]) => [new RegExp(`(?<!\\p{L})${re.source === "vale" ? "(?<!(?:te|me|le|no|más|que|cuánto|todo|nada)\\s)vale(?=\\s*(?:[,.…!?»*]|$))" : re.source}(?!\\p{L})`, "giu"), a]);
-function latinizarTexto(texto) {
+export function latinizarTexto(texto) {
   return CAMBIOS_LATINOS.reduce((t, [re, a]) => t.replace(re, (m) => {
     const n = typeof a === "function" ? a(m) : a;
     return /^\p{Lu}/u.test(m) ? n[0].toUpperCase() + n.slice(1) : n;
   }), String(texto || ""));
 }
-function avisoCastellanismos(conversacion, ficha) {
+export function avisoCastellanismos(conversacion, ficha) {
   if (pideEspanolDeEspana(ficha)) return "";
   const dichas = castellanismosEn(conversacion.filter((m) => m.rol === "assistant").slice(-4).map((m) => m.contenido).join("\n"));
   const todas = [...new Set([...dichas, ...castellanismosEn(ficha)])].slice(0, 8);
@@ -612,10 +596,10 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   const ultimoUsuario = nuevoMensaje || conversacion.filter((m) => m.rol === "user").at(-1)?.contenido || "";
   const sinSujeto = accionesSinSujetoUsuario(ultimoUsuario, conversacion);
   if (sinSujeto.length) partes.push(`En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.`);
-  const etiquetas = etiquetasSaludo(currentCharacter?.saludo);
+  const etiquetas = etiquetasSaludo(app.currentCharacter?.saludo);
   if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: ${leerModoChat() === "rapido" ? "" : "*acción* "}diálogo»), sin repetirlo si sigue hablando el mismo.`);
-  if (saludoNarraEnTercera(currentCharacter?.saludo)) partes.push("Lo que hace el personaje se narra en tercera persona, como en el saludo («se sienta», «levanta la vista»): entre asteriscos nunca «me», «mi» ni «yo».");
-  const persona = personaNarracionSaludo(currentCharacter?.saludo);
+  if (saludoNarraEnTercera(app.currentCharacter?.saludo)) partes.push("Lo que hace el personaje se narra en tercera persona, como en el saludo («se sienta», «levanta la vista»): entre asteriscos nunca «me», «mi» ni «yo».");
+  const persona = personaNarracionSaludo(app.currentCharacter?.saludo);
   if (persona === "tercera") partes.push("En la narración, a {{user}} se le nombra en tercera persona, como en el saludo («{{user}} se sienta», «junto a {{user}}»): fuera de los diálogos nunca «tú», «contigo» ni «a tu lado».");
   else if (persona === "segunda") partes.push("En la narración, a {{user}} se le habla de «tú», como en el saludo («te mira», «a tu lado»).");
   if (typeof obtenerNotasRolActual === "function" && obtenerNotasRolActual() && conversacion.filter((m) => m.rol === "assistant").length <= 6) partes.push("El chat recién empieza: no metas por tu cuenta a nadie del trasfondo ni a gente que venga de su parte; si {{user}} lo trae, entonces sí.");
@@ -623,17 +607,17 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   if (gestos.length) partes.push(`Ya usaste esto en tus últimas respuestas, así que esta vez NO lo repitas (busca gestos y reacciones distintos): ${gestos.map((g) => `«${g}»`).join(", ")}.`);
   const gastados = gestosGastadosIA(conversacion);
   if (gastados.length) partes.push(`Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.`);
-  const espana = avisoCastellanismos(conversacion, currentCharacter?.system_prompt);
+  const espana = avisoCastellanismos(conversacion, app.currentCharacter?.system_prompt);
   if (espana) partes.push(espana);
-  const mexico = avisoMexicanismos(conversacion, currentCharacter?.system_prompt);
+  const mexico = avisoMexicanismos(conversacion, app.currentCharacter?.system_prompt);
   if (mexico) partes.push(mexico);
   return partes.join(" ");
 }
-function notaRolPorDefecto() {
-  const nombre = typeof userRoleName === "string" && userRoleName.trim() ? userRoleName.trim().slice(0, 60) : "";
+export function notaRolPorDefecto() {
+  const nombre = typeof app.userRoleName === "string" && app.userRoleName.trim() ? app.userRoleName.trim().slice(0, 60) : "";
   return `{{user}} es el personaje que interpreta la persona que escribe los mensajes del usuario.${nombre ? ` Se llama ${nombre}, pero los personajes NO saben ese nombre hasta que {{user}} lo diga en la historia, salvo que la ficha diga que ya se conocen. Mientras no lo sepan, no lo usen: llámenlo como lo llamaría alguien que no sabe su nombre.` : ""}`;
 }
-function promptPersonajeParaIA(sp) {
+export function promptPersonajeParaIA(sp) {
   return String(sp || "")
     .replace(/^\s*\[Sistema de Roleplay\][\s\S]*?(?=\n\[(?:Personalidad|Escenario|Ejemplos)|\n\[Final\]|$)/, "")
     .replace(/\[Configuracion(?:Tema|Intensidad)\][ \t]*\n[^\n]*\n*/g, "")
@@ -647,13 +631,13 @@ function repasoAntesDeEscribir() {
   if (!usaCR()) return "";
   return "[Antes de escribir] Razona primero, en unas cuantas frases y punto por punto: 1) qué siente ahora mismo el personaje y qué quiere conseguir; 2) qué sabe de verdad (¿le han dicho cómo se llama {{user}}?), qué está ocultando y si le conviene soltarlo ya; 3) ¿{{user}} está sentado o de pie, dónde, y qué tiene en las manos? ¿Y el personaje? ¿Dónde quedó cada cosa que se movió?; 4) qué acaba de hacer o decir {{user}} exactamente y qué ya se contó, para no contradecirlo; 5) cómo lo diría ESTE personaje según su ficha, y qué frase sonaría a cualquiera y hay que evitar; 6) qué gesto, arranque o estructura ya usaste en las últimas respuestas, para no repetirlo; 7) si se entiende a la primera, sin tener que releer. Ese repaso se queda en tu razonamiento: en la respuesta va solo la escena.";
 }
-function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
-  if (currentCharacter) {
-    const nombre = String(currentCharacter.nombre || "").trim() || "el personaje";
+export function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
+  if (app.currentCharacter) {
+    const nombre = String(app.currentCharacter.nombre || "").trim() || "el personaje";
     const ficha = promptPersonajeParaIA(systemPrompt);
-    const saludo = String(currentCharacter.saludo || "").trim();
+    const saludo = String(app.currentCharacter.saludo || "").trim();
     const soloSaludo = !parsearSystemPrompt(systemPrompt).personalidad.trim();
-    const desc = String(currentCharacter.descripcion_corta || "").trim();
+    const desc = String(app.currentCharacter.descripcion_corta || "").trim();
     const extra = soloSaludo && saludo ? `${desc ? `[Descripción]\n${desc}\n\n` : ""}[Saludo inicial de ${nombre}]\n${saludo}\n\nEsta ficha no trae personalidad escrita: deduce del saludo inicial${desc ? " y de la descripción" : ""} quién es ${nombre}, cómo habla, su tono y la situación, y mantenlos estables durante todo el chat.` : "";
     systemPrompt = `${baseRolSAIR()}
 
@@ -664,23 +648,23 @@ ${notaRolPorDefecto()}
 
 [Final] Mantén siempre el rol de ${nombre}.`;
   }
-  if (!usaCR()) systemPrompt = `${normasComunidadGemini(!!currentCharacter?.publico, esMayorDe18())}
+  if (!usaCR()) systemPrompt = `${normasComunidadGemini(!!app.currentCharacter?.publico, esMayorDe18())}
 
 ${systemPrompt || ""}`;
   const conversacion = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
   const resumen = mensajes.filter((m) => m.rol === "summary").map((s) => s.contenido).join("\n\n");
-  const sinFicha = !!currentCharacter && !parsearSystemPrompt(currentCharacter.system_prompt).personalidad.trim();
+  const sinFicha = !!app.currentCharacter && !parsearSystemPrompt(app.currentCharacter.system_prompt).personalidad.trim();
   const conResumen = resumen ? `${systemPrompt}
 
 [MEMORIA DEL CHAT · lo que ya pasó antes de los mensajes de abajo]:
 ${resumen}
 
 [FIN DE LA MEMORIA - Continúa el rol respetando todo lo anterior: hechos, quién hizo qué, objetos, lugar y momento. Los «Datos fijos» son verdad: si alguien los pregunta o los usa, dilos tal cual.${sinFicha ? " Como este personaje no tiene ficha escrita, la sección «Personajes» de la memoria ES su ficha: mantén a cada uno tal como se describe ahí, con su voz y su relación con {{user}}." : " La personalidad y la forma de hablar de cada personaje salen de su ficha: la memoria solo cuenta lo que pasó. Si la memoria describe distinto a alguien que está en la ficha, manda la ficha."}]` : systemPrompt;
-  const fijados = currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(currentCharacter.nombre || "").trim() || "el personaje") : "";
+  const fijados = app.currentCharacter && typeof bloqueFijadosParaIA === "function" ? bloqueFijadosParaIA(String(app.currentCharacter.nombre || "").trim() || "el personaje") : "";
   const sistema = fijados ? `${conResumen}
 
 ${fijados}` : conResumen;
-  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(conversacion, nuevoMensaje), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : "", currentCharacter ? repasoAntesDeEscribir() : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [app.currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), app.currentCharacter ? [instruccionLargoRespuesta(conversacion, nuevoMensaje), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : "", app.currentCharacter ? repasoAntesDeEscribir() : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });
@@ -699,7 +683,7 @@ function giroSinYo(texto) {
   if (/["“«]/.test(texto)) return texto;
   return texto.replace(/(?<!\p{L})(que|cuando|si|mientras) yo me(?!\p{L})/giu, "$1 {{user}} se").replace(/(?<!\p{L})(que|cuando|si|mientras) yo(?!\p{L})/giu, "$1 {{user}}").replace(/(?<!\p{L})conmigo(?!\p{L})/giu, "con {{user}}").replace(/(?<!\p{L})(a|de|en|por|para|hacia|sobre|contra|sin) mí(?!\p{L})/giu, "$1 {{user}}");
 }
-function bloqueGiro(giro) {
+export function bloqueGiro(giro) {
   if (!giro?.texto) return "";
   const previa = String(giro.descartada || "").trim();
   return `[REHACER ESTA RESPUESTA · indicación de fuera de la historia]
@@ -709,36 +693,36 @@ Escríbela de nuevo desde el mismo punto de la historia, siguiendo esta indicaci
 La indicación es lo que más pesa en esta respuesta: si choca con el largo, el tono o el rumbo pedidos antes, gana ella. Se tiene que notar desde el principio, sin copiar frases de la descartada. La escribió {{user}}: ahí «me» y «mi» son {{user}}, nunca el personaje («que me abrace» = el personaje abraza a {{user}}; «que {{user}} lo abrace» = {{user}} abraza al personaje). Lo que pide pasa en esta respuesta, cuéntalo como hecho. Narra a cada quien en la misma persona gramatical de siempre. Nadie en la escena la oyó: no la menciones ni la cites. No cambia el formato ni las normas de contenido.
 [FIN DE LA INDICACIÓN]`;
 }
-function anexarGiro(turnos, origen) {
+export function anexarGiro(turnos, origen) {
   const bloque = bloqueGiro(origen?.giro);
   if (bloque) turnos[turnos.length - 1].partes.push(bloque);
   return turnos;
 }
-async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
+export async function* enviarAGeminiStreamOriginal(systemPrompt, mensajes, nuevoMensaje, origen = null) {
   if (usaCR()) {
     yield* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen);
     return;
   }
-  const idUso = iniciarPeticionUso(origen ? origen.chatId : currentChatId);
+  const idUso = iniciarPeticionUso(origen ? origen.chatId : app.currentChatId);
   const apiKey = getGeminiKey();
   if (!apiKey) throw new Error("⚠️ " + CR_AVISO_SIN_IA);
-  const personaje = origen ? origen.contexto.personaje : currentCharacter;
+  const personaje = origen ? origen.contexto.personaje : app.currentCharacter;
   const { sistema: systemPromptFinal, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
   const model = getGeminiModel();
   const historialGemini = anexarGiro(turnos, origen).map((t) => ({ role: t.rol === "assistant" ? "model" : "user", parts: t.partes.map((text) => ({ text })) }));
   const parsed = parsearSystemPrompt(personaje?.system_prompt);
   const intensidadVal = personaje?.intensidad || parsed.intensidad || "suave";
   const body = { system_instruction: { parts: [{ text: systemPromptFinal }] }, contents: historialGemini, safetySettings: getSafetySettings(intensidadVal), generationConfig: { temperature: 0.9, topP: 0.95, topK: 40, maxOutputTokens: 8192 } }, url = geminiUrl(model, true), controller = new AbortController();
-  abortarGeneracion = controller;
+  app.abortarGeneracion = controller;
   let timeoutId = setTimeout(() => controller.abort("timeout"), 3e5);
   let response;
   try {
     response = await fetch(url, { method: "POST", headers: geminiHeaders(apiKey), body: JSON.stringify(body), signal: controller.signal });
   } catch (err) {
-    if (abortarGeneracion === controller) abortarGeneracion = null;
+    if (app.abortarGeneracion === controller) app.abortarGeneracion = null;
     if (err.name === "AbortError") {
       if (controller.signal.reason === "usuario") {
-        generacionCancelada = true;
+        app.generacionCancelada = true;
         throw new Error("Generación detenida.");
       }
       throw new Error("Tiempo de espera agotado. Gemini no respondió a tiempo.");
@@ -779,7 +763,7 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen
     const candidate = json.candidates?.[0];
     if (!candidate) return;
     const finishReason = candidate.finishReason;
-    if (finishReason) lastGeminiFinishReason = finishReason;
+    if (finishReason) app.lastGeminiFinishReason = finishReason;
     if (finishReason && finishReason !== "STOP" && finishReason !== "MAX_TOKENS") {
       throw new Error(finishReason === "SAFETY" ? "Respuesta bloqueada por filtros de seguridad" : `Gemini detuvo la respuesta (${finishReason})`);
     }
@@ -813,7 +797,7 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen
     const abortado = !!controller.signal.aborted || err && err.name === "AbortError" || err === "usuario" || err && err.message === "usuario";
     if (abortado) {
       if (controller.signal.reason === "usuario") {
-        generacionCancelada = true;
+        app.generacionCancelada = true;
         throw new Error("Generación detenida.");
       }
       throw new Error("Tiempo de espera agotado. Gemini no respondió a tiempo.");
@@ -821,38 +805,38 @@ async function* enviarAGeminiStream(systemPrompt, mensajes, nuevoMensaje, origen
     throw err;
   } finally {
     clearTimeout(timeoutId);
-    if (abortarGeneracion === controller) abortarGeneracion = null;
+    if (app.abortarGeneracion === controller) app.abortarGeneracion = null;
   }
 }
-async function fetchWithRetry(fn, retries = 2, delay = 1e3) {
+export async function fetchWithRetry(fn, retries = 2, delay = 1e3) {
   for (let i = 0; i <= retries; i++) {
     try {
       return await fn();
     } catch (err) {
       if (err.message && (err.message.includes("JWT expired") || err.message.includes("jwt expired") || err.message.includes("invalid token") || err.message.includes("token expired"))) {
         try {
-          const { data, error } = await sbClient.auth.refreshSession();
+          const { data, error } = await app.sbClient.auth.refreshSession();
           if (error) {
             console.error("❌ Error al refrescar sesión:", error);
-            await sbClient.auth.signOut();
-            currentUser = null;
-            userRole = null;
-            userUsername = null;
+            await app.sbClient.auth.signOut();
+            app.currentUser = null;
+            app.userRole = null;
+            app.userUsername = null;
             showAuth();
             throw new Error("Sesión expirada. Inicia sesión de nuevo.");
           }
           if (data.session) {
-            currentUser = data.session.user;
+            app.currentUser = data.session.user;
             await cargarPerfilYRol();
             console.log("✅ Sesión refrescada correctamente");
             return await fn();
           }
         } catch (refreshErr) {
           console.error("❌ Falló el refresco de sesión:", refreshErr);
-          await sbClient.auth.signOut();
-          currentUser = null;
-          userRole = null;
-          userUsername = null;
+          await app.sbClient.auth.signOut();
+          app.currentUser = null;
+          app.userRole = null;
+          app.userUsername = null;
           showAuth();
           throw new Error("Sesión expirada. Inicia sesión de nuevo.");
         }
@@ -862,54 +846,54 @@ async function fetchWithRetry(fn, retries = 2, delay = 1e3) {
     }
   }
 }
-async function renderCharacters() {
-  if (currentView === "personas") {
+export async function renderCharacters() {
+  if (app.currentView === "personas") {
     renderPersonas();
     return;
   }
-  if (currentView === "mis-chats") {
+  if (app.currentView === "mis-chats") {
     renderMisChats();
     return;
   }
-  if (currentView === "community") {
+  if (app.currentView === "community") {
     renderComunidad();
     return;
   }
-  if (currentView === "creditos") {
+  if (app.currentView === "creditos") {
     renderTiendaCR();
     return;
   }
-  if (currentView === "grupos") {
+  if (app.currentView === "grupos") {
     renderGrupos();
     return;
   }
-  const container = document.getElementById("characters-container"), cacheKey = currentView === "my-characters" ? "personajes" : "personajesComunidad";
+  const container = document.getElementById("characters-container"), cacheKey = app.currentView === "my-characters" ? "personajes" : "personajesComunidad";
   if (LOADING[cacheKey]) return;
   if (isCacheValid(cacheKey) && CACHE[cacheKey]) {
-    renderCharactersGrid(CACHE[cacheKey], currentView !== "my-characters");
+    renderCharactersGrid(CACHE[cacheKey], app.currentView !== "my-characters");
     return;
   }
   LOADING[cacheKey] = true;
-  const vistaInicial = currentView;
+  const vistaInicial = app.currentView;
   container.innerHTML = `<div style="max-width:1280px;margin:0 auto"><div style="margin-bottom:1.5rem;"><div class="skeleton-line short" style="height:24px;"></div></div><div class="characters-grid">${Array(6).fill(0).map(() => `<div class="skeleton-card"><div class="skeleton-avatar"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div><div class="skeleton-line"></div></div>`).join("")}</div></div>`;
   try {
     let personajes, esComunidad = false;
-    if (currentView === "my-characters") personajes = await fetchWithRetry(() => listarPersonajes());
+    if (app.currentView === "my-characters") personajes = await fetchWithRetry(() => listarPersonajes());
     else {
       personajes = await fetchWithRetry(() => listarPersonajesComunidad());
       esComunidad = true;
     }
     CACHE[cacheKey] = personajes;
     CACHE.cacheTime[cacheKey] = Date.now();
-    if (currentView === vistaInicial) renderCharactersGrid(personajes, esComunidad);
+    if (app.currentView === vistaInicial) renderCharactersGrid(personajes, esComunidad);
   } catch (err) {
     console.error("Error en renderCharacters:", err);
-    if (currentView === vistaInicial) container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-personajes">🔄 Reintentar</button></div>`;
+    if (app.currentView === vistaInicial) container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-personajes">🔄 Reintentar</button></div>`;
   } finally {
     LOADING[cacheKey] = false;
   }
 }
-function renderCharactersGrid(personajes, esComunidad, container = document.getElementById("characters-container")) {
+export function renderCharactersGrid(personajes, esComunidad, container = document.getElementById("characters-container")) {
   if (!personajes || personajes.length === 0) {
     if (esComunidad && comunidad.favoritos && !comunidad.q && !comunidad.etiqueta) {
       container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🤍</div><h3>Aún no tienes favoritos</h3><p>Pulsa el corazón de un personaje para guardarlo aquí</p></div>`;
@@ -950,8 +934,8 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
     obtenerUsernamesBatch(userIds).then((usernamesMap) => {
       grid.querySelectorAll(".pj-autor").forEach((autor) => {
         const uid = autor.dataset.userId, username = CACHE.usernames[uid];
-        autor.textContent = uid === currentUser.id ? "Creado por ti" : `por @${usernamesMap[uid] || "anónimo"}`;
-        if (uid === currentUser.id || !username) return;
+        autor.textContent = uid === app.currentUser.id ? "Creado por ti" : `por @${usernamesMap[uid] || "anónimo"}`;
+        if (uid === app.currentUser.id || !username) return;
         autor.disabled = false;
         autor.addEventListener("click", () => abrirPerfilBuscado(username));
       });
@@ -999,4 +983,34 @@ function renderCharactersGrid(personajes, esComunidad, container = document.getE
       abrirReporte(btn.dataset.id, p?.nombre || "este personaje");
     });
   });
+}
+export { extrasPersonajeEnNube, ETIQUETAS_PERSONAJE, likesEnNube, misLikes, PERSONAJE_COMPARTIDO_KEY, RESPUESTA_PORTADA_KEY };
+export function iniciar() {
+(function iniciarSelectorEtiquetas() {
+  const cont = document.getElementById("char-etiquetas");
+  if (!cont) return;
+  cont.innerHTML = Object.entries(ETIQUETAS_PERSONAJE).map(([k, v]) => `<button type="button" class="etiqueta-chip" data-tag="${k}" aria-pressed="false">${v}</button>`).join("");
+  cont.addEventListener("click", (e) => {
+    const b = e.target.closest(".etiqueta-chip");
+    if (!b) return;
+    const activa = b.getAttribute("aria-pressed") === "true";
+    if (!activa && etiquetasSeleccionadas().length >= MAX_ETIQUETAS) {
+      showToast(`Máximo ${MAX_ETIQUETAS} etiquetas`, "error");
+      return;
+    }
+    b.setAttribute("aria-pressed", activa ? "false" : "true");
+  });
+})();
+(function capturarPersonajeCompartido() {
+  try {
+    const params = new URLSearchParams(location.search), id = params.get("personaje");
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) localStorage.setItem(PERSONAJE_COMPARTIDO_KEY, JSON.stringify({ id, t: Date.now() }));
+    if (params.has("personaje")) {
+      params.delete("personaje");
+      const q = params.toString();
+      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+    }
+  } catch {
+  }
+})();
 }

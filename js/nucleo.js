@@ -1,45 +1,38 @@
+import { actualizarVistaPersonaje, cargarComunidad, chatInput, limpiarHistoriasMenu, misChatsEstado, parsearSystemPrompt, renderAnuncios, seleccionarChat } from "./comunidad.js";
+import { papeleraEstado } from "./papelera.js";
+import { pintarBotonRol, prepararModalRol, showAuth } from "./arranque.js";
+import { actualizarHistorialChat, cargarHistorialCompleto, renderCharacters } from "./personajes.js";
+import { abrirPoliticas, confirmarCerrarNotasRol, htmlCargaHerramienta, iniciarCargaHerramienta, notasRolSinGuardar } from "./herramientas.js";
+import { anotarUsoUnico } from "./extras.js";
+import { CR_MODELOS, etiquetaMotorChat, modeloCR, peticionCRTexto, usaCR } from "./creditos.js";
+import { confirmarCerrarGrupo, grupoSinGuardar, miembrosGrupo, nombreMiembro } from "./grupos.js";
+import { conOrigen, esErrorRateLimit } from "./chat.js";
+import { elegirDeBiblioteca, esImagenBiblioteca, rutasBiblioteca } from "./biblioteca.js";
+import { app } from "./estado.js";
 const CONFIG = { SUPABASE_URL: "https://tcnzimhqjyivlrvqzwpb.supabase.co", SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRjbnppbWhxanlpdmxydnF6d3BiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1MTU3OTMsImV4cCI6MjA5ODA5MTc5M30.W9xY20IiIrkQHOsZYJNxrcE6tJ7WK-uE0cRiJNpMGqk", LS: { THEME: "sair1_theme", GEMINI_KEY: "sair1_gemini_key", GEMINI_MODEL: "sair1_gemini_model", GEMINI_SUMMARY_MODEL: "sair1_gemini_summary_model", DISPLAY_MODE: "sair1_display_mode" } };
-let sbClient = null, currentUser = null, userRole = null, userUsername = null, userDescription = "", userAvatarUrl = null, userRoleName = null, userAvatarPos = { x: 50, y: 50 }, userBackgroundUrl = null, userBackgroundPos = { x: 50, y: 50 }, currentView = "my-characters", currentCharacter = null, currentGrupo = null, currentChatId = null, isStreaming = false, rateLimitTimer = null, rateLimitCountdown = 0, pendingAction = null, pendingData = null, lastGeminiFinishReason = "";
 const SAIR_RECUPERACION = (() => {
   const params = new URLSearchParams(location.hash.replace(/^#/, "") + "&" + location.search.replace(/^\?/, ""));
   return { activa: params.get("type") === "recovery", error: params.get("error_code") || params.get("error") || null, mostrada: false };
 })();
-if (window.supabase?.createClient) {
-  sbClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage
-    }
-  });
-  console.log("✅ Supabase client creado al inicio");
-}
-let historialCompleto = [];
-let chatOffset = 0;
-let historialTotalMensajes = 0, historialTieneMas = false, historialCargandoMas = false;
 const CHAT_LIMITE = 30;
 const COLS_MENSAJE_BASE = "id,rol,contenido,creado_en,orden";
 const COLS_MENSAJE_VARIANTES = COLS_MENSAJE_BASE + ",variantes,variante_activa";
 const MAX_VARIANTES = 20;
-let chatsCache = [];
-let filtroChats = "";
 const MAX_CONTINUACIONES_AUTO = 3;
 const LIMITE_CARACTERES_AUTO = 4e4;
 const PREFIJO_BUFFER_CONTINUACION = 400;
 const INSTRUCCION_SEGUIR = "[SISTEMA · LA ESCENA SIGUE] {{user}} no escribió nada esta vez: deja que la historia avance sola. Escribe una respuesta NUEVA que continúe desde donde quedó tu último mensaje, con algo que mueva la escena (una reacción, una acción, otro personaje que interviene o algo que pasa alrededor). {{user}} se queda como estaba: no des por hecho que aceptó, respondió, se movió o hizo algo, y no lo lleves a otro lugar. Si la escena espera una decisión de {{user}}, haz que el personaje o el entorno insistan, sin decidir por {{user}}. No repitas ni resumas lo anterior y no le preguntes qué va a hacer.";
 const INSTRUCCION_CONTINUACION = "[SISTEMA · CONTINUACIÓN OBLIGATORIA] Tu mensaje anterior quedó cortado a la mitad. Continúa EXACTAMENTE desde el punto donde se interrumpió: no repitas nada de lo ya escrito, no saludes, no resumas, no añadas preámbulos ni aclaraciones y no cierres la escena si todavía queda desarrollo. Mantén el mismo estilo, formato y narración.";
-let motivoIncompletaUltimaGeneracion = null;
 const respuestasIncompletas = /* @__PURE__ */ new Map();
 const AURA_COLORS = ["#ff4d8f", "#4d79ff", "#a855f7", "#10b981", "#f97316", "#eab308"];
 let scrollChatPending = false;
-function sanitizeThemeColor(color) {
+export function sanitizeThemeColor(color) {
   return AURA_COLORS.includes(color) ? color : "#ff4d8f";
 }
-function colorHexValido(color) {
+export function colorHexValido(color) {
   return /^#[0-9a-f]{6}$/i.test(color || "") ? color.toLowerCase() : AURA_COLORS[0];
 }
-function scrollChatToBottom(force = false) {
+export function scrollChatToBottom(force = false) {
   const messages = document.getElementById("chat-messages");
   if (!messages) return;
   if (force) {
@@ -74,7 +67,7 @@ function registrarServiceWorker() {
 }
 let actualizacionPendiente = false;
 function aplicarActualizacionNueva() {
-  const ocupado = isStreaming || currentChatId && chatInput?.value.trim() || !!document.querySelector(".modal-overlay.visible");
+  const ocupado = app.isStreaming || app.currentChatId && chatInput?.value.trim() || !!document.querySelector(".modal-overlay.visible");
   if (ocupado) {
     actualizacionPendiente = true;
     showToast("🔄 Nueva versión disponible. Se actualizará al terminar.");
@@ -83,16 +76,9 @@ function aplicarActualizacionNueva() {
   showToast("🔄 Actualizando a la nueva versión...");
   setTimeout(() => window.location.reload(), 900);
 }
-document.addEventListener("visibilitychange", () => {
-  if (actualizacionPendiente && document.visibilityState === "visible") {
-    actualizacionPendiente = false;
-    aplicarActualizacionNueva();
-  }
-});
-registrarServiceWorker();
 const CACHE = { personajes: null, personajesComunidad: null, anuncios: null, usernames: {}, cacheTime: { personajes: 0, personajesComunidad: 0, anuncios: 0 }, TTL: 3e4 }, LOADING = { personajes: false, personajesComunidad: false, anuncios: false };
 const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_", "sair1_modo_chat_", "sair1_obras_"];
-function borrarDatosLocalesChat(chatId) {
+export function borrarDatosLocalesChat(chatId) {
   if (!chatId) return;
   for (const prefijo of PREFIJOS_LOCALES_CHAT) {
     try {
@@ -101,7 +87,7 @@ function borrarDatosLocalesChat(chatId) {
     }
   }
 }
-function limpiarCacheUsuario() {
+export function limpiarCacheUsuario() {
   CACHE.personajes = null;
   CACHE.personajesComunidad = null;
   CACHE.anuncios = null;
@@ -124,10 +110,10 @@ function limpiarCacheUsuario() {
     limpiarHistoriasMenu();
   }
 }
-function isCacheValid(k) {
+export function isCacheValid(k) {
   return CACHE[k] && Date.now() - CACHE.cacheTime[k] < CACHE.TTL;
 }
-async function ejecutarConRefresh(fn, maxRetries = 1) {
+export async function ejecutarConRefresh(fn, maxRetries = 1) {
   for (let intent = 0; intent <= maxRetries; intent++) {
     try {
       return await fn();
@@ -135,28 +121,28 @@ async function ejecutarConRefresh(fn, maxRetries = 1) {
       if (err.message && (err.message.includes("JWT expired") || err.message.includes("jwt expired") || err.message.includes("invalid token") || err.message.includes("token expired"))) {
         if (intent < maxRetries) {
           try {
-            const { data, error } = await sbClient.auth.refreshSession();
+            const { data, error } = await app.sbClient.auth.refreshSession();
             if (error) {
               console.error("❌ Error al refrescar sesión:", error);
-              await sbClient.auth.signOut();
-              currentUser = null;
-              userRole = null;
-              userUsername = null;
+              await app.sbClient.auth.signOut();
+              app.currentUser = null;
+              app.userRole = null;
+              app.userUsername = null;
               showAuth();
               throw new Error("Sesión expirada. Inicia sesión de nuevo.");
             }
             if (data.session) {
-              currentUser = data.session.user;
+              app.currentUser = data.session.user;
               await cargarPerfilYRol();
               console.log("✅ Sesión refrescada correctamente");
               continue;
             }
           } catch (refreshErr) {
             console.error("❌ Falló el refresco de sesión:", refreshErr);
-            await sbClient.auth.signOut();
-            currentUser = null;
-            userRole = null;
-            userUsername = null;
+            await app.sbClient.auth.signOut();
+            app.currentUser = null;
+            app.userRole = null;
+            app.userUsername = null;
             showAuth();
             throw new Error("Sesión expirada. Inicia sesión de nuevo.");
           }
@@ -166,7 +152,7 @@ async function ejecutarConRefresh(fn, maxRetries = 1) {
     }
   }
 }
-function anunciarEstado(texto) {
+export function anunciarEstado(texto) {
   const region = document.getElementById("aria-live-chat");
   if (region) region.textContent = String(texto || "");
 }
@@ -323,7 +309,7 @@ function prepararToastGestos() {
     }
   });
 }
-function hacerDeslizable(el, alCerrar) {
+export function hacerDeslizable(el, alCerrar) {
   if (!el || el.dataset.deslizable) return;
   el.dataset.deslizable = "1";
   gestoDeslizar(el, {
@@ -359,7 +345,7 @@ function hacerDeslizable(el, alCerrar) {
     }
   });
 }
-function showToast(message, type = "success") {
+export function showToast(message, type = "success") {
   const toast = document.getElementById("toast");
   if (!toast) return;
   let safeMessage = String(message || "");
@@ -404,21 +390,11 @@ function showToast(message, type = "success") {
   });
 }
 const ESCAPES_HTML = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-function escapeHtml(str) {
+export function escapeHtml(str) {
   if (str === null || str === void 0 || str === "") return "";
   return String(str).replace(/[&<>"']/g, (c) => ESCAPES_HTML[c]);
 }
-document.addEventListener("click", (e) => {
-  const b = e.target?.closest?.("[data-sair-accion]");
-  if (!b) return;
-  const accion = b.dataset.sairAccion;
-  if (accion === "reintentar-comunidad") cargarComunidad(true);
-  else if (accion === "reintentar-anuncios") renderAnuncios();
-  else if (accion === "reintentar-personajes") renderCharacters();
-  else if (accion === "nuevo-personaje") document.getElementById("btn-nuevo-personaje")?.click();
-  else if (accion === "abrir-politicas") abrirPoliticas(b.dataset.politica === "terminos" ? "terminos" : "privacidad");
-});
-function hexToRgba(hex, alpha) {
+export function hexToRgba(hex, alpha) {
   if (!hex) return "rgba(255,77,143,0.35)";
   hex = hex.replace("#", "");
   const r = parseInt(hex.substring(0, 2), 16);
@@ -426,7 +402,7 @@ function hexToRgba(hex, alpha) {
   const b = parseInt(hex.substring(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
-function lightenColor(hex, percent) {
+export function lightenColor(hex, percent) {
   if (!hex) return "#ff6ba0";
   hex = hex.replace("#", "");
   let r = parseInt(hex.substring(0, 2), 16);
@@ -440,10 +416,10 @@ function lightenColor(hex, percent) {
   const bHex = b.toString(16).padStart(2, "0");
   return `#${rHex}${gHex}${bHex}`;
 }
-function sanitizeImageUrl(url) {
+export function sanitizeImageUrl(url) {
   if (!url || typeof url !== "string") return "";
   const trimmed = url.trim(), cleanData = trimmed.replace(/[\r\n\s]+/g, "");
-  if (/^biblioteca\/(fotos|perfiles|banners|personajes|owner)\/[a-z0-9-]+\.(webp|gif|png|jpg)$/.test(trimmed)) return trimmed;
+  if (/^biblioteca\/(fotos|perfiles|banners|personajes|owner)\/[a-z0-9-]+\.(webp|gif|png|jpg)$/.test(trimmed)) return trimmed.replace(/\.gif$/, ".webp");
   if (cleanData.startsWith("data:image/")) return /^data:image\/[a-z0-9\+\-\.]+;(?:base64|utf8),/i.test(cleanData) ? cleanData : "";
   try {
     const u = new URL(trimmed);
@@ -453,12 +429,12 @@ function sanitizeImageUrl(url) {
   return "";
 }
 const AVISO_NORMAS_RE = /^\s*\[\[\s*NORMAS([ _-]*PEDIDO)?\s*:?\s*([^\]\n]*)\]?\]?/i;
-function razonAvisoNormas(texto) {
+export function razonAvisoNormas(texto) {
   const m = AVISO_NORMAS_RE.exec(String(texto || ""));
   if (!m) return null;
   return m[2].trim().replace(/\s+/g, " ").slice(0, 160) || "contenido no permitido";
 }
-function avisoNormasEsDelPedido(texto) {
+export function avisoNormasEsDelPedido(texto) {
   const m = AVISO_NORMAS_RE.exec(String(texto || ""));
   return !!(m && m[1]);
 }
@@ -466,13 +442,13 @@ function htmlAvisoNormas(razon, delPedido) {
   const titulo = delPedido ? "<strong>No puedo seguir con eso.</strong> Lo que se pidió va contra las Normas de la comunidad; el personaje no tiene nada que ver." : "<strong>No puedo continuar.</strong> Este personaje infringe las Normas de la comunidad.";
   return `<div class="aviso-normas" role="note"><span class="aviso-normas-ico" aria-hidden="true">🚫</span><div class="aviso-normas-texto">${titulo}<span class="aviso-normas-razon">Razón: ${escapeHtml(razon)}</span></div></div>`;
 }
-function registrarAvisoNormas(razon) {
-  if (!sbClient || !currentUser || !currentCharacter?.id || currentCharacter.publico === false) return;
-  sbClient.rpc("registrar_aviso_normas", { p_personaje_id: currentCharacter.id, p_razon: razon }).then(() => {
+export function registrarAvisoNormas(razon) {
+  if (!app.sbClient || !app.currentUser || !app.currentCharacter?.id || app.currentCharacter.publico === false) return;
+  app.sbClient.rpc("registrar_aviso_normas", { p_personaje_id: app.currentCharacter.id, p_razon: razon }).then(() => {
   }, () => {
   });
 }
-function renderMarkdown(texto) {
+export function renderMarkdown(texto) {
   if (!texto) return "";
   const razonNormas = razonAvisoNormas(texto);
   if (razonNormas !== null) return htmlAvisoNormas(razonNormas, avisoNormasEsDelPedido(texto));
@@ -491,10 +467,10 @@ function renderMarkdown(texto) {
   });
   return html;
 }
-function renderTextoUsuario(texto) {
+export function renderTextoUsuario(texto) {
   return escapeHtml(reemplazarUserEnTexto(String(texto || ""))).replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]+)\*/g, (m, p1) => `<em class="accion">${p1}</em>`);
 }
-function formatDate(dateStr) {
+export function formatDate(dateStr) {
   const d = new Date(dateStr), now = /* @__PURE__ */ new Date(), diff = now - d;
   if (diff < 6e4) return "ahora";
   if (diff < 36e5) return `hace ${Math.floor(diff / 6e4)}m`;
@@ -515,12 +491,12 @@ const _obf_k = (str) => {
     return "";
   }
 };
-function isGeminiApiKey(key) {
+export function isGeminiApiKey(key) {
   if (!key || typeof key !== "string") return false;
   const k = key.trim().replace(/\s+/g, "");
   return /^AIza[0-9A-Za-z_-]{20,}$/.test(k) || /^AQ\.[0-9A-Za-z_.-]{20,}$/.test(k) || /^[0-9A-Za-z_-]{32,}$/.test(k);
 }
-function getGeminiKey() {
+export function getGeminiKey() {
   let stored = (GEMINI_KEY_STORAGE.getItem(CONFIG.LS.GEMINI_KEY) || "").trim();
   if (!stored) {
     const legacy = (window.sessionStorage.getItem(CONFIG.LS.GEMINI_KEY) || "").trim();
@@ -561,12 +537,12 @@ function getGeminiKey() {
   }
   return "";
 }
-function mensajeErrorGemini(msg) {
+export function mensajeErrorGemini(msg) {
   const m = String(msg || "");
   if (/invalid authentication credentials|API key not valid|API_KEY_INVALID/.test(m)) return "Tu API Key de Gemini es inválida o fue revocada. Reconfigúrala en Ajustes de Rol (🎭)";
   return m;
 }
-function saveGeminiKey(raw) {
+export function saveGeminiKey(raw) {
   const key = (raw || "").trim().replace(/\s+/g, "");
   if (!isGeminiApiKey(key)) throw new Error("API Key inválida. Pega una clave válida de Google AI Studio.");
   GEMINI_KEY_STORAGE.setItem(CONFIG.LS.GEMINI_KEY, _obf_k(key));
@@ -577,10 +553,10 @@ function saveGeminiKey(raw) {
   ;
   return key;
 }
-function geminiHeaders(apiKey) {
+export function geminiHeaders(apiKey) {
   return { "Content-Type": "application/json", "x-goog-api-key": apiKey };
 }
-function geminiUrl(model, stream = false) {
+export function geminiUrl(model, stream = false) {
   const action = stream ? "streamGenerateContent" : "generateContent";
   const qs = stream ? "?alt=sse" : "";
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${action}${qs}`;
@@ -590,7 +566,7 @@ const GEMINI_MODELOS_RENOMBRADOS = { "gemini-3.5-flash": "gemini-3.6-flash", "ge
 function modeloGuardadoVigente(model) {
   return GEMINI_MODELOS_RENOMBRADOS[model] || model;
 }
-function getGeminiModel() {
+export function getGeminiModel() {
   const saved = modeloGuardadoVigente(localStorage.getItem(CONFIG.LS.GEMINI_MODEL));
   return GEMINI_MODELS.includes(saved) ? saved : "gemini-3.6-flash";
 }
@@ -599,12 +575,12 @@ function setGeminiModel(model) {
   localStorage.setItem(CONFIG.LS.GEMINI_MODEL, safe);
   return safe;
 }
-function etiquetaModelo(model) {
+export function etiquetaModelo(model) {
   const m = String(model || "gemini-3.6-flash").replace(/^gemini-/, "");
   return "Gemini " + m.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 const DEFAULT_SUMMARY_MODEL = "gemini-3.8-flash";
-function getSummaryModel() {
+export function getSummaryModel() {
   let saved = modeloGuardadoVigente(localStorage.getItem(CONFIG.LS.GEMINI_SUMMARY_MODEL));
   if (!saved) {
     const viejo = modeloGuardadoVigente(localStorage.getItem("undefined"));
@@ -624,11 +600,11 @@ function setSummaryModel(model) {
   localStorage.setItem(CONFIG.LS.GEMINI_SUMMARY_MODEL, safe);
   return safe;
 }
-function normalizarIntensidad(value) {
+export function normalizarIntensidad(value) {
   const clean = String(value || "").toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   return ["suave", "mediana", "maxima"].includes(clean) ? clean : "suave";
 }
-function obtenerIntensidadPersonaje(personaje = currentCharacter) {
+function obtenerIntensidadPersonaje(personaje = app.currentCharacter) {
   if (!personaje) return "suave";
   const parsed = parsearSystemPrompt(personaje.system_prompt || "");
   return normalizarIntensidad(personaje.intensidad || parsed.intensidad || "suave");
@@ -639,7 +615,7 @@ function estimarTokens(texto) {
 function contarTokensHistorial(historial) {
   return historial.reduce((t, m) => t + estimarTokens(m.contenido || ""), 0);
 }
-function getSafetySettings(intensidad = "suave") {
+export function getSafetySettings(intensidad = "suave") {
   let threshold = "BLOCK_MEDIUM_AND_ABOVE";
   const clean = normalizarIntensidad(intensidad);
   if (clean === "mediana") threshold = "BLOCK_ONLY_HIGH";
@@ -662,10 +638,6 @@ function registrarDiagnostico(entrada) {
   } catch {
   }
 }
-window.sairDiagnostico = function() {
-  console.log("🛡️ Diagnóstico de bloqueos de Gemini:", diagnosticoGemini);
-  return diagnosticoGemini.slice();
-};
 function getSafetySettingsNivel(nivel) {
   let threshold = "BLOCK_MEDIUM_AND_ABOVE";
   if (nivel === "off") threshold = "OFF";
@@ -678,17 +650,17 @@ function normalizarNivelSeguridad(valor) {
   if (limpio === "bloqueo_minimo" || limpio === "off") return limpio;
   return normalizarIntensidad(limpio);
 }
-function crearErrorBloqueo(mensaje, textoParcial, extra) {
+export function crearErrorBloqueo(mensaje, textoParcial, extra) {
   const err = new Error(mensaje);
   err.esBloqueoDeSeguridad = true;
   if (textoParcial) err.textoParcial = textoParcial;
   if (extra) Object.assign(err, extra);
   return err;
 }
-function esErrorDeBloqueo(err) {
+export function esErrorDeBloqueo(err) {
   return !!(err && err.esBloqueoDeSeguridad);
 }
-function mensajeBloqueoConAyuda(err, intentos) {
+export function mensajeBloqueoConAyuda(err, intentos) {
   const base = String(err && err.message || "");
   const razon = (base.match(/\(([^)]+)\)/) || [])[1] || "";
   const cabecera = razon ? `Gemini bloqueó esta conversación con su filtro no configurable (${razon}).` : "Gemini bloqueó esta conversación con un filtro no configurable.";
@@ -740,7 +712,7 @@ function agregarTurnoUsuario(contents, texto) {
   else contents.push({ role: "user", parts: [{ text: limpio }] });
   return contents;
 }
-function limitarMensajesPorLongitud(mensajes, maximo, desdeElFinal = false) {
+export function limitarMensajesPorLongitud(mensajes, maximo, desdeElFinal = false) {
   if (!Array.isArray(mensajes) || !mensajes.length || !(maximo > 0)) return [];
   const lista = desdeElFinal ? mensajes.slice().reverse() : mensajes.slice();
   const resultado = [];
@@ -855,13 +827,13 @@ function construirPlanesEscalada(nivelBase, modeloBase) {
   }
   return finales;
 }
-async function generarConGeminiResiliente({ systemPrompt, sistemaNeutro = null, contenido, mensajes, instruccion, instruccionNeutra = null, maxOutputTokens = 4096, temperature = 0.3, nivelInicial = null, modelo = null, maxIntentos = null, accionCR = "resumen", chatId = currentChatId }) {
+export async function generarConGeminiResiliente({ systemPrompt, sistemaNeutro = null, contenido, mensajes, instruccion, instruccionNeutra = null, maxOutputTokens = 4096, temperature = 0.3, nivelInicial = null, modelo = null, maxIntentos = null, accionCR = "resumen", chatId = app.currentChatId }) {
   if (usaCR()) {
     const r = await peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion: accionCR, chatId });
     return { texto: r.texto, modelo: `deepseek-${modeloCR()}`, nivel: "cr", forma: "normal", intentos: 1, parcial: false, cortado: r.cortado };
   }
-  const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
-  const nivelBase = normalizarNivelSeguridad(nivelInicial || currentCharacter?.intensidad || parsed.intensidad || "suave");
+  const parsed = parsearSystemPrompt(app.currentCharacter?.system_prompt);
+  const nivelBase = normalizarNivelSeguridad(nivelInicial || app.currentCharacter?.intensidad || parsed.intensidad || "suave");
   const planes = construirPlanesEscalada(nivelBase, modelo || getSummaryModel());
   const limite = Math.max(1, Math.min(maxIntentos || planes.length, planes.length));
   let mejorParcial = "", ultimoError = null, intentos = 0, seguidos = 0, ultimoTipo = "";
@@ -941,16 +913,16 @@ ${parrafo}` : parrafo;
 const RESUMEN_TRAMO_CARACTERES = 14e3;
 const DIGESTO_TRAMO_CARACTERES = 9e3;
 const MAX_TRAMOS = 40;
-function textoDeMensajes(mensajes) {
-  const nombreUsuario = userRoleName || "el usuario";
-  const nombrePersonaje = currentCharacter?.nombre || "el personaje principal";
-  return (Array.isArray(mensajes) ? mensajes : []).filter((m) => m && (m.rol === "user" || m.rol === "assistant")).map((m) => currentGrupo && m.rol === "assistant" ? String(m.contenido || "") : `${m.rol === "assistant" ? nombrePersonaje : nombreUsuario}: ${String(m.contenido || "")}`).join("\n\n");
+export function textoDeMensajes(mensajes) {
+  const nombreUsuario = app.userRoleName || "el usuario";
+  const nombrePersonaje = app.currentCharacter?.nombre || "el personaje principal";
+  return (Array.isArray(mensajes) ? mensajes : []).filter((m) => m && (m.rol === "user" || m.rol === "assistant")).map((m) => app.currentGrupo && m.rol === "assistant" ? String(m.contenido || "") : `${m.rol === "assistant" ? nombrePersonaje : nombreUsuario}: ${String(m.contenido || "")}`).join("\n\n");
 }
 function contextoDigesto() {
-  if (currentGrupo) return `Ficha: en los turnos "user" habla ${userRoleName || "el usuario"}; en los turnos "model" hablan los personajes del grupo «${currentGrupo.nombre}», y cada mensaje empieza con el nombre de quien habla.`;
-  return `Ficha: en los turnos "user" habla ${userRoleName || "el usuario"}; en los turnos "model" habla ${currentCharacter?.nombre || "el personaje principal"}.`;
+  if (app.currentGrupo) return `Ficha: en los turnos "user" habla ${app.userRoleName || "el usuario"}; en los turnos "model" hablan los personajes del grupo «${app.currentGrupo.nombre}», y cada mensaje empieza con el nombre de quien habla.`;
+  return `Ficha: en los turnos "user" habla ${app.userRoleName || "el usuario"}; en los turnos "model" habla ${app.currentCharacter?.nombre || "el personaje principal"}.`;
 }
-function unirDigestoTramos(partes) {
+export function unirDigestoTramos(partes) {
   return partes.map((p, i) => `• Tramo ${i + 1}: ${p}`).join("\n\n");
 }
 const DIGESTO_PROMPT = `Vas a leer un fragmento de una conversación de ficción (turnos "user" y "model") y describir lo que ocurre.
@@ -960,7 +932,7 @@ Reglas:
 - Menciona los nombres de los personajes que aparecen.
 - No copies diálogos largos ni inventes nada que no aparezca en el fragmento.
 - Responde solo con la descripción, en un máximo de 200 palabras.`;
-async function digestoTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null, maxIntentosPorTramo = 3, chatId = currentChatId } = {}) {
+export async function digestoTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null, maxIntentosPorTramo = 3, chatId = app.currentChatId } = {}) {
   const texto = textoDeMensajes(mensajes);
   const tramos = dividirTextoEnTramos(texto, DIGESTO_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (!tramos.length) return { partes: [], omitidos: 0, total: 0, texto };
@@ -1047,7 +1019,7 @@ const RESUMEN_PROMPT_TRAMO = `${RESUMEN_PROMPT_SISTEMA}
 
 IMPORTANTE: este texto es solo un tramo de una conversación más larga. Resume lo que ocurre en este tramo manteniendo nombres, decisiones y emociones, con lenguaje descriptivo y neutro.`;
 const RESUMEN_PROMPT_UNIR = `Eres un asistente experto en resumir conversaciones de ficción. Recibirás resúmenes parciales, en orden cronológico, de una misma historia. Únelos en UNA ÚNICA memoria con cuatro secciones (## Personajes, ## Datos fijos, ## Historia, ## Ahora mismo): en «Personajes», una entrada por personaje con lo último que se sabe de él (relaciones, lo que sabe, cambios reales); en «Datos fijos», todos los datos concretos sin repetir; en «Historia», todo en orden cronológico, sin repeticiones y diciendo quién hizo cada cosa; en «Ahora mismo», el estado del último tramo, con quién tiene cada objeto importante. Conserva todos los hechos, nombres, decisiones, promesas, objetos y relaciones importantes, y no añadas nada que no aparezca en los parciales. Responde solo con la memoria final.`;
-async function resumirPorTramos(texto, nivel, chatId = currentChatId) {
+async function resumirPorTramos(texto, nivel, chatId = app.currentChatId) {
   const tramos = dividirTextoEnTramos(texto, RESUMEN_TRAMO_CARACTERES).slice(0, MAX_TRAMOS);
   if (tramos.length <= 1) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon el resumen de esta conversación.", null, { tipo: "bloqueo" });
   console.warn(`🛡️ Resumiendo por tramos: ${tramos.length} partes.`);
@@ -1119,7 +1091,7 @@ function claveEntrada(e) {
   const nombre = (t.split(/[:—–]/)[0] || t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   if (/\{\{\s*user\s*\}\}/.test(nombre)) return "{{user}}";
   const limpio = nombre.replace(/\s*\(.*\)$/, "").trim();
-  const rol = typeof userRoleName === "string" ? userRoleName.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim() : "";
+  const rol = typeof app.userRoleName === "string" ? app.userRoleName.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim() : "";
   return rol && limpio === rol ? "{{user}}" : limpio;
 }
 function partesEntrada(e) {
@@ -1177,7 +1149,7 @@ function fusionarMemoria(previo, salida) {
     ahora: n.ahora || v.ahora
   });
 }
-async function compactarHistoriaMemoria(memoria, nivel, chatId = currentChatId) {
+async function compactarHistoriaMemoria(memoria, nivel, chatId = app.currentChatId) {
   const s = seccionesMemoria(memoria);
   if (!s.ok || s.historia.length <= MEMORIA_HISTORIA_MAX) return memoria;
   let corte = s.historia.length - MEMORIA_HISTORIA_RECIENTE;
@@ -1196,17 +1168,17 @@ async function compactarHistoriaMemoria(memoria, nivel, chatId = currentChatId) 
   }
 }
 function fichaParaResumen() {
-  if (currentGrupo && typeof miembrosGrupo === "function") {
+  if (app.currentGrupo && typeof miembrosGrupo === "function") {
     const lineas = miembrosGrupo().map((m) => `- ${nombreMiembro(m)}: ${String(m.pj.descripcion_corta || "").replace(/\s+/g, " ").trim().slice(0, 200) || "personaje del grupo"}`);
-    const escena = String(currentGrupo.escenario || "").replace(/\s+/g, " ").trim().slice(0, 1200);
-    return lineas.length ? { tipo: "ficha", texto: `FICHA · personajes del grupo «${currentGrupo.nombre}» (cada uno tiene su ficha propia, así que no describas su personalidad ni su forma de hablar). Sus presentaciones se escribieron para sus chats a solas: el lugar y la situación que cuentan NO son los de esta historia, no los metas en la memoria:\n${lineas.join("\n")}${escena ? `\n\nESCENA REAL DEL GRUPO (así empezó esta historia):\n${escena}` : ""}` } : { tipo: "", texto: "" };
+    const escena = String(app.currentGrupo.escenario || "").replace(/\s+/g, " ").trim().slice(0, 1200);
+    return lineas.length ? { tipo: "ficha", texto: `FICHA · personajes del grupo «${app.currentGrupo.nombre}» (cada uno tiene su ficha propia, así que no describas su personalidad ni su forma de hablar). Sus presentaciones se escribieron para sus chats a solas: el lugar y la situación que cuentan NO son los de esta historia, no los metas en la memoria:\n${lineas.join("\n")}${escena ? `\n\nESCENA REAL DEL GRUPO (así empezó esta historia):\n${escena}` : ""}` } : { tipo: "", texto: "" };
   }
-  if (!currentCharacter || currentCharacter.esGrupo) return { tipo: "", texto: "" };
-  const p = parsearSystemPrompt(currentCharacter.system_prompt);
-  const nombre = String(currentCharacter.nombre || "").trim() || "el personaje";
+  if (!app.currentCharacter || app.currentCharacter.esGrupo) return { tipo: "", texto: "" };
+  const p = parsearSystemPrompt(app.currentCharacter.system_prompt);
+  const nombre = String(app.currentCharacter.nombre || "").trim() || "el personaje";
   if (p.personalidad.trim()) return { tipo: "ficha", texto: `FICHA de «${nombre}» (solo como referencia: no la resumas ni la copies)
 ${p.personalidad.trim()}` };
-  const saludo = String(currentCharacter.saludo || "").trim();
+  const saludo = String(app.currentCharacter.saludo || "").trim();
   return saludo ? { tipo: "saludo", texto: `SALUDO INICIAL de «${nombre}» (este personaje no tiene ficha escrita: úsalo para describir a los personajes; no lo resumas como si fuera parte de la historia)
 ${saludo}` } : { tipo: "", texto: "" };
 }
@@ -1230,12 +1202,12 @@ function sistemaParaResumen(resumenPrevio = "") {
   const ficha = ref.texto && libre > 600 ? ref.texto.slice(0, Math.min(2500, libre)) : "";
   return [RESUMEN_PROMPT_ACTUALIZAR, ficha, contexto].filter(Boolean).join("\n\n").slice(0, RESUMEN_MAX_SISTEMA);
 }
-async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null, chatId = currentChatId } = {}) {
+async function resumirHistorialConGemini({ mensajes, contenido, resumenPrevio = "", intensidad = null, chatId = app.currentChatId } = {}) {
   const lista = (Array.isArray(mensajes) ? mensajes.filter((m) => m && (m.rol === "user" || m.rol === "assistant")) : []).map((m) => m.rol === "user" ? { ...m, contenido: `[Escribe {{user}}] ${String(m.contenido || "")}` } : m);
   const limpio = String(contenido || "").trim() || lista.map((m) => String(m.contenido || "")).join("\n\n").trim();
   if (!limpio) throw new Error("No hay texto para resumir");
-  const parsed = parsearSystemPrompt(currentCharacter?.system_prompt);
-  const nivelBase = normalizarIntensidad(intensidad || currentCharacter?.intensidad || parsed.intensidad || "suave");
+  const parsed = parsearSystemPrompt(app.currentCharacter?.system_prompt);
+  const nivelBase = normalizarIntensidad(intensidad || app.currentCharacter?.intensidad || parsed.intensidad || "suave");
   const previo = separarMarcaResumen(String(resumenPrevio || "")).texto.trim();
   const terminar = async (salida) => {
     const texto = String(salida || "").trim();
@@ -1279,7 +1251,7 @@ REGLAS OBLIGATORIAS:
 - Usa *cursivas* para emociones, estados de ánimo o detalles sutiles
 - Sé conciso pero completo. Si la conversación es larga, prioriza los puntos de giro`;
 const RECAP_INSTRUCCION = "Entrega el informe completo: la historia y, tras el marcador ===ACTUALMENTE===, el estado actual.";
-async function recapitularPorTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null } = {}) {
+export async function recapitularPorTramos(mensajes, { nivelInicial = "bloqueo_minimo", onProgreso = null } = {}) {
   const { partes, omitidos, total } = await digestoTramos(mensajes, { nivelInicial, onProgreso, maxIntentosPorTramo: 3 });
   if (!partes.length) throw crearErrorBloqueo("Los filtros de seguridad de Gemini bloquearon toda la conversación.", null, { tipo: "bloqueo" });
   const digest = unirDigestoTramos(partes);
@@ -1314,12 +1286,12 @@ ${partes[partes.length - 1]}`;
 }
 const RESUMEN_LIMITE_TOKENS = 15e3, RESUMEN_RESERVA_TOKENS = 5e3;
 const RESUMEN_MARCA = /^<!--sair:hasta=([^>]*)-->\n?/;
-function separarMarcaResumen(texto) {
+export function separarMarcaResumen(texto) {
   const t = String(texto || "");
   const m = t.match(RESUMEN_MARCA);
   return m ? { texto: t.slice(m[0].length), hasta: m[1] || null } : { texto: t, hasta: null };
 }
-function componerResumenGuardado(texto, hasta) {
+export function componerResumenGuardado(texto, hasta) {
   const limpio = separarMarcaResumen(texto).texto;
   return hasta ? `<!--sair:hasta=${hasta}-->
 ${limpio}` : limpio;
@@ -1343,7 +1315,7 @@ function chatNecesitaResumen(historial) {
   return tokensContextoChat(historial) > RESUMEN_LIMITE_TOKENS;
 }
 let medidorPeticion = 0;
-function pintarMedidorContexto(tokens, { resumen = 0, mensajes = 0, porRespuesta = 350 } = {}) {
+export function pintarMedidorContexto(tokens, { resumen = 0, mensajes = 0, porRespuesta = 350 } = {}) {
   const btn = document.getElementById("contexto-medidor");
   if (!btn) return;
   if (tokens == null) {
@@ -1371,7 +1343,7 @@ function pintarMedidorContexto(tokens, { resumen = 0, mensajes = 0, porRespuesta
   document.getElementById("contexto-resumir").hidden = tokens < RESUMEN_RESERVA_TOKENS * 1.5;
   document.getElementById("cz-pie").textContent = `${numero(tokens)} de ${numero(RESUMEN_LIMITE_TOKENS)} tokens.${usaCR() ? " Resumir no gasta créditos." : ""}`;
 }
-async function refrescarMedidorContexto(chatId = currentChatId, mensajesConocidos = null) {
+export async function refrescarMedidorContexto(chatId = app.currentChatId, mensajesConocidos = null) {
   const id = ++medidorPeticion;
   if (!chatId) {
     pintarMedidorContexto(null);
@@ -1379,7 +1351,7 @@ async function refrescarMedidorContexto(chatId = currentChatId, mensajesConocido
   }
   try {
     const mensajes = Array.isArray(mensajesConocidos) ? mensajesConocidos : (await cargarHistorialCompleto(chatId)).mensajes;
-    if (id !== medidorPeticion || chatId !== currentChatId) return null;
+    if (id !== medidorPeticion || chatId !== app.currentChatId) return null;
     const { resumen, activos } = contextoActivoHistorial(mensajes), respuestas = activos.filter((m) => m.rol === "assistant").length;
     const tokensResumen = estimarTokens(resumen?.contenido || ""), tokensActivos = contarTokensHistorial(activos);
     pintarMedidorContexto(tokensResumen + tokensActivos, { resumen: tokensResumen, mensajes: activos.length, porRespuesta: respuestas >= 3 ? Math.max(60, tokensActivos / respuestas) : 350 });
@@ -1389,58 +1361,21 @@ async function refrescarMedidorContexto(chatId = currentChatId, mensajesConocido
     return null;
   }
 }
-function cerrarPopoverContexto() {
+export function cerrarPopoverContexto() {
   const pop = document.getElementById("contexto-popover"), btn = document.getElementById("contexto-medidor");
   if (pop) pop.hidden = true;
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
-document.getElementById("contexto-medidor")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const pop = document.getElementById("contexto-popover");
-  const abrir = pop.hidden;
-  pop.hidden = !abrir;
-  e.currentTarget.setAttribute("aria-expanded", String(abrir));
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || document.getElementById("contexto-popover")?.hidden !== false) return;
-  cerrarPopoverContexto();
-  document.getElementById("contexto-medidor").focus({ preventScroll: true });
-});
-document.addEventListener("click", (e) => {
-  if (!e.target.closest?.(".contexto-zona")) cerrarPopoverContexto();
-});
-document.getElementById("contexto-resumir")?.addEventListener("click", async (e) => {
-  const chatId = currentChatId;
-  if (!chatId) return;
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  btn.textContent = "Resumiendo…";
-  try {
-    const { mensajes } = await cargarHistorialCompleto(chatId);
-    const r = await procesarHistorialSiEsNecesario(mensajes, { forzar: true });
-    if (r.necesitaActualizacion) {
-      await actualizarHistorialChat(chatId, r.historialGuardar || r.historialProcesado);
-      showToast("✅ Chat resumido");
-      if (chatId === currentChatId) await seleccionarChat(chatId);
-    } else showToast("Aún no hay suficiente historia antigua para resumir");
-    cerrarPopoverContexto();
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Resumir ahora";
-  }
-});
-function quitarAvisoResumen() {
+export function quitarAvisoResumen() {
   document.getElementById("aviso-resumen")?.remove();
 }
-async function avisarResumenPendiente(chatId, mensajesConocidos = null) {
+export async function avisarResumenPendiente(chatId, mensajesConocidos = null) {
   quitarAvisoResumen();
   const mensajes = await refrescarMedidorContexto(chatId, mensajesConocidos);
-  if (!mensajes || chatId !== currentChatId || !chatNecesitaResumen(mensajes)) return;
+  if (!mensajes || chatId !== app.currentChatId || !chatNecesitaResumen(mensajes)) return;
   const main = document.querySelector("#chat-view .chat-main");
   if (!main) return;
-  const nombre = escapeHtml(currentCharacter?.nombre || "el personaje");
+  const nombre = escapeHtml(app.currentCharacter?.nombre || "el personaje");
   const aviso = document.createElement("div");
   aviso.className = "aviso-resumen";
   aviso.id = "aviso-resumen";
@@ -1463,7 +1398,7 @@ async function avisarResumenPendiente(chatId, mensajesConocidos = null) {
       if (r.necesitaActualizacion) await actualizarHistorialChat(chatId, r.historialGuardar || r.historialProcesado);
       quitarAvisoResumen();
       showToast("✅ Chat resumido: ya puedes seguir con el rol");
-      if (chatId === currentChatId) await seleccionarChat(chatId);
+      if (chatId === app.currentChatId) await seleccionarChat(chatId);
     } catch (err) {
       btn.disabled = false;
       btn.textContent = "Resumir y continuar";
@@ -1471,8 +1406,8 @@ async function avisarResumenPendiente(chatId, mensajesConocidos = null) {
     }
   });
 }
-async function procesarHistorialSiEsNecesario(historial, { forzar = false, origen = null } = {}) {
-  const chatId = origen ? origen.chatId : currentChatId;
+export async function procesarHistorialSiEsNecesario(historial, { forzar = false, origen = null } = {}) {
+  const chatId = origen ? origen.chatId : app.currentChatId;
   const { resumen: resumenActual, activos, todos } = contextoActivoHistorial(historial);
   const paraGemini = [...resumenActual ? [resumenActual] : [], ...activos];
   if (!forzar && !chatNecesitaResumen(historial)) return { historialProcesado: paraGemini, necesitaActualizacion: false };
@@ -1558,20 +1493,20 @@ async function procesarHistorialSiEsNecesario(historial, { forzar = false, orige
     throw new Error("No se pudo completar el resumen: " + err.message);
   }
 }
-function cargarInfoUsuarioLocal() {
+export function cargarInfoUsuarioLocal() {
   try {
     const cached = localStorage.getItem("sair_cached_user_info");
     if (cached) {
       const data = JSON.parse(cached);
-      if (!currentUser || data.userId !== currentUser.id) return false;
-      userRole = data.role || "user";
-      userUsername = data.username || null;
-      userDescription = data.description || "";
-      userAvatarUrl = sanitizeImageUrl(data.avatarUrl || "");
-      userBackgroundUrl = sanitizeImageUrl(data.backgroundUrl || "");
-      userAvatarPos = { x: posImagen(data.avatarPosX), y: posImagen(data.avatarPosY) };
-      userBackgroundPos = { x: posImagen(data.backgroundPosX), y: posImagen(data.backgroundPosY) };
-      userRoleName = data.roleName || null;
+      if (!app.currentUser || data.userId !== app.currentUser.id) return false;
+      app.userRole = data.role || "user";
+      app.userUsername = data.username || null;
+      app.userDescription = data.description || "";
+      app.userAvatarUrl = sanitizeImageUrl(data.avatarUrl || "");
+      app.userBackgroundUrl = sanitizeImageUrl(data.backgroundUrl || "");
+      app.userAvatarPos = { x: posImagen(data.avatarPosX), y: posImagen(data.avatarPosY) };
+      app.userBackgroundPos = { x: posImagen(data.backgroundPosX), y: posImagen(data.backgroundPosY) };
+      app.userRoleName = data.roleName || null;
       return true;
     }
   } catch (e) {
@@ -1579,82 +1514,82 @@ function cargarInfoUsuarioLocal() {
   }
   return false;
 }
-function guardarInfoUsuarioLocal() {
+export function guardarInfoUsuarioLocal() {
   try {
     localStorage.setItem("sair_cached_user_info", JSON.stringify({
-      userId: currentUser?.id || null,
-      role: userRole,
-      username: userUsername,
-      description: userDescription || "",
-      avatarUrl: userAvatarUrl || null,
-      backgroundUrl: userBackgroundUrl || null,
-      avatarPosX: userAvatarPos.x,
-      avatarPosY: userAvatarPos.y,
-      backgroundPosX: userBackgroundPos.x,
-      backgroundPosY: userBackgroundPos.y,
-      roleName: userRoleName
+      userId: app.currentUser?.id || null,
+      role: app.userRole,
+      username: app.userUsername,
+      description: app.userDescription || "",
+      avatarUrl: app.userAvatarUrl || null,
+      backgroundUrl: app.userBackgroundUrl || null,
+      avatarPosX: app.userAvatarPos.x,
+      avatarPosY: app.userAvatarPos.y,
+      backgroundPosX: app.userBackgroundPos.x,
+      backgroundPosY: app.userBackgroundPos.y,
+      roleName: app.userRoleName
     }));
   } catch (e) {
     console.warn("⚠️ Error guardando info de usuario cacheada:", e);
   }
 }
-async function cargarPerfilYRol() {
-  if (!currentUser) {
-    userRole = null;
-    userUsername = null;
+export async function cargarPerfilYRol() {
+  if (!app.currentUser) {
+    app.userRole = null;
+    app.userUsername = null;
     return;
   }
   try {
     const [rolResult, perfilResultInicial] = await Promise.all([
-      sbClient.from("roles").select("rol").eq("user_id", currentUser.id).single(),
-      sbClient.rpc("obtener_mi_perfil")
+      app.sbClient.from("roles").select("rol").eq("user_id", app.currentUser.id).single(),
+      app.sbClient.rpc("obtener_mi_perfil")
     ]);
     let perfilResult = perfilResultInicial;
     if (Array.isArray(perfilResult.data)) perfilResult = { ...perfilResult, data: perfilResult.data[0] || null };
-    userRole = rolResult.data?.rol || "user";
-    userUsername = perfilResult.data?.username || null;
-    userDescription = perfilResult.data?.descripcion || "";
-    userAvatarUrl = sanitizeImageUrl(perfilResult.data?.avatar_url || "");
-    userBackgroundUrl = sanitizeImageUrl(perfilResult.data?.fondo_url || "");
-    userAvatarPos = { x: posImagen(perfilResult.data?.avatar_pos_x), y: posImagen(perfilResult.data?.avatar_pos_y) };
-    userBackgroundPos = { x: posImagen(perfilResult.data?.fondo_pos_x), y: posImagen(perfilResult.data?.fondo_pos_y) };
-    console.log("👤 Perfil:", userUsername, "| Rol:", userRole);
+    app.userRole = rolResult.data?.rol || "user";
+    app.userUsername = perfilResult.data?.username || null;
+    app.userDescription = perfilResult.data?.descripcion || "";
+    app.userAvatarUrl = sanitizeImageUrl(perfilResult.data?.avatar_url || "");
+    app.userBackgroundUrl = sanitizeImageUrl(perfilResult.data?.fondo_url || "");
+    app.userAvatarPos = { x: posImagen(perfilResult.data?.avatar_pos_x), y: posImagen(perfilResult.data?.avatar_pos_y) };
+    app.userBackgroundPos = { x: posImagen(perfilResult.data?.fondo_pos_x), y: posImagen(perfilResult.data?.fondo_pos_y) };
+    console.log("👤 Perfil:", app.userUsername, "| Rol:", app.userRole);
     guardarInfoUsuarioLocal();
   } catch (err) {
     console.error("Error cargando perfil:", err);
-    userRole = "user";
-    userUsername = currentUser.email?.split("@")[0] || "usuario";
+    app.userRole = "user";
+    app.userUsername = app.currentUser.email?.split("@")[0] || "usuario";
   }
   actualizarUIPerfil();
 }
-async function cargarNombreRol() {
-  if (!currentUser) {
-    userRoleName = null;
+export async function cargarNombreRol() {
+  if (!app.currentUser) {
+    app.userRoleName = null;
     return;
   }
   try {
-    const { data, error } = await sbClient.from("roles_usuario").select("nombre_rol").eq("user_id", currentUser.id).single();
+    const { data, error } = await app.sbClient.from("roles_usuario").select("nombre_rol").eq("user_id", app.currentUser.id).single();
     if (error && error.code === "PGRST116") {
-      userRoleName = null;
+      app.userRoleName = null;
       return;
     }
     if (error) throw new Error(error.message);
-    userRoleName = data?.nombre_rol || null;
-    console.log("🎭 Nombre de rol:", userRoleName);
+    app.userRoleName = data?.nombre_rol || null;
+    console.log("🎭 Nombre de rol:", app.userRoleName);
     guardarInfoUsuarioLocal();
   } catch (err) {
     console.error("Error cargando nombre de rol:", err);
-    userRoleName = null;
+    app.userRoleName = null;
   }
 }
-async function guardarNombreRol(nombre) {
-  if (!currentUser) throw new Error("No hay sesión");
+export async function guardarNombreRol(nombre) {
+  if (!app.currentUser) throw new Error("No hay sesión");
   const regex = /^[a-zA-Z0-9_]{3,30}$/;
   if (!regex.test(nombre)) throw new Error("Nombre de rol inválido. Usa 3-30 caracteres: letras, números o _");
   try {
-    const { data, error } = await sbClient.from("roles_usuario").upsert({ user_id: currentUser.id, nombre_rol: nombre }, { onConflict: "user_id" }).select().single();
+    const { data, error } = await app.sbClient.from("roles_usuario").upsert({ user_id: app.currentUser.id, nombre_rol: nombre }, { onConflict: "user_id" }).select().single();
     if (error) throw new Error(error.message);
-    userRoleName = nombre;
+    app.userRoleName = nombre;
     aplicarAvataresMensajes();
     return data;
   } catch (err) {
@@ -1675,18 +1610,18 @@ function urlParaCss(u) {
   }
   return `url("${abs.replace(/["\\\r\n]/g, "")}")`;
 }
-function aplicarAvataresMensajes() {
+export function aplicarAvataresMensajes() {
   const v = document.getElementById("chat-view");
   if (!v) return;
-  const nombreTu = String(userRoleName || userUsername || "Tú").trim() || "Tú";
-  const fotoTu = sanitizeImageUrl(userAvatarUrl);
+  const nombreTu = String(app.userRoleName || app.userUsername || "Tú").trim() || "Tú";
+  const fotoTu = sanitizeImageUrl(app.userAvatarUrl);
   v.style.setProperty("--nombre-tu", textoParaCss(nombreTu));
   v.style.setProperty("--avatar-tu", urlParaCss(fotoTu));
   v.style.setProperty("--inicial-tu", textoParaCss(fotoTu ? "" : nombreTu.charAt(0).toUpperCase()));
-  v.style.setProperty("--avatar-tu-pos", `${posImagen(userAvatarPos?.x)}% ${posImagen(userAvatarPos?.y)}%`);
-  if (currentCharacter && !currentCharacter.esGrupo) {
-    const nombre = String(currentCharacter.nombre || "").trim();
-    const foto = sanitizeImageUrl(currentCharacter.avatar_url);
+  v.style.setProperty("--avatar-tu-pos", `${posImagen(app.userAvatarPos?.x)}% ${posImagen(app.userAvatarPos?.y)}%`);
+  if (app.currentCharacter && !app.currentCharacter.esGrupo) {
+    const nombre = String(app.currentCharacter.nombre || "").trim();
+    const foto = sanitizeImageUrl(app.currentCharacter.avatar_url);
     v.style.setProperty("--nombre-pj", textoParaCss(nombre));
     v.style.setProperty("--avatar-pj", urlParaCss(foto));
     v.style.setProperty("--inicial-pj", textoParaCss(foto ? "" : nombre.charAt(0).toUpperCase()));
@@ -1694,18 +1629,18 @@ function aplicarAvataresMensajes() {
     for (const p of ["--nombre-pj", "--avatar-pj", "--inicial-pj"]) v.style.removeProperty(p);
   }
 }
-function reemplazarUserEnTexto(texto) {
-  if (!userRoleName) return texto;
-  return texto.replace(/\{\{user\}\}/gi, userRoleName);
+export function reemplazarUserEnTexto(texto) {
+  if (!app.userRoleName) return texto;
+  return texto.replace(/\{\{user\}\}/gi, app.userRoleName);
 }
-async function verificarYMostrarModalRol() {
-  if (!userRoleName) {
+export async function verificarYMostrarModalRol() {
+  if (!app.userRoleName) {
     if (typeof prepararModalRol === "function") prepararModalRol();
     openModal("role-modal");
     showToast("🎭 Configura tu nombre de rol para continuar", "success");
   }
 }
-function pintarLuz(id, img) {
+export function pintarLuz(id, img) {
   const lienzo = document.getElementById(id), x = lienzo.getContext("2d");
   if (img) {
     x.imageSmoothingQuality = "high";
@@ -1729,9 +1664,9 @@ function pintarPerfilMenu(nombre, avatar, fondo) {
     const puesta = caja.querySelector("img");
     if (puesta) puesta.style.objectPosition = `${pos.x}% ${pos.y}%`;
   };
-  imagen(foto, avatar, userAvatarPos, nombre.charAt(0).toUpperCase());
+  imagen(foto, avatar, app.userAvatarPos, nombre.charAt(0).toUpperCase());
   const antes = portada.querySelector("img");
-  imagen(portada, fondo, userBackgroundPos, "");
+  imagen(portada, fondo, app.userBackgroundPos, "");
   const puesta = portada.querySelector("img");
   if (!puesta) pintarLuz("mp-luz");
   else if (puesta !== antes) {
@@ -1742,38 +1677,38 @@ function pintarPerfilMenu(nombre, avatar, fondo) {
     }, { once: true });
   }
 }
-function posImagen(v) {
+export function posImagen(v) {
   return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? 50 : Number(v);
 }
-function actualizarUIPerfil() {
-  const displayName = userUsername || currentUser?.email?.split("@")[0] || "Usuario", initial = displayName.charAt(0).toUpperCase(), safeAvatar = sanitizeImageUrl(userAvatarUrl), safeBackground = sanitizeImageUrl(userBackgroundUrl);
+export function actualizarUIPerfil() {
+  const displayName = app.userUsername || app.currentUser?.email?.split("@")[0] || "Usuario", initial = displayName.charAt(0).toUpperCase(), safeAvatar = sanitizeImageUrl(app.userAvatarUrl), safeBackground = sanitizeImageUrl(app.userBackgroundUrl);
   const badgeAvatar = document.getElementById("user-badge-avatar");
   aplicarAvataresMensajes();
   if (badgeAvatar) badgeAvatar.innerHTML = safeAvatar ? `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">` : initial;
-  if (badgeAvatar?.firstElementChild) badgeAvatar.firstElementChild.style.objectPosition = `${userAvatarPos.x}% ${userAvatarPos.y}%`;
+  if (badgeAvatar?.firstElementChild) badgeAvatar.firstElementChild.style.objectPosition = `${app.userAvatarPos.x}% ${app.userAvatarPos.y}%`;
   pintarPerfilMenu(displayName, safeAvatar, safeBackground);
   document.querySelectorAll("#user-badge-avatar img,#mp-foto img").forEach((img) => img.addEventListener("error", () => {
     if (img.parentElement) img.parentElement.textContent = initial;
   }, { once: true }));
 }
-function playErrorSound() {
+export function playErrorSound() {
   try {
     document.getElementById("error-sound").play().catch(() => {
     });
   } catch (e) {
   }
 }
-function shakeElement(el) {
+export function shakeElement(el) {
   if (!el) return;
   el.classList.remove("shake");
   void el.offsetWidth;
   el.classList.add("shake");
   setTimeout(() => el.classList.remove("shake"), 500);
 }
-function isOwner() {
-  return userRole === "owner";
+export function isOwner() {
+  return app.userRole === "owner";
 }
-async function obtenerUsernamesBatch(userIds) {
+export async function obtenerUsernamesBatch(userIds) {
   if (!userIds || userIds.length === 0) return {};
   const map = {}, idsSinCaché = userIds.filter((id) => !CACHE.usernames[id]);
   if (idsSinCaché.length === 0) {
@@ -1783,7 +1718,7 @@ async function obtenerUsernamesBatch(userIds) {
     return map;
   }
   try {
-    const { data, error } = await sbClient.rpc("obtener_usernames", { p_user_ids: idsSinCaché });
+    const { data, error } = await app.sbClient.rpc("obtener_usernames", { p_user_ids: idsSinCaché });
     if (data && !error) {
       data.forEach((p) => {
         CACHE.usernames[p.user_id] = p.username;
@@ -1810,7 +1745,6 @@ function applyTheme(theme) {
     document.documentElement.classList.remove("no-transitions");
   });
 }
-applyTheme(localStorage.getItem(CONFIG.LS.THEME) || "dark");
 function aplicarModoVisual(mode) {
   const valid = ["auto", "light", "full"].includes(mode) ? mode : "auto";
   const light = valid === "light" || valid === "auto" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
@@ -1823,8 +1757,7 @@ function aplicarModoVisual(mode) {
   const nota = document.getElementById("aj-efectos-nota");
   if (nota) nota.textContent = { auto: "Menos efectos en el celular y todos en PC.", light: "Sin animaciones, para equipos lentos o ahorrar batería.", full: "Todas las animaciones, también en el celular." }[valid];
 }
-aplicarModoVisual(localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto");
-function cambiarTextoBarra(el, texto) {
+export function cambiarTextoBarra(el, texto) {
   const antes = el.textContent, ancho = el.offsetWidth;
   el.textContent = texto;
   if (antes === texto || !ancho || !/^[^…]/.test(antes.trim()) || !animacionesCompletas()) return false;
@@ -1833,24 +1766,15 @@ function cambiarTextoBarra(el, texto) {
   el.animate([{ opacity: 0, transform: `translateY(${baja ? "-" : ""}9px)` }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
   return true;
 }
-function animacionesCompletas() {
+export function animacionesCompletas() {
   return !document.body.classList.contains("performance-light") && !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-async function animarSalida(el) {
+export async function animarSalida(el) {
   if (!el || !animacionesCompletas()) return;
   el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.9)" }], { duration: 220, easing: "ease-in", fill: "forwards" });
   await new Promise((r) => setTimeout(r, 220));
 }
-document.querySelectorAll(".display-mode-option").forEach((btn) => btn.addEventListener("click", () => {
-  aplicarModoVisual(btn.dataset.displayMode);
-  showToast(`Modo ${btn.dataset.displayMode === "auto" ? "automático" : btn.dataset.displayMode === "light" ? "ligero" : "completo"} activado`);
-}));
-if (window.matchMedia) {
-  window.matchMedia("(max-width: 700px)").addEventListener?.("change", () => {
-    if ((localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto") === "auto") aplicarModoVisual("auto");
-  });
-}
-function openModal(id) {
+export function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   el._focoPrevio = document.activeElement;
@@ -1885,7 +1809,7 @@ function cerrarDialogoSAIR(valor) {
   }
   resolver(valor);
 }
-function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", cancelar = "Cancelar", peligro = false, campo = null, tipoCampo = "text", placeholder = "" } = {}) {
+export function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", cancelar = "Cancelar", peligro = false, campo = null, tipoCampo = "text", placeholder = "" } = {}) {
   const el = document.getElementById("sair-dialogo");
   if (!el) return Promise.resolve(campo === null ? window.confirm(texto || titulo) : true);
   if (sairDialogo.resolver) cerrarDialogoSAIR(false);
@@ -1922,10 +1846,10 @@ function dialogoSAIR({ titulo = "¿Seguro?", texto = "", aceptar = "Aceptar", ca
     sairDialogo.resolver = resolve;
   });
 }
-function confirmarSAIR(titulo, texto = "", opciones = {}) {
+export function confirmarSAIR(titulo, texto = "", opciones = {}) {
   return dialogoSAIR({ ...opciones, titulo, texto });
 }
-async function mostrarEnlaceSAIR(url) {
+export async function mostrarEnlaceSAIR(url) {
   const copiar = await dialogoSAIR({ titulo: "Copia este enlace", texto: "No pudimos copiarlo solo. Cópialo desde aquí:", campo: url, aceptar: "Copiar", cancelar: "Cerrar" });
   if (!copiar) return;
   try {
@@ -1946,26 +1870,7 @@ async function mostrarEnlaceSAIR(url) {
     }
   }
 }
-document.getElementById("sair-dialogo-aceptar")?.addEventListener("click", () => cerrarDialogoSAIR(true));
-document.getElementById("sair-dialogo-cancelar")?.addEventListener("click", () => cerrarDialogoSAIR(false));
-document.getElementById("sair-dialogo")?.addEventListener("click", (e) => {
-  if (e.target.id === "sair-dialogo") cerrarDialogoSAIR(false);
-});
-window.addEventListener("keydown", (e) => {
-  if (!sairDialogo.resolver) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    e.stopPropagation();
-    cerrarDialogoSAIR(false);
-  } else if (e.key === "Tab") {
-    const focos = [document.getElementById("sair-dialogo-campo"), document.getElementById("sair-dialogo-cancelar"), document.getElementById("sair-dialogo-aceptar")].filter((b) => b && !b.hidden);
-    const i = focos.indexOf(document.activeElement);
-    e.preventDefault();
-    e.stopPropagation();
-    focos[(i + (e.shiftKey ? -1 : 1) + focos.length) % focos.length].focus();
-  }
-}, true);
-function closeModal(id) {
+export function closeModal(id) {
   if (id === "politicas-modal") {
     const modal = document.getElementById("politicas-modal");
     if (modal && modal._preventClose) return;
@@ -2004,7 +1909,7 @@ function leerFondoGuardado(clave) {
   }
 }
 function pintarFraseRol() {
-  const quien = usaCR() ? CR_MODELOS[modeloCR()] : getGeminiKey() ? "Gemini" : "", nombre = userRoleName ? `En tus historias eres <b>${escapeHtml(userRoleName)}</b>` : "Aún no tienes nombre de rol";
+  const quien = usaCR() ? CR_MODELOS[modeloCR()] : getGeminiKey() ? "Gemini" : "", nombre = app.userRoleName ? `En tus historias eres <b>${escapeHtml(app.userRoleName)}</b>` : "Aún no tienes nombre de rol";
   document.getElementById("as-rol-frase").innerHTML = quien ? `${nombre} y responde <b>${quien}</b>.` : `${nombre}. Falta elegir quién responde.`;
 }
 function pintarEscenaAjustes() {
@@ -2066,7 +1971,7 @@ function verFondoAjustes(vista) {
   pintarTiraFondos();
   pintarFondoAjustes();
 }
-function abrirAjustes() {
+export function abrirAjustes() {
   pintarFraseRol();
   openModal("settings-modal");
   verFondoAjustes("menu");
@@ -2074,6 +1979,342 @@ function abrirAjustes() {
     c.scrollTop = 0;
   });
 }
+const BG_STORAGE_KEY = "sair1_chat_bg";
+export function actualizarIndicadoresChat() {
+  const sub = document.getElementById("chat-char-sub");
+  if (!sub || !app.currentCharacter) return;
+  const intensidad = obtenerIntensidadPersonaje(app.currentCharacter);
+  const primero = app.currentCharacter.esGrupo ? `<span class="lat-dato">${miembrosGrupo().length} personajes</span>` : `<span class="lat-dato intensidad-${intensidad}" title="Intensidad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1-5 1-8z"/></svg>${{ suave: "Suave", mediana: "Mediana", maxima: "Máxima" }[intensidad]}</span>`;
+  sub.innerHTML = `${primero}<span class="lat-dato motor" title="Modelo de IA"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>${escapeHtml(etiquetaMotorChat())}</span>`;
+}
+const modelSelector = document.getElementById("gemini-model");
+const summaryModelSelector = document.getElementById("gemini-summary-model");
+export function updateApiKeyUI() {
+  const key = getGeminiKey();
+  if (modelSelector) modelSelector.value = getGeminiModel();
+  if (summaryModelSelector) summaryModelSelector.value = getSummaryModel();
+  document.getElementById("gemini-api-key").value = key || "";
+  document.getElementById("api-key-guardada").hidden = !key;
+  const tutorial = document.getElementById("api-tutorial");
+  if (tutorial) tutorial.open = !key;
+  const mayor = document.getElementById("rol-mayor-18");
+  if (mayor) mayor.checked = esMayorDe18();
+}
+export function esMayorDe18() {
+  return app.currentUser?.user_metadata?.mayor_18 === true;
+}
+export function aplicarFondoChat() {
+  const raw = localStorage.getItem(BG_STORAGE_KEY), bg = sanitizeImageUrl(raw), chatMain = document.querySelector(".chat-main"), bgImg = document.getElementById("chat-bg-img");
+  if (bg && chatMain) {
+    chatMain.classList.add("has-background");
+    if (bgImg) {
+      bgImg.src = bg;
+      bgImg.alt = "Fondo del chat";
+    }
+  } else {
+    if (chatMain) chatMain.classList.remove("has-background");
+    if (bgImg) {
+      bgImg.removeAttribute("src");
+      bgImg.alt = "";
+    }
+  }
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
+}
+const observer = new MutationObserver(() => {
+  if (document.getElementById("chat-view").classList.contains("visible")) aplicarFondoChat();
+});
+function guardarFondo(clave, valor, aplicar, aviso) {
+  try {
+    if (valor) localStorage.setItem(clave, valor);
+    else localStorage.removeItem(clave);
+  } catch {
+    showToast(ERROR_FONDO_LLENO, "error");
+    return;
+  }
+  aplicar();
+  if (aviso) showToast(aviso);
+}
+function guardarFondoChat(valor, aviso) {
+  guardarFondo(BG_STORAGE_KEY, valor, aplicarFondoChat, aviso);
+}
+function comprimirFondo(file, maxDim = 1280) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) return reject(new Error("❌ Solo se permiten imágenes"));
+    if (file.size > 5 * 1024 * 1024) return reject(new Error("❌ Imagen muy grande (máx 5MB)"));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("❌ Imagen inválida"));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("❌ Imagen inválida"));
+      img.onload = () => {
+        const ratio = Math.min(1, maxDim / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio)), canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#0c0c12";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+        if (new Blob([dataUrl]).size > 2 * 1024 * 1024) return reject(new Error("❌ La imagen sigue pesando más de 2MB tras comprimir. Prueba con otra."));
+        resolve(dataUrl);
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+const ERROR_FONDO_LLENO = "❌ No se pudo guardar: almacenamiento local lleno. Elimina el fondo actual o usa una imagen más pequeña.";
+const DASH_BG_KEY = "sair1_dash_bg";
+function aplicarFondoMenu() {
+  const dash = document.getElementById("dashboard"), img = document.getElementById("dash-fondo-img");
+  if (!dash || !img) return;
+  let bg = null;
+  try {
+    bg = sanitizeImageUrl(localStorage.getItem(DASH_BG_KEY));
+  } catch {
+  }
+  dash.classList.toggle("con-fondo", !!bg);
+  if (bg) img.src = bg;
+  else img.removeAttribute("src");
+  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
+}
+function guardarFondoMenu(valor, aviso) {
+  guardarFondo(DASH_BG_KEY, valor, aplicarFondoMenu, aviso);
+}
+function cerrarVistaFondo() {
+  const el = document.getElementById("fondo-vista");
+  if (!el) return;
+  el.classList.remove("visible");
+  document.removeEventListener("keydown", teclaVistaFondo);
+  setTimeout(() => el.remove(), 200);
+  el._foco?.focus?.({ preventScroll: true });
+}
+function teclaVistaFondo(e) {
+  if (e.key === "Escape") cerrarVistaFondo();
+}
+function abrirVistaFondo() {
+  let bg = null;
+  try {
+    bg = sanitizeImageUrl(localStorage.getItem(BG_STORAGE_KEY));
+  } catch {
+  }
+  if (!bg) {
+    showToast("Todavía no tienes fondo del chat. Toca «Subir» para poner uno");
+    return;
+  }
+  document.getElementById("fondo-vista")?.remove();
+  const el = document.createElement("div");
+  el.id = "fondo-vista";
+  el.className = "fondo-vista";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-label", "Tu fondo del chat");
+  el.innerHTML = `<div class="fondo-vista-caja"><div class="fondo-vista-marco"><img alt="Tu fondo del chat"><div class="fondo-vista-burbujas" aria-hidden="true"><span class="fondo-vista-burbuja ia"><em>Te mira y sonríe.</em> Así se ve tu chat.</span><span class="fondo-vista-burbuja tu">¡Me gusta!</span></div></div><div class="fondo-vista-acciones"><button type="button" class="btn btn-ghost btn-small" data-fondo="cambiar">Cambiar imagen</button><button type="button" class="btn btn-primary btn-small" data-fondo="cerrar">Cerrar</button></div></div>`;
+  el.querySelector("img").src = bg;
+  el._foco = document.activeElement;
+  el.addEventListener("click", (e) => {
+    const accion = e.target.closest("[data-fondo]")?.dataset.fondo;
+    if (accion === "cambiar") {
+      cerrarVistaFondo();
+      document.getElementById("chat-bg-file").click();
+    } else if (accion === "cerrar" || e.target === el) cerrarVistaFondo();
+  });
+  document.body.appendChild(el);
+  document.addEventListener("keydown", teclaVistaFondo);
+  requestAnimationFrame(() => {
+    el.classList.add("visible");
+    el.querySelector('[data-fondo="cerrar"]').focus({ preventScroll: true });
+  });
+}
+const bgImgEl = document.getElementById("chat-bg-img");
+let avatarData = { original: null };
+let avatarModificado = false;
+const avatarContainer = document.getElementById("avatar-preview-container"), avatarPreview = document.getElementById("avatar-preview");
+function mostrarAvatarPersonaje(url) {
+  const safe = sanitizeImageUrl(url);
+  avatarData.original = safe || null;
+  if (safe) avatarPreview.src = safe;
+  else avatarPreview.removeAttribute("src");
+  avatarContainer.classList.toggle("has-image", !!safe);
+  actualizarVistaPersonaje();
+}
+async function elegirAvatarPersonaje() {
+  const ruta = await elegirDeBiblioteca("personaje", avatarData.original);
+  if (!ruta) return;
+  avatarModificado = true;
+  avatarContainer.classList.remove("asienta");
+  mostrarAvatarPersonaje(ruta);
+  void avatarContainer.offsetWidth;
+  avatarContainer.classList.add("asienta");
+}
+export function procesarAvatar() {
+  if (!avatarModificado) return Promise.resolve(void 0);
+  return Promise.resolve(esImagenBiblioteca(avatarData.original) ? avatarData.original : null);
+}
+export function setAvatarForEdit(avatarUrl) {
+  mostrarAvatarPersonaje(avatarUrl);
+  avatarModificado = false;
+}
+export function actualizarAvatarEnUI(personaje) {
+  if (!personaje) return;
+  const safeAvatar = sanitizeImageUrl(personaje.avatar_url);
+  if (app.currentCharacter && app.currentCharacter.id === personaje.id) {
+    app.currentCharacter = { ...app.currentCharacter, ...personaje };
+    const avatarEl = document.getElementById("chat-char-avatar");
+    if (avatarEl) {
+      if (safeAvatar) avatarEl.innerHTML = `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">`;
+      else avatarEl.textContent = personaje.nombre.charAt(0).toUpperCase();
+    }
+    const mAv = document.getElementById("chat-mobile-avatar");
+    if (mAv && avatarEl) mAv.innerHTML = avatarEl.innerHTML;
+  }
+}
+export function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, themeColor, intensidad }) {
+  const LIMITS = { nombre: 60, personalidad: 3e3, escenario: 2e3, ejemplos: 4e3 };
+  if (nombre && nombre.length > LIMITS.nombre) throw new Error(`Nombre demasiado largo (máx. ${LIMITS.nombre})`);
+  if (personalidad && personalidad.length > LIMITS.personalidad) throw new Error(`Personalidad demasiado larga (máx. ${LIMITS.personalidad})`);
+  if (escenario && escenario.length > LIMITS.escenario) throw new Error(`Escenario demasiado largo (máx. ${LIMITS.escenario})`);
+  if (ejemplos && ejemplos.length > LIMITS.ejemplos) throw new Error(`Ejemplos demasiado largos (máx. ${LIMITS.ejemplos})`);
+  const partes = [];
+  partes.push(`[Sistema de Roleplay]`);
+  partes.push(`Interpretarás al personaje "${nombre}" de forma inmersiva y consistente.`);
+  partes.push(``);
+  partes.push(`REGLAS ESTRICTAS DE FORMATO:`);
+  partes.push(`- Usa *asteriscos* para acciones, pensamientos, expresiones y entorno.`);
+  partes.push(`- Escribe el diálogo normal sin comillas.`);
+  partes.push(`- NUNCA rompas el personaje. NUNCA hables como IA.`);
+  partes.push(`- Habla como ${nombre}: sus diálogos van en primera persona. Narra las acciones entre asteriscos en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si aparecen otros personajes en la escena, dales voz también.`);
+  partes.push(`- Describe acciones y gestos con el detalle justo, sin alargar la respuesta.`);
+  partes.push(``);
+  if (personalidad?.trim()) {
+    partes.push(`[Personalidad de ${nombre}]`);
+    partes.push(personalidad.trim());
+    partes.push(``);
+  }
+  if (escenario?.trim()) {
+    partes.push(`[Escenario]`);
+    partes.push(escenario.trim());
+    partes.push(``);
+  }
+  if (ejemplos?.trim()) {
+    partes.push(`[Ejemplos de diálogo - imita este estilo]`);
+    partes.push(ejemplos.trim());
+    partes.push(``);
+  }
+  if (themeColor) {
+    partes.push(`[ConfiguracionTema]`);
+    partes.push(colorHexValido(themeColor));
+    partes.push(``);
+  }
+  if (intensidad) {
+    partes.push(`[ConfiguracionIntensidad]`);
+    partes.push(intensidad);
+    partes.push(``);
+  }
+  partes.push(`[Final] Mantén siempre el rol de ${nombre}.`);
+  return partes.join("\n");
+}
+export { CONFIG, SAIR_RECUPERACION, CHAT_LIMITE, COLS_MENSAJE_VARIANTES, MAX_VARIANTES, MAX_CONTINUACIONES_AUTO, LIMITE_CARACTERES_AUTO, PREFIJO_BUFFER_CONTINUACION, INSTRUCCION_SEGUIR, INSTRUCCION_CONTINUACION, respuestasIncompletas, AURA_COLORS, CACHE, LOADING, ICONOS, SISTEMA_NEUTRO, RECAP_PROMPT_SISTEMA, RECAP_INSTRUCCION, avatarData, avatarContainer };
+export function iniciar() {
+if (window.supabase?.createClient) {
+  app.sbClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage
+    }
+  });
+  console.log("✅ Supabase client creado al inicio");
+}
+document.addEventListener("visibilitychange", () => {
+  if (actualizacionPendiente && document.visibilityState === "visible") {
+    actualizacionPendiente = false;
+    aplicarActualizacionNueva();
+  }
+});
+registrarServiceWorker();
+document.addEventListener("click", (e) => {
+  const b = e.target?.closest?.("[data-sair-accion]");
+  if (!b) return;
+  const accion = b.dataset.sairAccion;
+  if (accion === "reintentar-comunidad") cargarComunidad(true);
+  else if (accion === "reintentar-anuncios") renderAnuncios();
+  else if (accion === "reintentar-personajes") renderCharacters();
+  else if (accion === "nuevo-personaje") document.getElementById("btn-nuevo-personaje")?.click();
+  else if (accion === "abrir-politicas") abrirPoliticas(b.dataset.politica === "terminos" ? "terminos" : "privacidad");
+});
+window.sairDiagnostico = function() {
+  console.log("🛡️ Diagnóstico de bloqueos de Gemini:", diagnosticoGemini);
+  return diagnosticoGemini.slice();
+};
+document.getElementById("contexto-medidor")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const pop = document.getElementById("contexto-popover");
+  const abrir = pop.hidden;
+  pop.hidden = !abrir;
+  e.currentTarget.setAttribute("aria-expanded", String(abrir));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || document.getElementById("contexto-popover")?.hidden !== false) return;
+  cerrarPopoverContexto();
+  document.getElementById("contexto-medidor").focus({ preventScroll: true });
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.(".contexto-zona")) cerrarPopoverContexto();
+});
+document.getElementById("contexto-resumir")?.addEventListener("click", async (e) => {
+  const chatId = app.currentChatId;
+  if (!chatId) return;
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = "Resumiendo…";
+  try {
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    const r = await procesarHistorialSiEsNecesario(mensajes, { forzar: true });
+    if (r.necesitaActualizacion) {
+      await actualizarHistorialChat(chatId, r.historialGuardar || r.historialProcesado);
+      showToast("✅ Chat resumido");
+      if (chatId === app.currentChatId) await seleccionarChat(chatId);
+    } else showToast("Aún no hay suficiente historia antigua para resumir");
+    cerrarPopoverContexto();
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Resumir ahora";
+  }
+});
+applyTheme(localStorage.getItem(CONFIG.LS.THEME) || "dark");
+aplicarModoVisual(localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto");
+document.querySelectorAll(".display-mode-option").forEach((btn) => btn.addEventListener("click", () => {
+  aplicarModoVisual(btn.dataset.displayMode);
+  showToast(`Modo ${btn.dataset.displayMode === "auto" ? "automático" : btn.dataset.displayMode === "light" ? "ligero" : "completo"} activado`);
+}));
+if (window.matchMedia) {
+  window.matchMedia("(max-width: 700px)").addEventListener?.("change", () => {
+    if ((localStorage.getItem(CONFIG.LS.DISPLAY_MODE) || "auto") === "auto") aplicarModoVisual("auto");
+  });
+}
+document.getElementById("sair-dialogo-aceptar")?.addEventListener("click", () => cerrarDialogoSAIR(true));
+document.getElementById("sair-dialogo-cancelar")?.addEventListener("click", () => cerrarDialogoSAIR(false));
+document.getElementById("sair-dialogo")?.addEventListener("click", (e) => {
+  if (e.target.id === "sair-dialogo") cerrarDialogoSAIR(false);
+});
+window.addEventListener("keydown", (e) => {
+  if (!sairDialogo.resolver) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    cerrarDialogoSAIR(false);
+  } else if (e.key === "Tab") {
+    const focos = [document.getElementById("sair-dialogo-campo"), document.getElementById("sair-dialogo-cancelar"), document.getElementById("sair-dialogo-aceptar")].filter((b) => b && !b.hidden);
+    const i = focos.indexOf(document.activeElement);
+    e.preventDefault();
+    e.stopPropagation();
+    focos[(i + (e.shiftKey ? -1 : 1) + focos.length) % focos.length].focus();
+  }
+}, true);
 document.getElementById("as-fondo").addEventListener("load", (e) => pintarLuz("as-luz", e.target));
 document.getElementById("as-tab").addEventListener("click", (e) => {
   const vista = e.target.closest("[data-fondo-de]")?.dataset.fondoDe;
@@ -2167,15 +2408,6 @@ document.getElementById("clear-api-key").addEventListener("click", async () => {
     showToast("API Key y modelos eliminados");
   }
 });
-const BG_STORAGE_KEY = "sair1_chat_bg";
-function actualizarIndicadoresChat() {
-  const sub = document.getElementById("chat-char-sub");
-  if (!sub || !currentCharacter) return;
-  const intensidad = obtenerIntensidadPersonaje(currentCharacter);
-  const primero = currentCharacter.esGrupo ? `<span class="lat-dato">${miembrosGrupo().length} personajes</span>` : `<span class="lat-dato intensidad-${intensidad}" title="Intensidad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1-5 1-8z"/></svg>${{ suave: "Suave", mediana: "Mediana", maxima: "Máxima" }[intensidad]}</span>`;
-  sub.innerHTML = `${primero}<span class="lat-dato motor" title="Modelo de IA"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>${escapeHtml(etiquetaMotorChat())}</span>`;
-}
-const modelSelector = document.getElementById("gemini-model");
 if (modelSelector) {
   modelSelector.value = getGeminiModel();
   modelSelector.addEventListener("change", () => {
@@ -2184,7 +2416,6 @@ if (modelSelector) {
     showToast(`✅ Modelo seleccionado: ${modelSelector.options[modelSelector.selectedIndex].text}`);
   });
 }
-const summaryModelSelector = document.getElementById("gemini-summary-model");
 if (summaryModelSelector) {
   summaryModelSelector.value = getSummaryModel();
   summaryModelSelector.addEventListener("change", () => {
@@ -2192,23 +2423,9 @@ if (summaryModelSelector) {
     showToast(`✅ Modelo de resúmenes: ${etiquetaModelo(safe)}`);
   });
 }
-function updateApiKeyUI() {
-  const key = getGeminiKey();
-  if (modelSelector) modelSelector.value = getGeminiModel();
-  if (summaryModelSelector) summaryModelSelector.value = getSummaryModel();
-  document.getElementById("gemini-api-key").value = key || "";
-  document.getElementById("api-key-guardada").hidden = !key;
-  const tutorial = document.getElementById("api-tutorial");
-  if (tutorial) tutorial.open = !key;
-  const mayor = document.getElementById("rol-mayor-18");
-  if (mayor) mayor.checked = esMayorDe18();
-}
-function esMayorDe18() {
-  return currentUser?.user_metadata?.mayor_18 === true;
-}
 document.getElementById("rol-mayor-18")?.addEventListener("change", async (e) => {
   const caja = e.target, valor = caja.checked;
-  if (!currentUser || !sbClient) {
+  if (!app.currentUser || !app.sbClient) {
     caja.checked = !valor;
     return;
   }
@@ -2218,9 +2435,9 @@ document.getElementById("rol-mayor-18")?.addEventListener("change", async (e) =>
   }
   caja.disabled = true;
   try {
-    const { data, error } = await sbClient.auth.updateUser({ data: { mayor_18: valor } });
+    const { data, error } = await app.sbClient.auth.updateUser({ data: { mayor_18: valor } });
     if (error) throw error;
-    if (data?.user) currentUser = data.user;
+    if (data?.user) app.currentUser = data.user;
     showToast(valor ? "✅ Confirmaste que tienes 18 años o más" : "Contenido para adultos desactivado");
   } catch {
     caja.checked = !valor;
@@ -2229,68 +2446,7 @@ document.getElementById("rol-mayor-18")?.addEventListener("change", async (e) =>
     caja.disabled = false;
   }
 });
-function aplicarFondoChat() {
-  const raw = localStorage.getItem(BG_STORAGE_KEY), bg = sanitizeImageUrl(raw), chatMain = document.querySelector(".chat-main"), bgImg = document.getElementById("chat-bg-img");
-  if (bg && chatMain) {
-    chatMain.classList.add("has-background");
-    if (bgImg) {
-      bgImg.src = bg;
-      bgImg.alt = "Fondo del chat";
-    }
-  } else {
-    if (chatMain) chatMain.classList.remove("has-background");
-    if (bgImg) {
-      bgImg.removeAttribute("src");
-      bgImg.alt = "";
-    }
-  }
-  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
-}
-const observer = new MutationObserver(() => {
-  if (document.getElementById("chat-view").classList.contains("visible")) aplicarFondoChat();
-});
 observer.observe(document.getElementById("chat-view"), { attributes: true, attributeFilter: ["class"] });
-function guardarFondo(clave, valor, aplicar, aviso) {
-  try {
-    if (valor) localStorage.setItem(clave, valor);
-    else localStorage.removeItem(clave);
-  } catch {
-    showToast(ERROR_FONDO_LLENO, "error");
-    return;
-  }
-  aplicar();
-  if (aviso) showToast(aviso);
-}
-function guardarFondoChat(valor, aviso) {
-  guardarFondo(BG_STORAGE_KEY, valor, aplicarFondoChat, aviso);
-}
-function comprimirFondo(file, maxDim = 1280) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith("image/")) return reject(new Error("❌ Solo se permiten imágenes"));
-    if (file.size > 5 * 1024 * 1024) return reject(new Error("❌ Imagen muy grande (máx 5MB)"));
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("❌ Imagen inválida"));
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("❌ Imagen inválida"));
-      img.onload = () => {
-        const ratio = Math.min(1, maxDim / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio)), canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#0c0c12";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-        if (new Blob([dataUrl]).size > 2 * 1024 * 1024) return reject(new Error("❌ La imagen sigue pesando más de 2MB tras comprimir. Prueba con otra."));
-        resolve(dataUrl);
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-const ERROR_FONDO_LLENO = "❌ No se pudo guardar: almacenamiento local lleno. Elimina el fondo actual o usa una imagen más pequeña.";
 for (const [id, vista, lado, aviso] of [["dash-bg-file", "menu", 1600, "✅ Fondo del menú aplicado"], ["chat-bg-file", "chat", 1280, "✅ Fondo del chat aplicado"]]) {
   document.getElementById(id).addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -2303,23 +2459,6 @@ for (const [id, vista, lado, aviso] of [["dash-bg-file", "menu", 1600, "✅ Fond
     }
   });
 }
-const DASH_BG_KEY = "sair1_dash_bg";
-function aplicarFondoMenu() {
-  const dash = document.getElementById("dashboard"), img = document.getElementById("dash-fondo-img");
-  if (!dash || !img) return;
-  let bg = null;
-  try {
-    bg = sanitizeImageUrl(localStorage.getItem(DASH_BG_KEY));
-  } catch {
-  }
-  dash.classList.toggle("con-fondo", !!bg);
-  if (bg) img.src = bg;
-  else img.removeAttribute("src");
-  if (document.getElementById("settings-modal").classList.contains("visible")) pintarFondoAjustes();
-}
-function guardarFondoMenu(valor, aviso) {
-  guardarFondo(DASH_BG_KEY, valor, aplicarFondoMenu, aviso);
-}
 document.getElementById("dash-fondo-img")?.addEventListener("error", () => {
   let guardado = null;
   try {
@@ -2331,54 +2470,8 @@ document.getElementById("dash-fondo-img")?.addEventListener("error", () => {
   showToast("❌ El fondo del menú no se pudo cargar y fue eliminado", "error");
 });
 aplicarFondoMenu();
-function cerrarVistaFondo() {
-  const el = document.getElementById("fondo-vista");
-  if (!el) return;
-  el.classList.remove("visible");
-  document.removeEventListener("keydown", teclaVistaFondo);
-  setTimeout(() => el.remove(), 200);
-  el._foco?.focus?.({ preventScroll: true });
-}
-function teclaVistaFondo(e) {
-  if (e.key === "Escape") cerrarVistaFondo();
-}
-function abrirVistaFondo() {
-  let bg = null;
-  try {
-    bg = sanitizeImageUrl(localStorage.getItem(BG_STORAGE_KEY));
-  } catch {
-  }
-  if (!bg) {
-    showToast("Todavía no tienes fondo del chat. Toca «Subir» para poner uno");
-    return;
-  }
-  document.getElementById("fondo-vista")?.remove();
-  const el = document.createElement("div");
-  el.id = "fondo-vista";
-  el.className = "fondo-vista";
-  el.setAttribute("role", "dialog");
-  el.setAttribute("aria-modal", "true");
-  el.setAttribute("aria-label", "Tu fondo del chat");
-  el.innerHTML = `<div class="fondo-vista-caja"><div class="fondo-vista-marco"><img alt="Tu fondo del chat"><div class="fondo-vista-burbujas" aria-hidden="true"><span class="fondo-vista-burbuja ia"><em>Te mira y sonríe.</em> Así se ve tu chat.</span><span class="fondo-vista-burbuja tu">¡Me gusta!</span></div></div><div class="fondo-vista-acciones"><button type="button" class="btn btn-ghost btn-small" data-fondo="cambiar">Cambiar imagen</button><button type="button" class="btn btn-primary btn-small" data-fondo="cerrar">Cerrar</button></div></div>`;
-  el.querySelector("img").src = bg;
-  el._foco = document.activeElement;
-  el.addEventListener("click", (e) => {
-    const accion = e.target.closest("[data-fondo]")?.dataset.fondo;
-    if (accion === "cambiar") {
-      cerrarVistaFondo();
-      document.getElementById("chat-bg-file").click();
-    } else if (accion === "cerrar" || e.target === el) cerrarVistaFondo();
-  });
-  document.body.appendChild(el);
-  document.addEventListener("keydown", teclaVistaFondo);
-  requestAnimationFrame(() => {
-    el.classList.add("visible");
-    el.querySelector('[data-fondo="cerrar"]').focus({ preventScroll: true });
-  });
-}
 document.getElementById("btn-bg-preview")?.addEventListener("click", abrirVistaFondo);
 aplicarFondoChat();
-const bgImgEl = document.getElementById("chat-bg-img");
 if (bgImgEl) bgImgEl.addEventListener("error", () => {
   if (localStorage.getItem(BG_STORAGE_KEY)) {
     localStorage.removeItem(BG_STORAGE_KEY);
@@ -2386,26 +2479,6 @@ if (bgImgEl) bgImgEl.addEventListener("error", () => {
     showToast("❌ El fondo guardado no se pudo cargar y fue eliminado", "error");
   }
 });
-let avatarData = { original: null };
-let avatarModificado = false;
-const avatarContainer = document.getElementById("avatar-preview-container"), avatarPreview = document.getElementById("avatar-preview");
-function mostrarAvatarPersonaje(url) {
-  const safe = sanitizeImageUrl(url);
-  avatarData.original = safe || null;
-  if (safe) avatarPreview.src = safe;
-  else avatarPreview.removeAttribute("src");
-  avatarContainer.classList.toggle("has-image", !!safe);
-  actualizarVistaPersonaje();
-}
-async function elegirAvatarPersonaje() {
-  const ruta = await elegirDeBiblioteca("personaje", avatarData.original);
-  if (!ruta) return;
-  avatarModificado = true;
-  avatarContainer.classList.remove("asienta");
-  mostrarAvatarPersonaje(ruta);
-  void avatarContainer.offsetWidth;
-  avatarContainer.classList.add("asienta");
-}
 avatarContainer.addEventListener("click", elegirAvatarPersonaje);
 avatarContainer.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
@@ -2416,73 +2489,6 @@ document.getElementById("avatar-remove").addEventListener("click", () => {
   avatarModificado = true;
   mostrarAvatarPersonaje(null);
 });
-function procesarAvatar() {
-  if (!avatarModificado) return Promise.resolve(void 0);
-  return Promise.resolve(esImagenBiblioteca(avatarData.original) ? avatarData.original : null);
-}
-function setAvatarForEdit(avatarUrl) {
-  mostrarAvatarPersonaje(avatarUrl);
-  avatarModificado = false;
-}
-function actualizarAvatarEnUI(personaje) {
-  if (!personaje) return;
-  const safeAvatar = sanitizeImageUrl(personaje.avatar_url);
-  if (currentCharacter && currentCharacter.id === personaje.id) {
-    currentCharacter = { ...currentCharacter, ...personaje };
-    const avatarEl = document.getElementById("chat-char-avatar");
-    if (avatarEl) {
-      if (safeAvatar) avatarEl.innerHTML = `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">`;
-      else avatarEl.textContent = personaje.nombre.charAt(0).toUpperCase();
-    }
-    const mAv = document.getElementById("chat-mobile-avatar");
-    if (mAv && avatarEl) mAv.innerHTML = avatarEl.innerHTML;
-  }
-}
-function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, themeColor, intensidad }) {
-  const LIMITS = { nombre: 60, personalidad: 3e3, escenario: 2e3, ejemplos: 4e3 };
-  if (nombre && nombre.length > LIMITS.nombre) throw new Error(`Nombre demasiado largo (máx. ${LIMITS.nombre})`);
-  if (personalidad && personalidad.length > LIMITS.personalidad) throw new Error(`Personalidad demasiado larga (máx. ${LIMITS.personalidad})`);
-  if (escenario && escenario.length > LIMITS.escenario) throw new Error(`Escenario demasiado largo (máx. ${LIMITS.escenario})`);
-  if (ejemplos && ejemplos.length > LIMITS.ejemplos) throw new Error(`Ejemplos demasiado largos (máx. ${LIMITS.ejemplos})`);
-  const partes = [];
-  partes.push(`[Sistema de Roleplay]`);
-  partes.push(`Interpretarás al personaje "${nombre}" de forma inmersiva y consistente.`);
-  partes.push(``);
-  partes.push(`REGLAS ESTRICTAS DE FORMATO:`);
-  partes.push(`- Usa *asteriscos* para acciones, pensamientos, expresiones y entorno.`);
-  partes.push(`- Escribe el diálogo normal sin comillas.`);
-  partes.push(`- NUNCA rompas el personaje. NUNCA hables como IA.`);
-  partes.push(`- Habla como ${nombre}: sus diálogos van en primera persona. Narra las acciones entre asteriscos en la misma persona gramatical que usa el saludo inicial y no la cambies a mitad del chat. Si aparecen otros personajes en la escena, dales voz también.`);
-  partes.push(`- Describe acciones y gestos con el detalle justo, sin alargar la respuesta.`);
-  partes.push(``);
-  if (personalidad?.trim()) {
-    partes.push(`[Personalidad de ${nombre}]`);
-    partes.push(personalidad.trim());
-    partes.push(``);
-  }
-  if (escenario?.trim()) {
-    partes.push(`[Escenario]`);
-    partes.push(escenario.trim());
-    partes.push(``);
-  }
-  if (ejemplos?.trim()) {
-    partes.push(`[Ejemplos de diálogo - imita este estilo]`);
-    partes.push(ejemplos.trim());
-    partes.push(``);
-  }
-  if (themeColor) {
-    partes.push(`[ConfiguracionTema]`);
-    partes.push(colorHexValido(themeColor));
-    partes.push(``);
-  }
-  if (intensidad) {
-    partes.push(`[ConfiguracionIntensidad]`);
-    partes.push(intensidad);
-    partes.push(``);
-  }
-  partes.push(`[Final] Mantén siempre el rol de ${nombre}.`);
-  return partes.join("\n");
-}
 (function protegerConsolaSAIR() {
   const host = location.hostname;
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || host.endsWith(".localhost")) return;
@@ -2503,3 +2509,4 @@ function construirSystemPrompt({ nombre, personalidad, escenario, ejemplos, them
 for (const tipo of ["error", "load"]) document.addEventListener(tipo, (e) => {
   if (e.target instanceof HTMLImageElement) e.target.classList.toggle("img-rota", tipo === "error");
 }, true);
+}

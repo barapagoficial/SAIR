@@ -1,7 +1,8 @@
+import { closeModal, escapeHtml, isOwner, openModal } from "./nucleo.js";
 const BIBLIOTECA = {
-  fotos: ["ritsu-anime-girl-pfp.webp", "anime-girl.webp", "naoya-zenin-manga.webp", "lonely-girl-animated.gif", "pink-anime.webp", "gtavi.webp", "frieren.webp", "red-talking.gif", "gothic-bat-girl.webp", "pink-anime-girl.webp", "anime-girl-2.webp", "fern.webp", "purple-anime.webp", "anime-girl-3.webp", "tuff.webp", "anime-pfp.webp", "stark.webp", "bel.webp", "asako-natsume.webp", "hood-anime-boy-hoodie-10-10.webp", "bill-cipher-animated-pfp.gif", "anime-girl-animated.gif", "anime-guys.webp", "anime-girl-cool-pfp.webp", "yoru-red-pfp.webp", "anime-guys-2.webp", "frieren-2.webp", "anime-guys-user-icon.webp"],
-  banners: ["musashi-katana-black.webp", "hunter-x-hunter.webp", "citrus.webp", "jjk.webp", "hanekawa-hasumi.webp", "banner.webp", "black-rock-shooter.gif", "pink-white-sakura.webp", "mylove.webp", "animegif.gif", "takemyhand.webp", "moon.webp"],
-  owner: ["foto-bruh.webp", "foto-lo-que-sea-esto-xd.webp", "banner-dark-black.gif", "banner-l.gif"]
+  fotos: ["ritsu-anime-girl-pfp.webp", "anime-girl.webp", "naoya-zenin-manga.webp", "lonely-girl-animated.webp", "pink-anime.webp", "gtavi.webp", "frieren.webp", "red-talking.webp", "gothic-bat-girl.webp", "pink-anime-girl.webp", "anime-girl-2.webp", "fern.webp", "purple-anime.webp", "anime-girl-3.webp", "tuff.webp", "anime-pfp.webp", "stark.webp", "bel.webp", "asako-natsume.webp", "hood-anime-boy-hoodie-10-10.webp", "bill-cipher-animated-pfp.webp", "anime-girl-animated.webp", "anime-guys.webp", "anime-girl-cool-pfp.webp", "yoru-red-pfp.webp", "anime-guys-2.webp", "frieren-2.webp", "anime-guys-user-icon.webp"],
+  banners: ["musashi-katana-black.webp", "hunter-x-hunter.webp", "citrus.webp", "jjk.webp", "hanekawa-hasumi.webp", "banner.webp", "black-rock-shooter.webp", "pink-white-sakura.webp", "mylove.webp", "animegif.webp", "takemyhand.webp", "moon.webp"],
+  owner: ["foto-bruh.webp", "foto-lo-que-sea-esto-xd.webp", "banner-dark-black.webp", "banner-l.webp"]
 };
 const BIBLIOTECA_TIPOS = {
   avatar: { titulo: "Elige tu foto de perfil", carpeta: "fotos", owner: "foto-", forma: "circulo" },
@@ -9,13 +10,13 @@ const BIBLIOTECA_TIPOS = {
 };
 const BIBLIOTECA_RUTA = /^biblioteca\/(fotos|perfiles|banners|personajes|owner)\/[a-z0-9-]+\.(webp|gif|png|jpg)$/;
 const bibliotecaEstado = { resolver: null };
-function esImagenBiblioteca(url) {
+export function esImagenBiblioteca(url) {
   return typeof url === "string" && BIBLIOTECA_RUTA.test(url);
 }
-function mensajeErrorImagen(mensaje) {
+export function mensajeErrorImagen(mensaje) {
   return /IMAGEN_NO_PERMITIDA/.test(mensaje || "") ? "Esa imagen no está permitida: elige una de la biblioteca de SAIR" : mensaje;
 }
-function rutasBiblioteca(carpeta, filtro = "") {
+export function rutasBiblioteca(carpeta, filtro = "") {
   return (BIBLIOTECA[carpeta] || []).filter((f) => f.startsWith(filtro)).map((f) => `biblioteca/${carpeta}/${f}`);
 }
 function crearModalBiblioteca() {
@@ -48,7 +49,7 @@ function htmlGrupoBiblioteca(titulo, rutas, actual, forma, especial) {
   }).join("");
   return `<section class="biblioteca-grupo${especial ? " especial" : ""}"><h3 class="biblioteca-grupo-titulo">${titulo}</h3><div class="biblioteca-grid forma-${forma}">${opciones}</div></section>`;
 }
-function elegirDeBiblioteca(tipo, actual = null) {
+export function elegirDeBiblioteca(tipo, actual = null) {
   const cfg = BIBLIOTECA_TIPOS[tipo];
   if (!cfg) return Promise.resolve(null);
   if (bibliotecaEstado.resolver) cerrarBiblioteca(null);
@@ -69,9 +70,11 @@ function cerrarBiblioteca(valor) {
   closeModal("biblioteca-modal");
   if (resolver) resolver(valor || null);
 }
+export function iniciar() {
 window.addEventListener("keydown", (e) => {
   if (!bibliotecaEstado.resolver || e.key !== "Escape") return;
   e.preventDefault();
   e.stopPropagation();
   cerrarBiblioteca(null);
 }, true);
+}

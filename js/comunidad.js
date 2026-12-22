@@ -1,3 +1,16 @@
+import { ETIQUETAS_PERSONAJE, actualizarDisponibilidadEtiquetas, actualizarHistorialChat, actualizarPersonaje, alternarLike, cargarHistorialChat, cargarHistorialCompleto, cargarMisLikes, colorAuraDe, compartirPersonaje, consultarConExtras, crearAnuncio, crearNuevoChat, crearPersonaje, editarTituloChat, eliminarAnuncio, etiquetasSeleccionadas, extrasPersonajeEnNube, fetchWithRetry, latinizarTexto, likesEnNube, listarAnuncios, listarChats, marcarEtiquetasEditor, misLikes, normalizarEtiquetas, obtenerPersonaje, pideEspanolDeEspana, reemplazarHistorialNormalizado, renderCharacters, renderCharactersGrid, tituloChat, vistaPreviaChat } from "./personajes.js";
+import { ICONO_ALTAVOZ, actualizarIndicadorUso, anotarUsoUnico, cargarLorebook, detenerDictado, detenerLectura, guardarBorradorAhora, guardarBorradorDe, normalizarParaBuscar, restaurarBorrador, vozDisponible } from "./extras.js";
+import { CR_COSTOS, CR_MODELOS, abrirAjustesRol, exigirIA, modeloCR, peticionCRTexto, renderTiendaCR, usaCR } from "./creditos.js";
+import { app } from "./estado.js";
+import { AURA_COLORS, CACHE, CHAT_LIMITE, ICONOS, LOADING, abrirAjustes, actualizarAvatarEnUI, actualizarIndicadoresChat, animacionesCompletas, animarSalida, aplicarAvataresMensajes, aplicarFondoChat, avatarContainer, avatarData, avisarResumenPendiente, closeModal, colorHexValido, confirmarSAIR, ejecutarConRefresh, escapeHtml, formatDate, geminiHeaders, geminiUrl, getGeminiKey, getSafetySettings, getSummaryModel, hexToRgba, isCacheValid, isOwner, lightenColor, normalizarIntensidad, obtenerUsernamesBatch, openModal, pintarMedidorContexto, posImagen, quitarAvisoResumen, razonAvisoNormas, renderMarkdown, renderTextoUsuario, sanitizeImageUrl, sanitizeThemeColor, scrollChatToBottom, setAvatarForEdit, showToast, verificarYMostrarModalRol } from "./nucleo.js";
+import { abrirChatGrupo, autorMensajeGrupo, cargarMentesGrupo, gruposCache, htmlBurbujaGrupo, htmlMosaicoGrupo, renderGrupos, salirModoGrupo, tarjetaInicioGrupo, textoListaNombres } from "./grupos.js";
+import { aplicarAvisoRespuestaIncompleta, cargarChangelogSAIR, cargarNotasRol, changelogSAIR, cuerpoVersionNovedad, fechaNovedad, guardarNotasRol, heredarNotasRol, obtenerNotasRolActual } from "./herramientas.js";
+import { guardarDiario, normalizarDiario, obtenerDiarioActual, prepararDiarioLocal } from "./diario.js";
+import { pintarIndiceHistoria } from "./historia.js";
+import { ESCENAS_PORTADA } from "./arranque.js";
+import { guardarModoChat, leerModoChat, pintarModoChat } from "./modos.js";
+import { ICONO_PAPELERA, abrirPapelera, cargarPapelera, eliminarChat, pintarEntradaPapelera } from "./papelera.js";
+import { actualizarEstadoBotonEnviar, aplicarVariantesUI, cargarFijados, contenidoVariante, dejarVistaChat, enviarMensaje, estaFijado, generacionEnCurso, pintarFijados, regenerarRespuesta, reintentarRespuestaAsistente, reponerBurbujaEnCurso, seguirEscena, vistaChat } from "./chat.js";
 const COMUNIDAD_POR_PAGINA = 24;
 const ORDENES_COMUNIDAD = { recientes: [["creado_en", false]], antiguos: [["creado_en", true]], nombre: [["nombre", true]], populares: [["likes_count", false], ["creado_en", false]] };
 const comunidad = { q: "", orden: "recientes", etiqueta: "", favoritos: false, panel: false, lista: [], hayMas: false, peticion: 0 };
@@ -5,13 +18,13 @@ const MOTIVOS_REPORTE = { normas_ia: "La IA avisó que infringe las Normas", con
 function limpiarBusquedaComunidad(q) {
   return String(q || "").replace(/[%_,()*\\:."'`]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }
-async function listarPersonajesComunidad({ q = "", orden = "recientes", etiqueta = "", favoritos = false, desde = 0 } = {}) {
-  if (!currentUser) return { filas: [], hayMas: false };
+export async function listarPersonajesComunidad({ q = "", orden = "recientes", etiqueta = "", favoritos = false, desde = 0 } = {}) {
+  if (!app.currentUser) return { filas: [], hayMas: false };
   if (favoritos && !misLikes.size) return { filas: [], hayMas: false };
   return ejecutarConRefresh(async () => {
     const construir = (cols) => {
       const extras = cols.includes("likes_count");
-      let consulta = sbClient.from("personajes").select(cols).eq("publico", true);
+      let consulta = app.sbClient.from("personajes").select(cols).eq("publico", true);
       const texto = limpiarBusquedaComunidad(q);
       if (texto) consulta = consulta.or(`nombre.ilike.*${texto}*,descripcion_corta.ilike.*${texto}*`);
       if (etiqueta && extras && ETIQUETAS_PERSONAJE[etiqueta]) consulta = consulta.contains("tags", [etiqueta]);
@@ -27,7 +40,7 @@ async function listarPersonajesComunidad({ q = "", orden = "recientes", etiqueta
   });
 }
 const NOMBRES_ORDEN_COMUNIDAD = { recientes: "Recientes", populares: "Populares", nombre: "A-Z", antiguos: "Antiguos" };
-function renderComunidad() {
+export function renderComunidad() {
   const container = document.getElementById("characters-container");
   const lupa = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
   const icoFiltros = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
@@ -123,7 +136,7 @@ function actualizarToolbarComunidad() {
   if (!likes) comunidad.favoritos = false;
   pintarFiltrosComunidad();
 }
-async function cargarComunidad(reiniciar) {
+export async function cargarComunidad(reiniciar) {
   const res = document.getElementById("comunidad-resultados");
   if (!res) return;
   const btn = document.getElementById("btn-comunidad-mas");
@@ -163,33 +176,11 @@ async function cargarComunidad(reiniciar) {
     else showToast(`❌ ${err.message}`, "error");
   }
 }
-document.getElementById("characters-container")?.addEventListener("click", (e) => {
-  const like = e.target.closest(".btn-like");
-  if (like) {
-    e.stopPropagation();
-    if (!like.disabled) alternarLike(like);
-    return;
-  }
-  const share = e.target.closest(".btn-share");
-  if (share) {
-    e.stopPropagation();
-    cerrarMenusTarjetas();
-    compartirPersonaje(share.dataset.id, share.dataset.nombre || "este personaje");
-  }
-});
-function cerrarMenusTarjetas(salvo = null) {
+export function cerrarMenusTarjetas(salvo = null) {
   document.querySelectorAll(".pj-sup[open]").forEach((d) => {
     if (d !== salvo) d.open = false;
   });
 }
-document.addEventListener("click", (e) => cerrarMenusTarjetas(e.target.closest?.(".pj-sup")));
-document.addEventListener("keydown", (e) => {
-  const abierto = e.key === "Escape" && document.querySelector(".pj-sup[open]");
-  if (!abierto) return;
-  e.stopPropagation();
-  abierto.open = false;
-  abierto.querySelector("summary").focus();
-}, true);
 function seguirPuntero(zona, selector, clase, giro) {
   let activo = null, rect = null, cuadro = 0;
   const soltar = () => {
@@ -228,45 +219,17 @@ function seguirPuntero(zona, selector, clase, giro) {
   zona.addEventListener("pointerleave", soltar);
   window.addEventListener("scroll", soltar, { passive: true, capture: true });
 }
-seguirPuntero(document.getElementById("characters-container"), ".pj", "inclinada", 9);
-seguirPuntero(document.getElementById("chat-sidebar"), ".lat-portada", "mirando", 0);
-function esErrorTablaInexistente(error) {
+export function esErrorTablaInexistente(error) {
   const t = `${error?.code || ""} ${error?.message || ""}`;
   return /42P01|PGRST20[0-5]|does not exist|schema cache|Could not find/i.test(t);
 }
 let reportePersonajeId = null;
-function abrirReporte(id, nombre) {
+export function abrirReporte(id, nombre) {
   reportePersonajeId = id;
   document.getElementById("report-personaje").textContent = `Vas a reportar «${nombre}». El equipo de SAIR revisará el reporte y, si incumple las normas, lo retirará de la Comunidad.`;
   document.getElementById("form-report").reset();
   openModal("report-modal");
 }
-document.getElementById("form-report")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!reportePersonajeId || !currentUser) return;
-  const btn = e.target.querySelector('button[type="submit"]');
-  const motivo = document.getElementById("report-motivo").value;
-  const detalle = document.getElementById("report-detalle").value.trim().slice(0, 500) || null;
-  btn.disabled = true;
-  try {
-    const { error } = await sbClient.from("reportes_personajes").insert({ personaje_id: reportePersonajeId, reportado_por: currentUser.id, motivo, detalle });
-    if (error) {
-      if (error.code === "23505") {
-        closeModal("report-modal");
-        showToast("Ya habías reportado este personaje. Gracias");
-        return;
-      }
-      if (esErrorTablaInexistente(error)) throw new Error("Los reportes todavía no están activados en el servidor");
-      throw new Error(error.message);
-    }
-    closeModal("report-modal");
-    showToast("✅ Reporte enviado. Gracias por ayudar a cuidar la Comunidad");
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-  } finally {
-    btn.disabled = false;
-  }
-});
 const DOLAR_COP_APROX = 4e3;
 let metricasDias = 14;
 function fechaCortaMetricas(v) {
@@ -289,7 +252,7 @@ async function abrirMetricas(dias) {
   cont.innerHTML = '<p class="reportes-vacio">Cargando métricas…</p>';
   if (!document.getElementById("metricas-modal").classList.contains("visible")) openModal("metricas-modal");
   try {
-    const { data, error } = await sbClient.rpc("metricas_owner", { p_dias: metricasDias });
+    const { data, error } = await app.sbClient.rpc("metricas_owner", { p_dias: metricasDias });
     if (error) throw new Error(/SOLO_OWNER/.test(error.message) ? "Solo el Owner puede ver las métricas" : "No se pudieron cargar las métricas");
     const t = data.totales || {}, a = data.activos || {}, dias = data.dias || [], usuarios = data.usuarios || [];
     const tarjeta = (valor, etiqueta, nota = "") => `<div class="met-tarjeta"><strong>${escapeHtml(String(valor))}</strong><span>${escapeHtml(etiqueta)}</span>${nota ? `<small>${escapeHtml(nota)}</small>` : ""}</div>`;
@@ -312,18 +275,13 @@ async function abrirMetricas(dias) {
     cont.innerHTML = `<p class="reportes-vacio">❌ ${escapeHtml(err.message)}</p>`;
   }
 }
-document.getElementById("metricas-dias")?.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-dias]");
-  if (b) abrirMetricas(Number(b.dataset.dias));
-});
-document.getElementById("btn-metricas-recargar")?.addEventListener("click", () => abrirMetricas());
 async function abrirReportes() {
   if (!isOwner()) return;
   const lista = document.getElementById("reportes-lista");
   lista.innerHTML = '<p class="reportes-vacio">Cargando reportes…</p>';
   openModal("reportes-modal");
   try {
-    const { data, error } = await sbClient.from("reportes_personajes").select("id,motivo,detalle,creado_en,personaje_id,personajes(nombre,oculto)").order("creado_en", { ascending: false }).limit(200);
+    const { data, error } = await app.sbClient.from("reportes_personajes").select("id,motivo,detalle,creado_en,personaje_id,personajes(nombre,oculto)").order("creado_en", { ascending: false }).limit(200);
     if (error) {
       if (esErrorTablaInexistente(error)) throw new Error("Los reportes no están disponibles en este momento");
       throw new Error(error.message);
@@ -347,26 +305,7 @@ async function abrirReportes() {
     lista.innerHTML = `<p class="reportes-vacio">⚠️ ${escapeHtml(err.message)}</p>`;
   }
 }
-document.getElementById("reportes-lista")?.addEventListener("click", async (e) => {
-  const btn = e.target.closest("button[data-accion]");
-  if (!btn) return;
-  const item = btn.closest(".reporte-item"), pid = item?.dataset.personajeId;
-  if (!pid) return;
-  const retirar = btn.dataset.accion === "retirar";
-  if (retirar && !await confirmarSAIR("¿Retirar este personaje de la Comunidad?", "Pasará a ser privado y su autor no podrá volver a publicarlo.", { aceptar: "Retirar", peligro: true })) return;
-  item.querySelectorAll("button").forEach((b) => b.disabled = true);
-  try {
-    const { error } = retirar ? await sbClient.rpc("retirar_personaje_reportado", { p_personaje_id: pid }) : await sbClient.from("reportes_personajes").delete().eq("personaje_id", pid);
-    if (error) throw new Error(error.message);
-    showToast(retirar ? "✅ Personaje retirado de la Comunidad" : "Reportes descartados");
-    if (retirar && currentView === "community") cargarComunidad(true);
-    abrirReportes();
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-    item.querySelectorAll("button").forEach((b) => b.disabled = false);
-  }
-});
-async function renderAnuncios() {
+export async function renderAnuncios() {
   const container = document.getElementById("characters-container");
   if (CACHE.anuncios && changelogSAIR) pintarNovedadesSeccion(CACHE.anuncios, changelogSAIR);
   else container.innerHTML = '<div class="nv s6" aria-busy="true"><h1>Cargando novedades…</h1></div>';
@@ -378,7 +317,7 @@ async function renderAnuncios() {
       CACHE.anuncios = avisos.value;
       CACHE.cacheTime.anuncios = Date.now();
     }
-    if (currentView !== "announcements") return;
+    if (app.currentView !== "announcements") return;
     if (avisos.status === "rejected" && versiones.status === "rejected") container.innerHTML = '<div class="nv s6"><h1>No se pudieron cargar las novedades</h1><p class="nv-nada">Revisa tu conexión y vuelve a intentarlo.</p><button type="button" class="s6-bot" data-sair-accion="reintentar-anuncios">Reintentar</button></div>';
     else pintarNovedadesSeccion(CACHE.anuncios || [], versiones.value || []);
   } finally {
@@ -387,12 +326,12 @@ async function renderAnuncios() {
 }
 const NOVEDADES_A_LA_VISTA = 8, DIAS_AVISO_RECIENTE = 21;
 function datosPerfilPropio() {
-  return { user_id: currentUser?.id, username: userUsername, descripcion: userDescription, avatar_url: userAvatarUrl, fondo_url: userBackgroundUrl, avatar_pos_x: userAvatarPos?.x, avatar_pos_y: userAvatarPos?.y, fondo_pos_x: userBackgroundPos?.x, fondo_pos_y: userBackgroundPos?.y, rol: userRole || "user" };
+  return { user_id: app.currentUser?.id, username: app.userUsername, descripcion: app.userDescription, avatar_url: app.userAvatarUrl, fondo_url: app.userBackgroundUrl, avatar_pos_x: app.userAvatarPos?.x, avatar_pos_y: app.userAvatarPos?.y, fondo_pos_x: app.userBackgroundPos?.x, fondo_pos_y: app.userBackgroundPos?.y, rol: app.userRole || "user" };
 }
 async function cargarAutoresAnuncios(ids) {
   const autores = {};
-  const otros = ids.filter((id) => id !== currentUser?.id);
-  if (ids.includes(currentUser?.id) && userUsername) autores[currentUser.id] = datosPerfilPropio();
+  const otros = ids.filter((id) => id !== app.currentUser?.id);
+  if (ids.includes(app.currentUser?.id) && app.userUsername) autores[app.currentUser.id] = datosPerfilPropio();
   if (!otros.length) return autores;
   const nombres = await obtenerUsernamesBatch(otros);
   await Promise.all(otros.map(async (id) => {
@@ -400,7 +339,7 @@ async function cargarAutoresAnuncios(ids) {
     if (!username) return;
     autores[id] = { username };
     try {
-      const { data } = await sbClient.rpc("buscar_usuarios", { p_busqueda: username });
+      const { data } = await app.sbClient.rpc("buscar_usuarios", { p_busqueda: username });
       const u = (data || []).find((x) => x.user_id === id);
       if (u) autores[id] = u;
     } catch {
@@ -408,7 +347,7 @@ async function cargarAutoresAnuncios(ids) {
   }));
   return autores;
 }
-function tiempoRelativoAnuncio(iso) {
+export function tiempoRelativoAnuncio(iso) {
   const min = Math.floor((Date.now() - new Date(iso).getTime()) / 6e4);
   if (!(min >= 0)) return formatDate(iso);
   if (min < 1) return "ahora";
@@ -443,42 +382,7 @@ function olvidarCacheAnuncios() {
   CACHE.anuncios = null;
   CACHE.cacheTime.anuncios = 0;
 }
-document.getElementById("characters-container").addEventListener("click", async (e) => {
-  const b = e.target.closest(".nv button");
-  if (!b) return;
-  if (b.matches(".nv-autor") && b.dataset.username) abrirPerfilBuscado(b.dataset.username);
-  else if (b.matches(".nv-todas")) {
-    document.querySelectorAll(".nv-lista details[hidden]").forEach((d) => d.hidden = false);
-    b.remove();
-  } else if (b.matches(".nv-borrar")) {
-    if (!await confirmarSAIR("¿Eliminar este aviso?", "Dejará de verse para todos.", { aceptar: "Eliminar", peligro: true })) return;
-    try {
-      await fetchWithRetry(() => eliminarAnuncio(b.dataset.id));
-      showToast("Aviso eliminado");
-      olvidarCacheAnuncios();
-      renderAnuncios();
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  }
-});
-document.getElementById("characters-container").addEventListener("submit", async (e) => {
-  if (e.target.id !== "form-anuncio") return;
-  e.preventDefault();
-  const titulo = document.getElementById("anuncio-titulo").value.trim(), contenido = document.getElementById("anuncio-contenido").value.trim(), btn = e.target.querySelector('button[type="submit"]');
-  if (!titulo || !contenido || btn.disabled) return;
-  btn.disabled = true;
-  try {
-    await fetchWithRetry(() => crearAnuncio(titulo, contenido));
-    showToast("Aviso publicado");
-    olvidarCacheAnuncios();
-    renderAnuncios();
-  } catch (err) {
-    showToast(err.message, "error");
-    btn.disabled = false;
-  }
-});
-async function abrirEditorPersonaje(id = null) {
+export async function abrirEditorPersonaje(id = null) {
   const form = document.getElementById("form-personaje");
   form.reset();
   form.querySelectorAll(".cre-ficha").forEach((f) => f.open = false);
@@ -524,7 +428,7 @@ async function abrirEditorPersonaje(id = null) {
   openModal("character-modal");
   subirCreador(false);
 }
-function parsearSystemPrompt(sp) {
+export function parsearSystemPrompt(sp) {
   const result = { personalidad: "", escenario: "", ejemplos: "", themeColor: "#ff4d8f", intensidad: "suave" };
   if (!sp) return result;
   const secciones = sp.split(/\n\[(?=[^\]]+\])/);
@@ -537,67 +441,10 @@ function parsearSystemPrompt(sp) {
   }
   return result;
 }
-document.getElementById("btn-nuevo-personaje").addEventListener("click", () => {
-  abrirEditorPersonaje(null);
-});
 function marcarIntensidad(valor) {
   document.getElementById("char-intensidad").value = valor;
   document.querySelectorAll("#intensity-picker button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === valor)));
 }
-document.getElementById("intensity-picker").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b) marcarIntensidad(b.dataset.value);
-});
-document.getElementById("form-personaje").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const falta = faltantesPersonaje()[0];
-  if (falta) {
-    if (falta.id === "avatar-preview-container") avisarFaltaFotoPersonaje();
-    else {
-      showToast(`Falta ${falta.texto}`, "error");
-      irACampoPersonaje(falta.id);
-    }
-    return;
-  }
-  const btn = document.getElementById("btn-crear-personaje"), originalText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "Guardando...";
-  try {
-    const fd = new FormData(e.target);
-    const datos = {
-      nombre: fd.get("nombre"),
-      descripcion_corta: fd.get("descripcion_corta"),
-      personalidad: fd.get("personalidad"),
-      escenario: fd.get("escenario"),
-      ejemplos: fd.get("ejemplos"),
-      saludo: fd.get("saludo"),
-      publico: document.getElementById("char-publico").checked,
-      themeColor: colorHexValido(document.getElementById("char-color").value),
-      tags: etiquetasSeleccionadas(),
-      intensidad: normalizarIntensidad(document.getElementById("char-intensidad").value)
-    };
-    const id = document.getElementById("char-id").value;
-    if (id) {
-      const updated = await actualizarPersonaje(id, datos);
-      actualizarAvatarEnUI(updated);
-      showToast("✅ Personaje actualizado");
-    } else {
-      const created = await crearPersonaje(datos);
-      showToast("✅ Personaje creado");
-    }
-    closeModal("character-modal");
-    CACHE.personajes = null;
-    CACHE.cacheTime.personajes = 0;
-    CACHE.personajesComunidad = null;
-    CACHE.cacheTime.personajesComunidad = 0;
-    renderCharacters();
-  } catch (err) {
-    showToast(`❌ ${err.message}`, "error");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = originalText;
-  }
-});
 function subirCreador(suave = true) {
   const behavior = suave && animacionesCompletas() ? "smooth" : "instant";
   for (const el of [document.querySelector("#character-modal .modal"), document.getElementById("cre-cuerpo")]) el.scrollTo({ top: 0, behavior });
@@ -634,12 +481,6 @@ function pintarEscenaSaludo() {
   const nombre = valorCampoPersonaje("char-nombre") || "Tu personaje", saludo = valorCampoPersonaje("char-saludo"), foto = sanitizeImageUrl(avatarData.original);
   document.getElementById("cre-escena").innerHTML = `<span class="cre-escena-foto" aria-hidden="true">${foto ? `<img src="${escapeHtml(foto)}" alt="">` : escapeHtml(nombre.charAt(0).toUpperCase())}</span><span class="cre-escena-nombre">${escapeHtml(nombre)}</span>${saludo ? renderMarkdown(saludo) : '<span class="cre-escena-nada">Todavía no hay nada escrito. Toca «Escribir» y dale su primera frase.</span>'}`;
 }
-document.querySelectorAll("[data-saludo]").forEach((b) => b.addEventListener("click", () => verSaludo(b.dataset.saludo === "ver")));
-for (const [id, siguiente] of [["char-nombre", "char-desc"], ["char-desc", "char-saludo"]]) document.getElementById(id).addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || e.isComposing) return;
-  e.preventDefault();
-  irACampoPersonaje(siguiente);
-});
 function repararJSONDeIA(s) {
   let out = "", enTexto = false, escape = false;
   for (const ch of s) {
@@ -660,7 +501,7 @@ function repararJSONDeIA(s) {
   }
   return out.replace(/,\s*([}\]])/g, "$1");
 }
-function extraerJSONDeTexto(texto) {
+export function extraerJSONDeTexto(texto) {
   const limpiado = String(texto || "").trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
   const bloque = (limpiado.match(/\{[\s\S]*\}/) || [limpiado])[0];
   for (const candidato of [limpiado, bloque, repararJSONDeIA(bloque)]) {
@@ -683,10 +524,6 @@ function setAuraColorUI(valor, conservar = false) {
   }
   cont.innerHTML = tonos.map((c, i) => `<button type="button" data-color="${c}" style="--tono:${c}" aria-pressed="${c === color}" title="${NOMBRES_AURA[i] || "Su color original"}" aria-label="${NOMBRES_AURA[i] || "Su color original"}"></button>`).join("");
 }
-document.getElementById("cre-aura").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b) setAuraColorUI(b.dataset.color, true);
-});
 function guiaCamposPersonajeIA() {
   return `Cómo se escribe cada campo. La app ya le da a la IA del chat las reglas del rol: dentro de los campos no pongas instrucciones para la IA, ni nombres de apartados («Contradicción:», «Cómo habla:»), ni aclaraciones sobre estas reglas.
 - "descripcion_corta": una frase para la tarjeta, de 200 caracteres como máximo, con el gancho del personaje.
@@ -871,7 +708,7 @@ ${guiaCamposPersonajeIA()}`;
     actualizarBotonGenerarIA();
   }
 }
-function actualizarBotonGenerarIA() {
+export function actualizarBotonGenerarIA() {
   const btn = document.getElementById("btn-ai-generar"), completar = document.getElementById("btn-ai-completar");
   const cr = usaCR(), gemini = !cr && !!getGeminiKey();
   const titulo = cr ? `Usa ${CR_COSTOS.generar_personaje} Créditos de Rol (${CR_MODELOS[modeloCR()]})` : gemini ? "Usa tu API Key de Gemini, no gasta Créditos de Rol" : "";
@@ -884,16 +721,6 @@ function actualizarBotonGenerarIA() {
     completar.title = titulo;
   }
 }
-document.getElementById("btn-ai-crear").addEventListener("click", () => {
-  const panel = document.getElementById("ai-assistant");
-  const cerrado = panel.classList.toggle("hidden");
-  document.getElementById("btn-ai-crear").setAttribute("aria-expanded", String(!cerrado));
-  actualizarBotonGenerarIA();
-  if (!panel.classList.contains("hidden")) document.getElementById("ai-idea").focus();
-});
-document.getElementById("btn-ai-generar").addEventListener("click", generarPersonajeConIA);
-document.getElementById("btn-ai-completar").addEventListener("click", completarPersonajeDesdeSaludo);
-document.getElementById("btn-ai-cancel").addEventListener("click", () => cerrarIdeaIA());
 function cerrarIdeaIA(borrar = true) {
   document.getElementById("ai-assistant").classList.add("hidden");
   document.getElementById("btn-ai-crear").setAttribute("aria-expanded", "false");
@@ -905,7 +732,6 @@ function actualizarContadorIdeaIA() {
   const el = document.getElementById("ai-idea"), c = document.getElementById("ai-idea-count");
   if (el && c) c.textContent = `${el.value.length} / ${el.maxLength}`;
 }
-document.getElementById("ai-idea").addEventListener("input", actualizarContadorIdeaIA);
 const CHAR_DETALLES = {
   personalidad: () => valorCampoPersonaje("char-personalidad"),
   escenario: () => valorCampoPersonaje("char-escenario"),
@@ -928,7 +754,7 @@ let vistaPersonajeFrame = 0;
 function valorCampoPersonaje(id) {
   return (document.getElementById(id)?.value || "").trim();
 }
-function actualizarVistaPersonaje() {
+export function actualizarVistaPersonaje() {
   cancelAnimationFrame(vistaPersonajeFrame);
   vistaPersonajeFrame = requestAnimationFrame(pintarVistaPersonaje);
 }
@@ -958,21 +784,6 @@ function insertarEnEjemplos(texto) {
   ta.focus();
 }
 const formularioPersonaje = document.getElementById("form-personaje");
-formularioPersonaje.addEventListener("input", actualizarVistaPersonaje);
-formularioPersonaje.addEventListener("change", actualizarVistaPersonaje);
-formularioPersonaje.addEventListener("click", (e) => {
-  const insertar = e.target.closest(".char-insertar");
-  if (insertar) insertarEnEjemplos(insertar.dataset.insertar);
-  actualizarVistaPersonaje();
-});
-seguirPuntero(formularioPersonaje, ".cre-retrato", "mirando", 0);
-formularioPersonaje.querySelectorAll(".cre-ficha > summary").forEach((s) => s.addEventListener("click", () => {
-  const ficha = s.parentElement;
-  if (ficha.open) return;
-  setTimeout(() => {
-    if (ficha.open) ficha.scrollIntoView({ block: "nearest", behavior: animacionesCompletas() ? "smooth" : "auto" });
-  }, animacionesCompletas() ? 340 : 0);
-}));
 let friendsSearchTimer = null;
 function mostrarPerfilPublico(user) {
   const cover = document.getElementById("public-profile-cover"), avatar = document.getElementById("public-profile-avatar"), name = document.getElementById("public-profile-name"), role = document.getElementById("public-profile-role"), description = document.getElementById("public-profile-description"), safeAvatar = sanitizeImageUrl(user.avatar_url), safeCover = sanitizeImageUrl(user.fondo_url), initial = (user.username || "U").charAt(0).toUpperCase();
@@ -999,7 +810,7 @@ async function cargarPersonajesDePerfil(user) {
   cont.innerHTML = "";
   if (!user?.user_id) return;
   try {
-    const { data, error } = await sbClient.from("personajes").select("id,nombre,avatar_url,theme_color,descripcion_corta").eq("user_id", user.user_id).eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(12);
+    const { data, error } = await app.sbClient.from("personajes").select("id,nombre,avatar_url,theme_color,descripcion_corta").eq("user_id", user.user_id).eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(12);
     if (error || turno !== perfilPersonajesTurno || !data?.length) return;
     document.getElementById("public-profile-personajes-titulo").textContent = data.length === 1 ? "Su personaje" : `Sus personajes (${data.length}${data.length === 12 ? "+" : ""})`;
     cont.innerHTML = data.map((p) => {
@@ -1010,26 +821,20 @@ async function cargarPersonajesDePerfil(user) {
   } catch {
   }
 }
-document.getElementById("public-profile-pjs")?.addEventListener("click", (e) => {
-  const b = e.target.closest(".public-profile-pj");
-  if (!b) return;
-  closeModal("public-profile-modal");
-  abrirChatConPersonaje(b.dataset.id);
-});
-async function abrirPerfilBuscado(username) {
+export async function abrirPerfilBuscado(username) {
   try {
-    const { data, error } = await sbClient.rpc("buscar_usuarios", { p_busqueda: username });
+    const { data, error } = await app.sbClient.rpc("buscar_usuarios", { p_busqueda: username });
     if (error) throw error;
-    const user = (data || []).find((item) => item.username === username) || (username === userUsername ? datosPerfilPropio() : data?.[0]);
+    const user = (data || []).find((item) => item.username === username) || (username === app.userUsername ? datosPerfilPropio() : data?.[0]);
     if (user) mostrarPerfilPublico(user);
   } catch (err) {
-    const { data, error } = await sbClient.from("perfiles").select("user_id,username,descripcion,avatar_url,fondo_url,avatar_pos_x,avatar_pos_y,fondo_pos_x,fondo_pos_y").eq("username", username).maybeSingle();
+    const { data, error } = await app.sbClient.from("perfiles").select("user_id,username,descripcion,avatar_url,fondo_url,avatar_pos_x,avatar_pos_y,fondo_pos_x,fondo_pos_y").eq("username", username).maybeSingle();
     if (!error && data) mostrarPerfilPublico({ ...data, rol: "user" });
   }
 }
 const personasEstado = { q: "", peticion: 0 };
 const ICONO_BUSCAR_PERSONAS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
-function renderPersonas() {
+export function renderPersonas() {
   const container = document.getElementById("characters-container");
   container.innerHTML = `<div class="pn s6"><label class="pn-bus">${ICONO_BUSCAR_PERSONAS}<input id="personas-input" type="search" placeholder="Buscar por nombre de usuario" autocomplete="off" spellcheck="false" maxlength="50" aria-label="Buscar personas" value="${escapeHtml(personasEstado.q)}"></label><div id="personas-resultados" aria-live="polite"></div></div>`;
   const input = document.getElementById("personas-input");
@@ -1043,7 +848,7 @@ function renderPersonas() {
   buscarPersonas();
 }
 async function personajesPublicosDe(ids) {
-  let consulta = sbClient.from("personajes").select("user_id,nombre,avatar_url,color_aura").eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(300);
+  let consulta = app.sbClient.from("personajes").select("user_id,nombre,avatar_url,color_aura").eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(300);
   if (ids) consulta = consulta.in("user_id", ids);
   const { data, error } = await consulta;
   const porAutor = new Map();
@@ -1056,11 +861,11 @@ async function personajesPublicosDe(ids) {
 const PERSONAS_CREADORAS = 8;
 async function buscarPersonas() {
   const out = document.getElementById("personas-resultados");
-  if (!out || !currentUser) return;
+  if (!out || !app.currentUser) return;
   const term = personasEstado.q, peticion = ++personasEstado.peticion;
   out.innerHTML = `<div class="pn-creadores" aria-hidden="true">${'<span class="pn-hueco"></span>'.repeat(term ? 2 : 4)}</div>`;
   try {
-    const { data, error } = await sbClient.rpc("buscar_usuarios", { p_busqueda: term || "" });
+    const { data, error } = await app.sbClient.rpc("buscar_usuarios", { p_busqueda: term || "" });
     if (error) throw error;
     const filas = data || [], publicos = term && !filas.length ? new Map() : await personajesPublicosDe(term ? filas.map((u) => u.user_id) : null);
     if (!term) {
@@ -1098,19 +903,15 @@ function renderPersonasResultados(personas, term) {
   const fichas = otras.map((u) => `<button type="button" data-persona="${escapeHtml(u.username || "")}" aria-label="Ver el perfil de ${escapeHtml(u.username || "Usuario")}">${htmlFotoPersona(u)}${escapeHtml(u.username || "Usuario")}</button>`).join("");
   out.innerHTML = `${creadores ? `<h2>${term ? "Crean personajes" : "Quién crea personajes"}</h2><div class="pn-creadores">${creadores}</div>` : ""}${fichas ? `<h2>${term ? "Más personas con ese nombre" : "Acaban de llegar"}</h2><div class="pn-nuevas">${fichas}</div>` : ""}`;
 }
-document.getElementById("characters-container").addEventListener("click", (e) => {
-  const persona = e.target.closest("[data-persona]")?.dataset.persona;
-  if (persona) abrirPerfilBuscado(persona);
-});
 const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), grupos: new Map(), previas: new Map(), autores: new Map(), usuario: null, ver: "", escena: "" };
 function nombresEnPrevia(texto, personaje) {
-  return String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, userRoleName || userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas");
+  return String(texto || "").replace(/\{\{\s*user\s*\}\}/gi, app.userRoleName || app.userUsername || "Tú").replace(/\{\{\s*char\s*\}\}/gi, personaje || "").replace(/\[\[\s*NORMAS[^\]]*\]?\]?/gi, "🚫 Aviso de las Normas");
 }
 function textoPreviaMisChats(texto, personaje) {
   const limpio = nombresEnPrevia(texto, personaje).replace(/[*_~`>#]+/g, "").replace(/\s+/g, " ").trim();
   return limpio.length > 110 ? limpio.slice(0, 110).trimEnd() + "…" : limpio;
 }
-function htmlFinalMensaje(mensaje, personaje, esGrupo, max) {
+export function htmlFinalMensaje(mensaje, personaje, esGrupo, max) {
   const texto = nombresEnPrevia(mensaje.contenido, personaje).replace(/\*\*|[~`>#]+/g, "").replace(/\*([^*]+)\*/g, (m, t) => t.split("\n").map((l) => l.trim() ? `*${l.trim()}*` : "").join("\n"));
   const partes = [];
   let voz = "";
@@ -1136,7 +937,7 @@ function htmlFinalMensaje(mensaje, personaje, esGrupo, max) {
   });
   return html.trim();
 }
-function renderMisChats() {
+export function renderMisChats() {
   const container = document.getElementById("characters-container"), hueso = '<div class="mh-fila mh-hueso"><span class="mh-cara"></span><span class="mh-cuerpo"><span class="skeleton-line short"></span><span class="skeleton-line"></span></span></div>';
   misChatsEstado.ver = "";
   misChatsEstado.escena = "";
@@ -1154,14 +955,14 @@ function renderMisChats() {
       pintarMisChats();
     }, 200);
   });
-  if (misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length) pintarMisChats();
+  if (misChatsEstado.usuario === app.currentUser?.id && misChatsEstado.lista.length) pintarMisChats();
   cargarMisChats();
 }
-async function cargarMisChats() {
-  if (!currentUser || !sbClient) return;
+export async function cargarMisChats() {
+  if (!app.currentUser || !app.sbClient) return;
   const peticion = ++misChatsEstado.peticion;
   try {
-    const { data: chats, error } = await sbClient.from("chats").select("id,personaje_id,grupo_id,actualizado_en,titulo").eq("user_id", currentUser.id).order("actualizado_en", { ascending: false }).limit(400);
+    const { data: chats, error } = await app.sbClient.from("chats").select("id,personaje_id,grupo_id,actualizado_en,titulo").eq("user_id", app.currentUser.id).order("actualizado_en", { ascending: false }).limit(400);
     if (error) throw error;
     const grupos = new Map();
     for (const c of chats || []) {
@@ -1171,8 +972,8 @@ async function cargarMisChats() {
       if (g) g.n++;
       else grupos.set(clave, { personajeId: c.personaje_id || null, grupoId: c.personaje_id ? null : c.grupo_id, n: 1, ultimo: c });
     }
-    if (misChatsEstado.usuario !== currentUser.id) {
-      misChatsEstado.usuario = currentUser.id;
+    if (misChatsEstado.usuario !== app.currentUser.id) {
+      misChatsEstado.usuario = app.currentUser.id;
       misChatsEstado.personajes.clear();
       misChatsEstado.grupos.clear();
       misChatsEstado.previas.clear();
@@ -1181,17 +982,17 @@ async function cargarMisChats() {
     const conocidos = misChatsEstado.personajes;
     for (const p of CACHE.personajes || []) if (p?.id) conocidos.set(p.id, p);
     const gruposConocidos = misChatsEstado.grupos;
-    if (gruposCache.usuario === currentUser.id) for (const gr of gruposCache.lista) gruposConocidos.set(gr.id, gr);
+    if (gruposCache.usuario === app.currentUser.id) for (const gr of gruposCache.lista) gruposConocidos.set(gr.id, gr);
     const faltanGrupos = [...grupos.values()].filter((g) => g.grupoId && !gruposConocidos.has(g.grupoId)).map((g) => g.grupoId);
     if (faltanGrupos.length) {
-      const r = await sbClient.from("grupos").select("id,nombre,miembros").in("id", faltanGrupos);
+      const r = await app.sbClient.from("grupos").select("id,nombre,miembros").in("id", faltanGrupos);
       if (r.error) throw r.error;
       for (const gr of r.data || []) gruposConocidos.set(gr.id, gr);
     }
     const idsMiembros = [...grupos.values()].flatMap((g) => g.grupoId ? (gruposConocidos.get(g.grupoId)?.miembros || []).map((m) => m.id) : []);
     const faltan = [...new Set([...[...grupos.values()].filter((g) => g.personajeId).map((g) => g.personajeId), ...idsMiembros])].filter((id) => !conocidos.has(id));
     if (faltan.length) {
-      const r = await sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico,color_aura").in("id", faltan);
+      const r = await app.sbClient.from("personajes").select("id,nombre,avatar_url,descripcion_corta,user_id,publico,color_aura").in("id", faltan);
       if (r.error) throw r.error;
       for (const p of r.data || []) conocidos.set(p.id, p);
     }
@@ -1203,16 +1004,16 @@ async function cargarMisChats() {
         return { ...g, grupo, miembros: (grupo?.miembros || []).map((m) => conocidos.get(m.id)).filter(Boolean), personaje: null, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: "" };
       }
       const personaje = conocidos.get(g.personajeId) || null;
-      return { ...g, personaje, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: personaje && personaje.user_id !== currentUser.id ? misChatsEstado.autores.get(personaje.user_id) || "" : "" };
+      return { ...g, personaje, previa: misChatsEstado.previas.get(claveP(g)) || null, autor: personaje && personaje.user_id !== app.currentUser.id ? misChatsEstado.autores.get(personaje.user_id) || "" : "" };
     });
     misChatsEstado.lista = armar();
     pintarMisChats();
     const sinPrevia = misChatsEstado.lista.slice(0, 30).filter((g) => !misChatsEstado.previas.has(claveP(g)));
-    const autores = [...new Set(misChatsEstado.lista.map((g) => g.personaje).filter((p) => p && p.user_id !== currentUser.id && !misChatsEstado.autores.has(p.user_id)).map((p) => p.user_id))];
+    const autores = [...new Set(misChatsEstado.lista.map((g) => g.personaje).filter((p) => p && p.user_id !== app.currentUser.id && !misChatsEstado.autores.has(p.user_id)).map((p) => p.user_id))];
     if (!sinPrevia.length && !autores.length) return;
     const [nombres, previas] = await Promise.all([
       autores.length ? obtenerUsernamesBatch(autores).catch(() => ({})) : {},
-      Promise.all(sinPrevia.map((g) => sbClient.from("mensajes").select("rol,contenido").eq("chat_id", g.ultimo.id).order("creado_en", { ascending: false }).limit(1).maybeSingle().then((r) => r.data || null, () => null)))
+      Promise.all(sinPrevia.map((g) => app.sbClient.from("mensajes").select("rol,contenido").eq("chat_id", g.ultimo.id).order("creado_en", { ascending: false }).limit(1).maybeSingle().then((r) => r.data || null, () => null)))
     ]);
     if (peticion !== misChatsEstado.peticion) return;
     for (const id of autores) misChatsEstado.autores.set(id, nombres[id] || "");
@@ -1225,7 +1026,7 @@ async function cargarMisChats() {
     if (peticion !== misChatsEstado.peticion) return;
     console.error("Error cargando Mis chats:", err);
     const out = document.getElementById("mischats-lista");
-    if (misChatsEstado.usuario === currentUser?.id && misChatsEstado.lista.length) return;
+    if (misChatsEstado.usuario === app.currentUser?.id && misChatsEstado.lista.length) return;
     document.getElementById("mh")?.classList.add("sola");
     if (out) out.innerHTML = '<div class="personas-vacio"><strong>No se pudieron cargar tus chats</strong>Intenta de nuevo en un momento.</div>';
   }
@@ -1239,7 +1040,7 @@ function datosHistoria(g) {
     return { ...base, nombre: g.grupo.nombre || "Grupo", color: "#a855f7", pjs: g.miembros, esGrupo: true, de: nombres ? `Grupo con ${nombres}` : "Grupo", sinPrevia: "Sin mensajes todavía" };
   }
   if (!p) return null;
-  return { ...base, nombre: p.nombre || "Personaje", color: colorAuraDe(p), pjs: [p], esGrupo: false, de: p.user_id === currentUser.id ? "Creado por ti" : g.autor ? `De ${g.autor}` : "De la Comunidad", sinPrevia: p.descripcion_corta || "Sin mensajes todavía" };
+  return { ...base, nombre: p.nombre || "Personaje", color: colorAuraDe(p), pjs: [p], esGrupo: false, de: p.user_id === app.currentUser.id ? "Creado por ti" : g.autor ? `De ${g.autor}` : "De la Comunidad", sinPrevia: p.descripcion_corta || "Sin mensajes todavía" };
 }
 function htmlPreviaHistoria(h, max) {
   return h.previa && htmlFinalMensaje(h.previa, h.esGrupo ? "" : h.nombre, h.esGrupo, max) || escapeHtml(h.sinPrevia);
@@ -1296,40 +1097,22 @@ function pintarMisChats() {
   const claves = [...out.querySelectorAll(".mh-fila[data-clave]")].map((f) => f.dataset.clave);
   if (claves.length) verHistoria(claves.includes(misChatsEstado.ver) ? misChatsEstado.ver : claves[0]);
 }
-document.getElementById("characters-container").addEventListener("pointerover", (e) => {
-  const fila = e.target.closest(".mh-fila[data-clave]");
-  if (fila && fila.dataset.clave !== misChatsEstado.ver && e.pointerType === "mouse" && window.innerWidth > 860) verHistoria(fila.dataset.clave);
-});
-document.getElementById("characters-container").addEventListener("focusin", (e) => {
-  const fila = e.target.closest(".mh-fila[data-clave]");
-  if (fila && window.innerWidth > 860) verHistoria(fila.dataset.clave);
-});
-document.getElementById("characters-container").addEventListener("click", async (e) => {
-  const abrir = e.target.closest("[data-historia]");
-  if (!abrir || abrir.disabled) return;
-  abrir.disabled = true;
-  try {
-    await abrirHistoria(abrir.dataset);
-  } finally {
-    abrir.disabled = false;
-  }
-});
 async function abrirHistoria({ grupo, personaje, chat, todos }) {
   if (todos) {
     await (grupo ? abrirChatGrupo(grupo) : abrirChatConPersonaje(personaje));
-    if (currentCharacter?.id === (grupo || personaje) && window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.add("open");
+    if (app.currentCharacter?.id === (grupo || personaje) && window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.add("open");
     return;
   }
   if (grupo) {
     await abrirChatGrupo(grupo);
-    if (chat && currentGrupo?.id === grupo && currentChatId !== chat) await seleccionarChat(chat);
+    if (chat && app.currentGrupo?.id === grupo && app.currentChatId !== chat) await seleccionarChat(chat);
     return;
   }
   await abrirChatConPersonaje(personaje, { abrirUltimo: !chat });
-  if (chat && currentCharacter?.id === personaje) await seleccionarChat(chat);
+  if (chat && app.currentCharacter?.id === personaje) await seleccionarChat(chat);
 }
 const historiasMenu = { peticion: 0, personajes: new Map(), html: "" };
-function limpiarHistoriasMenu() {
+export function limpiarHistoriasMenu() {
   historiasMenu.peticion++;
   historiasMenu.personajes.clear();
   pintarHistoriasMenu([]);
@@ -1348,11 +1131,11 @@ function pintarHistoriasMenu(lista) {
   caja.innerHTML = html;
   document.getElementById("mp-sigue").hidden = !html;
 }
-async function cargarHistoriasMenu() {
-  if (!currentUser || !sbClient) return;
+export async function cargarHistoriasMenu() {
+  if (!app.currentUser || !app.sbClient) return;
   const peticion = ++historiasMenu.peticion, conocidos = historiasMenu.personajes;
   try {
-    const { data, error } = await sbClient.from("chats").select("id,personaje_id,grupo_id,grupos(id,nombre,miembros),mensajes(rol,contenido)").eq("user_id", currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" }).order("actualizado_en", { ascending: false }).limit(15);
+    const { data, error } = await app.sbClient.from("chats").select("id,personaje_id,grupo_id,grupos(id,nombre,miembros),mensajes(rol,contenido)").eq("user_id", app.currentUser.id).in("mensajes.rol", ["user", "assistant"]).order("orden", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).order("creado_en", { referencedTable: "mensajes", ascending: false, nullsFirst: false }).limit(1, { referencedTable: "mensajes" }).order("actualizado_en", { ascending: false }).limit(15);
     if (error) throw error;
     if (peticion !== historiasMenu.peticion) return;
     const vistos = new Set(), recientes = (data || []).filter((c) => {
@@ -1365,7 +1148,7 @@ async function cargarHistoriasMenu() {
     for (const p of CACHE.personajes || []) if (p?.id) conocidos.set(p.id, p);
     const faltan = [...new Set(recientes.slice(0, 4).flatMap(idsDe))].filter((id) => !conocidos.has(id));
     if (faltan.length) {
-      const r = await sbClient.from("personajes").select("id,nombre,avatar_url").in("id", faltan);
+      const r = await app.sbClient.from("personajes").select("id,nombre,avatar_url").in("id", faltan);
       if (r.error) throw r.error;
       if (peticion !== historiasMenu.peticion) return;
       for (const p of r.data || []) conocidos.set(p.id, p);
@@ -1388,7 +1171,7 @@ function abrirMenuPrincipal() {
   document.body.classList.add("menu-abierto");
   setTimeout(() => (menu.querySelector(".dashboard-tab.active") || menu.querySelector(".dashboard-tab"))?.focus({ preventScroll: true }), 60);
 }
-function cerrarMenuPrincipal(devolverFoco = true) {
+export function cerrarMenuPrincipal(devolverFoco = true) {
   const menu = document.getElementById("menu-principal"), fondo = document.getElementById("menu-principal-fondo"), btn = document.getElementById("btn-menu-principal");
   if (!menu || !menu.classList.contains("abierto")) return;
   menu.classList.remove("abierto");
@@ -1401,6 +1184,760 @@ function cerrarMenuPrincipal(devolverFoco = true) {
   document.body.classList.remove("menu-abierto");
   if (devolverFoco) btn?.focus({ preventScroll: true });
 }
+const VISTAS_DASHBOARD = {
+  "my-characters": { titulo: "Personajes", pintar: () => renderCharacters() },
+  "community": { titulo: "Comunidad", pintar: () => renderCharacters() },
+  "announcements": { titulo: "Novedades", pintar: () => renderAnuncios() },
+  "mis-chats": { titulo: "Mis chats", pintar: () => renderMisChats() },
+  "grupos": { titulo: "Grupos", pintar: () => renderGrupos() },
+  "personas": { titulo: "Personas", pintar: () => renderPersonas() },
+  "creditos": { titulo: "Créditos de Rol", pintar: () => renderTiendaCR() }
+};
+function moverMarcaBarra() {
+  const nav = document.getElementById("bs-sec"), marca = document.getElementById("bs-marca"), actual = nav.querySelector("[aria-current]");
+  if (!actual?.offsetWidth) return;
+  const antes = parseFloat(marca.style.getPropertyValue("--l")) || 0;
+  marca.classList.toggle("atras", actual.offsetLeft < antes);
+  marca.style.setProperty("--l", `${actual.offsetLeft}px`);
+  marca.style.setProperty("--r", `${nav.clientWidth - actual.offsetLeft - actual.offsetWidth}px`);
+  if (!marca.classList.contains("lista")) requestAnimationFrame(() => marca.classList.add("lista"));
+}
+function marcarSeccionBarra(titulo) {
+  const h1 = document.getElementById("dashboard-title"), nav = document.getElementById("bs-sec"), otra = document.getElementById("bs-otra");
+  const propia = nav.querySelector(`[data-ir="${app.currentView}"]:not(#bs-otra)`);
+  if (h1.textContent !== titulo) {
+    h1.textContent = titulo;
+    if (animacionesCompletas()) h1.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  otra.hidden = !!propia;
+  if (!propia) {
+    otra.textContent = titulo;
+    otra.dataset.ir = app.currentView;
+  }
+  nav.querySelectorAll("[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
+  (propia || otra).setAttribute("aria-current", "page");
+  document.querySelectorAll("#bi [data-ir]").forEach((b, i) => {
+    const activa = b.dataset.ir === app.currentView;
+    if (!activa) return b.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "page");
+    b.parentElement.style.setProperty("--i", i);
+  });
+  moverMarcaBarra();
+}
+export async function abrirChatConPersonaje(personajeId, { abrirUltimo = true } = {}) {
+  guardarBorradorAhora();
+  dejarVistaChat();
+  salirModoGrupo();
+  try {
+    const personaje = await obtenerPersonaje(personajeId), sigue = () => app.currentCharacter === personaje;
+    app.currentCharacter = personaje;
+    cargarLorebook(app.currentCharacter.id).catch((err) => console.warn("⚠️ Lorebook:", err));
+    app.currentChatId = null;
+    await verificarYMostrarModalRol();
+    await conVueloDePortada(personajeId, () => {
+      if (sigue()) pintarVistaChat();
+    });
+    if (!sigue()) return;
+    await renderChatList();
+    animarLateral(1200);
+    if (abrirUltimo && sigue() && !app.currentChatId && app.chatsCache[0]?.personaje_id === personajeId) await seleccionarChat(app.chatsCache[0].id);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+function pintarVistaChat() {
+  const avatarEl = document.getElementById("chat-char-avatar");
+  const safeAvatar = sanitizeImageUrl(app.currentCharacter.avatar_url);
+  if (safeAvatar) avatarEl.innerHTML = `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">`;
+  else avatarEl.textContent = app.currentCharacter.nombre.charAt(0).toUpperCase();
+  document.getElementById("chat-char-name").textContent = app.currentCharacter.nombre;
+  {
+    const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
+    if (mAv) mAv.innerHTML = avatarEl.innerHTML;
+    if (mNom) mNom.textContent = app.currentCharacter.nombre;
+  }
+  actualizarIndicadoresChat();
+  prepararLateral();
+  document.getElementById("chat-view").classList.add("visible");
+  document.getElementById("dashboard").style.display = "none";
+  document.body.style.overflow = "hidden";
+  const themeColor = colorAuraDe(app.currentCharacter);
+  const glowColor = hexToRgba(themeColor, 0.35);
+  const hoverColor = lightenColor(themeColor, 15);
+  const chatViewEl = document.getElementById("chat-view");
+  chatViewEl.style.setProperty("--pink", themeColor);
+  chatViewEl.style.setProperty("--pink-glow", glowColor);
+  aplicarAvataresMensajes();
+  chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${themeColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
+  chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${hoverColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
+  aplicarFondoChat();
+  mostrarChatVacio();
+}
+export async function conVueloDePortada(personajeId, pintar) {
+  const id = CSS.escape(String(personajeId)), foto = document.querySelector(`#characters-container .pj[data-id="${id}"] .pj-foto, #characters-container .gr-g[data-id="${id}"] .gr-foto, #mh-escena[data-id="${id}"] .mh-foto`), r = foto?.getBoundingClientRect();
+  if (!document.startViewTransition || !animacionesCompletas() || !r?.width || r.bottom < 0 || r.top > window.innerHeight) {
+    pintar();
+    return;
+  }
+  const destino = document.getElementById(window.innerWidth <= 768 ? "chat-mobile-avatar" : "chat-char-avatar"), lateral = document.getElementById("chat-sidebar");
+  foto.style.viewTransitionName = "portada-pj";
+  const vuelo = document.startViewTransition(() => {
+    foto.style.viewTransitionName = "";
+    pintar();
+    lateral.classList.add("con-vuelo");
+    destino.style.viewTransitionName = "portada-pj";
+  });
+  vuelo.ready.catch(() => {});
+  vuelo.finished.catch(() => {}).finally(() => {
+    destino.style.viewTransitionName = "";
+  });
+  await vuelo.updateCallbackDone;
+}
+let finEntradaLateral = null;
+export function animarLateral(ms) {
+  const lateral = document.getElementById("chat-sidebar");
+  clearTimeout(finEntradaLateral);
+  lateral.classList.add("entrando");
+  finEntradaLateral = setTimeout(() => lateral.classList.remove("entrando", "con-vuelo"), ms);
+}
+export function prepararLateral() {
+  alternarBuscadorChats(false);
+  document.getElementById("chat-list").innerHTML = "";
+  document.getElementById("chat-sidebar").classList.remove("entrando", "con-vuelo");
+  animarLateral(8000);
+}
+function cuandoChat(iso) {
+  const d = new Date(iso), hoy = new Date();
+  if (!iso || isNaN(d)) return "";
+  const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dias = Math.round((dia(hoy) - dia(d)) / 864e5);
+  if (dias <= 0) return "Hoy";
+  if (dias === 1) return "Ayer";
+  if (dias < 7) return `Hace ${dias} días`;
+  return d.toLocaleDateString("es", d.getFullYear() === hoy.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+}
+function previaChat(chat) {
+  const m = chat?.ultimo, texto = m ? textoPreviaMisChats(m.contenido, app.currentCharacter?.nombre) : "";
+  return texto ? (m.rol === "user" ? "Tú: " : "") + texto : "Sin mensajes todavía";
+}
+export function refrescarPreviaChat(usado = false) {
+  const chat = app.chatsCache.find((c) => c.id === app.currentChatId);
+  const m = app.historialCompleto.filter((x) => x.rol === "user" || x.rol === "assistant").at(-1);
+  if (!chat || !m) return;
+  const antes = previaChat(chat);
+  chat.ultimo = { rol: m.rol, contenido: contenidoVariante(m) };
+  const ahora = previaChat(chat);
+  if (usado && ahora !== antes) chat.actualizado_en = new Date().toISOString();
+  const item = document.querySelector(`#chat-list .lat-chat[data-id="${chat.id}"]`);
+  if (!item) return;
+  const voz = item.querySelector(".lat-voz");
+  if (voz.textContent !== ahora && animacionesCompletas()) voz.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 350, easing: "ease-out" });
+  voz.textContent = ahora;
+  item.querySelector(".lat-cuando").textContent = cuandoChat(chat.actualizado_en);
+}
+function alternarBuscadorChats(abrir) {
+  const caja = document.getElementById("chat-list-search"), btn = document.getElementById("chat-search-btn"), input = document.getElementById("chat-search-input");
+  caja.hidden = !abrir;
+  btn.setAttribute("aria-expanded", String(abrir));
+  if (abrir) input.focus();
+  else {
+    input.value = "";
+    app.filtroChats = "";
+  }
+}
+export function pintarListaChats() {
+  const list = document.getElementById("chat-list");
+  if (!list) return;
+  cerrarMenuLateral();
+  const pocos = app.chatsCache.length < 2;
+  document.getElementById("chat-search-btn").hidden = pocos;
+  if (pocos) alternarBuscadorChats(false);
+  const q = normalizarParaBuscar(app.filtroChats);
+  const chats = q ? app.chatsCache.filter((c) => [tituloChat(c), previaChat(c), c.resumen ? vistaPreviaChat(c) : ""].some((t) => normalizarParaBuscar(t).includes(q))) : app.chatsCache;
+  if (!chats.length) {
+    list.innerHTML = `<p class="lat-vacio">${app.chatsCache.length ? "Ningún chat coincide con la búsqueda" : "Aún no tienes chats. Crea el primero con «Nuevo chat»."}</p>`;
+    return;
+  }
+  list.innerHTML = chats.map((c, i) => `<div class="lat-chat${c.id === app.currentChatId ? " active" : ""}" data-id="${c.id}" style="--i:${Math.min(i, 10)}"><button type="button" class="lat-abrir"${c.id === app.currentChatId ? ' aria-current="true"' : ""}><span class="lat-titulo">${escapeHtml(tituloChat(c))}</span><span class="lat-voz">${escapeHtml(previaChat(c))}</span><span class="lat-cuando">${cuandoChat(c.actualizado_en || c.creado_en)}</span></button><button type="button" class="lat-mas" aria-label="Opciones de «${escapeHtml(tituloChat(c))}»" aria-haspopup="true" aria-expanded="false" aria-controls="lat-menu-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button></div>`).join("");
+  list.querySelectorAll(".lat-chat").forEach((item) => {
+    const chat = chats.find((c) => c.id === item.dataset.id);
+    item.querySelector(".lat-abrir").addEventListener("click", () => seleccionarChat(chat.id));
+    item.querySelector(".lat-titulo").addEventListener("dblclick", () => editarTituloChat(item, chat));
+    item.querySelector(".lat-mas").addEventListener("click", (e) => abrirMenuLateral("lat-menu-chat", e.currentTarget));
+  });
+}
+async function borrarChatDeLista(chatId) {
+  if (!await confirmarSAIR("¿Eliminar este chat?", "Podrás recuperarlo durante 30 días desde Mis chats, en «Eliminados».", { aceptar: "Eliminar", peligro: true })) return;
+  try {
+    await eliminarChat(chatId);
+    await animarSalida(document.querySelector(`#chat-list .lat-chat[data-id="${chatId}"]`));
+    if (app.currentChatId === chatId) {
+      dejarVistaChat();
+      app.currentChatId = null;
+      app.notasRolCache = { chatId: null, texto: "" };
+      app.diarioCache = { chatId: null, diario: null };
+      pintarIndiceHistoria();
+      pintarFijados();
+      mostrarChatVacio();
+    }
+    renderChatList();
+    showToast("Chat eliminado. Lo encuentras en Mis chats, en «Eliminados»");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+let menuLateral = null;
+function cerrarMenuLateral(devolverFoco = false) {
+  if (!menuLateral) return;
+  const { menu, boton } = menuLateral;
+  menuLateral = null;
+  menu.hidden = true;
+  boton.setAttribute("aria-expanded", "false");
+  if (devolverFoco && boton.isConnected) boton.focus();
+}
+function abrirMenuLateral(id, boton) {
+  const repetido = menuLateral?.boton === boton;
+  cerrarMenuLateral();
+  if (repetido) return;
+  const menu = document.getElementById(id), lateral = document.getElementById("chat-sidebar").getBoundingClientRect(), b = boton.getBoundingClientRect();
+  menu.hidden = false;
+  const alto = menu.offsetHeight, abajo = b.bottom - lateral.top + 4, sube = abajo + alto > lateral.height - 8;
+  menu.classList.toggle("arriba", sube);
+  menu.style.top = `${sube ? Math.max(8, b.top - lateral.top - alto - 4) : abajo}px`;
+  boton.setAttribute("aria-expanded", "true");
+  menuLateral = { menu, boton, chatId: boton.closest(".lat-chat")?.dataset.id || null };
+  menu.querySelector("button").focus({ preventScroll: true, focusVisible: false });
+}
+export async function renderChatList() {
+  const list = document.getElementById("chat-list"), personajeId = app.currentCharacter?.id;
+  if (!personajeId) return;
+  try {
+    const chats = await listarChats(personajeId);
+    if (app.currentCharacter?.id !== personajeId) return;
+    app.chatsCache = chats;
+    pintarListaChats();
+    if (!chats.length && !app.currentChatId) ofrecerPrimerChat();
+  } catch (err) {
+    console.error("Error en renderChatList:", err);
+    list.innerHTML = '<p class="lat-vacio">No se pudieron cargar tus chats. Vuelve a entrar al personaje para intentarlo.</p>';
+  }
+}
+function mostrarChatVacio() {
+  quitarAvisoResumen();
+  pintarMedidorContexto(null);
+  pintarModoChat();
+  const messages = document.getElementById("chat-messages");
+  messages.innerHTML = `<div class="chat-empty" id="chat-empty"><div class="chat-empty-icon">💬</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Comienza una conversación</h3><p>Selecciona un chat o crea uno nuevo</p></div>`;
+}
+function ofrecerPrimerChat() {
+  const vacio = document.getElementById("chat-empty");
+  if (!vacio) return;
+  vacio.querySelector("h3").textContent = app.currentCharacter.nombre;
+  vacio.querySelector("p").textContent = "Todavía no tienes chats aquí.";
+  vacio.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-primary chat-empty-empezar">Empezar a chatear</button>');
+  vacio.querySelector("button").addEventListener("click", () => chatNewBtn.click());
+}
+export async function seleccionarChat(chatId, { historialConocido = null } = {}) {
+  guardarBorradorAhora();
+  const vista = dejarVistaChat(), personaje = app.currentCharacter;
+  app.currentChatId = chatId;
+  app.historialCompleto = [];
+  app.historialCargandoMas = false;
+  restaurarBorrador(chatId);
+  pintarModoChat();
+  actualizarIndicadorUso();
+  cargarNotasRol(chatId);
+  prepararDiarioLocal(chatId);
+  cargarFijados(chatId);
+  if (app.currentGrupo) cargarMentesGrupo(chatId);
+  document.querySelectorAll("#chat-list .lat-chat").forEach((i) => {
+    const activo = i.dataset.id === chatId, abrir = i.querySelector(".lat-abrir");
+    i.classList.toggle("active", activo);
+    if (activo) abrir?.setAttribute("aria-current", "true");
+    else abrir?.removeAttribute("aria-current");
+  });
+  const messages = document.getElementById("chat-messages");
+  if (Array.isArray(historialConocido)) {
+    app.historialCompleto = historialConocido.slice();
+    app.historialTotalMensajes = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
+    app.historialTieneMas = false;
+    app.chatOffset = app.historialTotalMensajes;
+    renderizarChatPaginado();
+    avisarResumenPendiente(chatId, app.historialCompleto);
+    return;
+  }
+  messages.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:2rem">Cargando mensajes...</div>';
+  try {
+    const resultadoInicial = await cargarHistorialChat(chatId, { paginado: true });
+    if (vista !== vistaChat) return;
+    let { mensajes } = resultadoInicial;
+    if (mensajes.filter((m) => m.rol === "user" || m.rol === "assistant").length === 0 && personaje.saludo && generacionEnCurso?.chatId !== chatId) {
+      const saludoMsg = { id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: personaje.saludo };
+      mensajes.push(saludoMsg);
+      await actualizarHistorialChat(chatId, mensajes);
+      if (vista !== vistaChat) return;
+      resultadoInicial.totalMensajes = 1;
+      resultadoInicial.hasMore = false;
+    }
+    app.historialCompleto = mensajes;
+    app.historialTotalMensajes = resultadoInicial.totalMensajes;
+    app.historialTieneMas = resultadoInicial.hasMore;
+    app.chatOffset = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
+    renderizarChatPaginado();
+    avisarResumenPendiente(chatId);
+  } catch (err) {
+    console.error("Error en seleccionarChat:", err);
+    if (vista !== vistaChat) return;
+    messages.innerHTML = `<p style="color:#fca5a5;text-align:center;padding:2rem">Error al cargar mensajes</p>`;
+  }
+}
+const chatNewBtn = document.getElementById("chat-new-btn");
+export async function crearChatDesdePortada(personajeId, texto) {
+  if (chatNewBtn.dataset.creando || !app.currentCharacter) return;
+  chatNewBtn.dataset.creando = "1";
+  chatNewBtn.disabled = true;
+  try {
+    const nuevoId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), guion = ESCENAS_PORTADA[personajeId];
+    let historialInicial = [];
+    if (app.currentCharacter.saludo) {
+      historialInicial = [{ id: nuevoId(), rol: "assistant", contenido: app.currentCharacter.saludo }];
+      if (guion) historialInicial.push({ id: nuevoId(), rol: "user", contenido: guion.respuesta }, { id: nuevoId(), rol: "assistant", contenido: guion.replica });
+    }
+    const modoAnterior = leerModoChat();
+    const chat = await crearNuevoChat(personajeId);
+    guardarModoChat(chat.id, modoAnterior);
+    await Promise.all([
+      historialInicial.length ? ejecutarConRefresh(() => reemplazarHistorialNormalizado(chat.id, historialInicial)) : null,
+      heredarNotasRol(personajeId, chat.id)
+    ]);
+    if (app.currentCharacter?.id !== personajeId) return;
+    app.chatsCache = [chat, ...app.chatsCache.filter((c) => c.id !== chat.id)];
+    pintarListaChats();
+    if (window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.remove("open");
+    await seleccionarChat(chat.id, { historialConocido: historialInicial });
+    chatInput.value = texto;
+    chatInput.style.height = "auto";
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
+    actualizarEstadoBotonEnviar();
+    guardarBorradorDe(chat.id, texto);
+    showToast(`Tu respuesta a ${String(app.currentCharacter.nombre || "").trim().split(/\s+/)[0]} está lista. Envíala cuando quieras.`);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    delete chatNewBtn.dataset.creando;
+    chatNewBtn.disabled = false;
+  }
+}
+const chatSearchInput = document.getElementById("chat-search-input");
+const chatInput = document.getElementById("chat-input"), chatSendBtn = document.getElementById("chat-send-btn");
+const tecladoTactil = window.matchMedia("(pointer: coarse)");
+async function cargarMensajesAnteriores() {
+  if (!app.currentChatId || app.historialCargandoMas || !app.historialTieneMas) return;
+  app.historialCargandoMas = true;
+  renderizarChatPaginado({ scrollToBottom: false });
+  const vista = vistaChat;
+  try {
+    const actuales = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
+    const resultado = await cargarHistorialChat(app.currentChatId, { paginado: true, offset: actuales.length, limit: CHAT_LIMITE });
+    if (vista !== vistaChat) return;
+    const anteriores = resultado.mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
+    const resumen = app.historialCompleto.find((m) => m.rol === "summary") || resultado.mensajes.find((m) => m.rol === "summary");
+    const idsActuales = new Set(actuales.filter((m) => m.id).map((m) => m.id));
+    const anterioresUnicos = anteriores.filter((m) => !m.id || !idsActuales.has(m.id));
+    app.historialCompleto = [...resumen ? [resumen] : [], ...anterioresUnicos, ...actuales];
+    app.historialTotalMensajes = resultado.totalMensajes;
+    app.historialTieneMas = resultado.hasMore && anterioresUnicos.length > 0;
+    app.chatOffset = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
+  } catch (err) {
+    console.error("Error cargando mensajes anteriores:", err);
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    if (vista === vistaChat) {
+      app.historialCargandoMas = false;
+      renderizarChatPaginado({ scrollToBottom: false, preserveScroll: true });
+    }
+  }
+}
+export function renderizarChatPaginado(opciones = {}) {
+  const { scrollToBottom = true, preserveScroll = false } = opciones, messages = document.getElementById("chat-messages");
+  let prevScrollHeight = 0, prevScrollTop = 0;
+  if (preserveScroll) {
+    prevScrollHeight = messages.scrollHeight;
+    prevScrollTop = messages.scrollTop;
+  }
+  messages.innerHTML = "";
+  const mensajesAMostrar = app.historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
+  const fragment = document.createDocumentFragment();
+  if (app.historialTieneMas || app.historialCargandoMas) {
+    const restantes = Math.max(app.historialTotalMensajes - mensajesAMostrar.length, 0), loadMore = document.createElement("button");
+    loadMore.className = "load-more-btn";
+    loadMore.type = "button";
+    loadMore.disabled = app.historialCargandoMas;
+    loadMore.setAttribute("aria-label", "Cargar mensajes anteriores");
+    loadMore.innerHTML = app.historialCargandoMas ? "<span>⏳ Cargando mensajes anteriores…</span>" : `<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>Cargar ${Math.min(CHAT_LIMITE, restantes || CHAT_LIMITE)} mensajes anteriores`;
+    if (!app.historialCargandoMas) loadMore.addEventListener("click", cargarMensajesAnteriores);
+    fragment.appendChild(loadMore);
+  }
+  if (app.currentGrupo && !mensajesAMostrar.length && !app.historialTieneMas) fragment.appendChild(tarjetaInicioGrupo());
+  mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
+  messages.appendChild(fragment);
+  reponerBurbujaEnCurso();
+  pintarFijados(true);
+  actualizarEstadoBotonEnviar();
+  refrescarPreviaChat(generacionEnCurso?.chatId === app.currentChatId);
+  if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
+    messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
+  }));
+  else if (document.getElementById("sugerencias")) messages.scrollTop = 0;
+  else if (scrollToBottom) scrollChatToBottom(true);
+}
+export function agregarBubble(texto, rol, conTyping = false, mensajeId = null, autoScroll = true, parent = null, mensaje = null) {
+  const container = parent || document.getElementById("chat-messages"), div = document.createElement("div");
+  div.className = `message-bubble ${rol}`;
+  if (mensajeId) div.dataset.mensajeId = mensajeId;
+  if (conTyping) div.innerHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
+  else {
+    div.innerHTML = rol === "assistant" ? app.currentGrupo ? htmlBurbujaGrupo(div, texto) : renderMarkdown(texto) : renderTextoUsuario(texto);
+    div.dataset.originalText = texto;
+    agregarBotones(div, rol);
+    aplicarAvisoRespuestaIncompleta(div);
+    if (mensaje) aplicarVariantesUI(div, mensaje);
+  }
+  container.appendChild(div);
+  if (autoScroll && !parent) scrollChatToBottom();
+  return div;
+}
+export function agregarBotones(bubble, rol) {
+  const oldActions = bubble.querySelector(".message-actions");
+  if (oldActions) oldActions.remove();
+  const actionsDiv = document.createElement("div");
+  actionsDiv.className = "message-actions";
+  let buttonsHTML = "";
+  buttonsHTML += `<button type="button" class="btn-message btn-copy" title="Copiar mensaje"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copiar</button>`;
+  buttonsHTML += `<button type="button" class="btn-message btn-delete-msg" title="Eliminar mensaje" aria-label="Eliminar este mensaje"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Eliminar</button>`;
+  const esAvisoNormas = rol === "assistant" && razonAvisoNormas(app.currentGrupo ? autorMensajeGrupo(bubble.dataset.originalText).texto : bubble.dataset.originalText) !== null;
+  if (!esAvisoNormas && bubble.dataset.mensajeId) {
+    const fijado = estaFijado(bubble.dataset.mensajeId);
+    buttonsHTML += `<button type="button" class="btn-message btn-pin" aria-pressed="${fijado}" title="${fijado ? "Quitar de los mensajes fijados" : "Fijar: la IA lo recordará siempre, tal cual"}"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"></path><line x1="12" y1="14" x2="12" y2="21"></line></svg><span class="btn-pin-texto">${fijado ? "Fijado" : "Fijar"}</span></button>`;
+  }
+  if (rol === "user") {
+    buttonsHTML += `<button type="button" class="btn-message btn-edit-msg" title="Editar mensaje"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>Editar</button>`;
+  } else if (rol === "assistant" && !esAvisoNormas) {
+    if (vozDisponible) buttonsHTML += `<button type="button" class="btn-message btn-leer" title="Leer en voz alta" aria-pressed="false">${ICONO_ALTAVOZ}Leer</button>`;
+    buttonsHTML += `<button type="button" class="btn-message btn-regenerate" data-mensaje-id="${bubble.dataset.mensajeId || ""}" title="Regenerar respuesta"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>Regenerar</button>`;
+  }
+  actionsDiv.innerHTML = buttonsHTML;
+  bubble.appendChild(actionsDiv);
+}
+export function mostrarErrorRateLimit(bubble, errorMessage, actionType, actionData) {
+  if (app.rateLimitTimer) {
+    clearInterval(app.rateLimitTimer);
+    app.rateLimitTimer = null;
+  }
+  let segundos = 60;
+  const match = errorMessage.match(/(\d+)\s*seconds?/i);
+  if (match) segundos = parseInt(match[1]) || 60;
+  app.rateLimitCountdown = segundos;
+  app.pendingAction = actionType;
+  app.pendingData = actionData;
+  const messages = document.getElementById("chat-messages");
+  const div = document.createElement("div");
+  div.className = "message-bubble error";
+  div.style.maxWidth = "90%";
+  const updateContent = () => {
+    div.innerHTML = `<div style="display:flex;flex-direction:column;gap:.5rem;"><span style="color:#fca5a5;">⏳ Límite de peticiones excedido. Espera <strong>${app.rateLimitCountdown}s</strong> para reintentar.</span><div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.3rem;"><button type="button" class="btn-message btn-retry" style="${app.rateLimitCountdown > 0 ? "opacity:.5;pointer-events:none;" : ""}"><svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>Reintentar</button></div></div>`;
+  };
+  updateContent();
+  if (bubble) {
+    bubble.innerHTML = div.innerHTML;
+    bubble.className = "message-bubble error";
+    bubble._rateLimitDiv = div;
+  } else {
+    messages.appendChild(div);
+    window._rateLimitBubble = div;
+  }
+  app.rateLimitTimer = setInterval(() => {
+    app.rateLimitCountdown--;
+    if (app.rateLimitCountdown <= 0) {
+      clearInterval(app.rateLimitTimer);
+      app.rateLimitTimer = null;
+      const targetBubble = bubble || window._rateLimitBubble;
+      if (targetBubble) {
+        const btn = targetBubble.querySelector(".btn-retry");
+        if (btn) {
+          btn.style.opacity = "1";
+          btn.style.pointerEvents = "auto";
+        }
+        const span = targetBubble.querySelector("span");
+        if (span) span.innerHTML = "⏳ Límite de peticiones excedido. <strong>¡Ya puedes reintentar!</strong>";
+      }
+    } else {
+      const targetBubble = bubble || window._rateLimitBubble;
+      if (targetBubble) {
+        const span = targetBubble.querySelector("span");
+        if (span) span.innerHTML = `⏳ Límite de peticiones excedido. Espera <strong>${app.rateLimitCountdown}s</strong> para reintentar.`;
+      }
+    }
+  }, 1e3);
+  if (app.rateLimitRetryHandler) document.removeEventListener("click", app.rateLimitRetryHandler);
+  const retryHandler = (e) => {
+    const btn = e.target.closest(".btn-retry");
+    if (!btn) return;
+    if (app.rateLimitCountdown > 0) return;
+    if (app.rateLimitTimer) {
+      clearInterval(app.rateLimitTimer);
+      app.rateLimitTimer = null;
+    }
+    const targetBubble = bubble || window._rateLimitBubble;
+    if (targetBubble) targetBubble.remove();
+    if (window._rateLimitBubble) delete window._rateLimitBubble;
+    if (app.pendingAction === "send") reintentarRespuestaAsistente(app.pendingData.bubbleIA, app.pendingData.text);
+    else if (app.pendingAction === "regenerate") {
+      const { mensajeId, bubbleElement, giro, cortes } = app.pendingData;
+      regenerarRespuesta(mensajeId, bubbleElement, { giro, cortes });
+    }
+    app.pendingAction = null;
+    app.pendingData = null;
+    if (app.rateLimitRetryHandler) {
+      document.removeEventListener("click", app.rateLimitRetryHandler);
+      app.rateLimitRetryHandler = null;
+    }
+  };
+  app.rateLimitRetryHandler = retryHandler;
+  document.addEventListener("click", retryHandler);
+}
+export { comunidad, misChatsEstado, historiasMenu, chatInput, chatSendBtn, tecladoTactil };
+export function iniciar() {
+document.getElementById("characters-container")?.addEventListener("click", (e) => {
+  const like = e.target.closest(".btn-like");
+  if (like) {
+    e.stopPropagation();
+    if (!like.disabled) alternarLike(like);
+    return;
+  }
+  const share = e.target.closest(".btn-share");
+  if (share) {
+    e.stopPropagation();
+    cerrarMenusTarjetas();
+    compartirPersonaje(share.dataset.id, share.dataset.nombre || "este personaje");
+  }
+});
+document.addEventListener("click", (e) => cerrarMenusTarjetas(e.target.closest?.(".pj-sup")));
+document.addEventListener("keydown", (e) => {
+  const abierto = e.key === "Escape" && document.querySelector(".pj-sup[open]");
+  if (!abierto) return;
+  e.stopPropagation();
+  abierto.open = false;
+  abierto.querySelector("summary").focus();
+}, true);
+seguirPuntero(document.getElementById("characters-container"), ".pj", "inclinada", 9);
+seguirPuntero(document.getElementById("chat-sidebar"), ".lat-portada", "mirando", 0);
+document.getElementById("form-report")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!reportePersonajeId || !app.currentUser) return;
+  const btn = e.target.querySelector('button[type="submit"]');
+  const motivo = document.getElementById("report-motivo").value;
+  const detalle = document.getElementById("report-detalle").value.trim().slice(0, 500) || null;
+  btn.disabled = true;
+  try {
+    const { error } = await app.sbClient.from("reportes_personajes").insert({ personaje_id: reportePersonajeId, reportado_por: app.currentUser.id, motivo, detalle });
+    if (error) {
+      if (error.code === "23505") {
+        closeModal("report-modal");
+        showToast("Ya habías reportado este personaje. Gracias");
+        return;
+      }
+      if (esErrorTablaInexistente(error)) throw new Error("Los reportes todavía no están activados en el servidor");
+      throw new Error(error.message);
+    }
+    closeModal("report-modal");
+    showToast("✅ Reporte enviado. Gracias por ayudar a cuidar la Comunidad");
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("metricas-dias")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dias]");
+  if (b) abrirMetricas(Number(b.dataset.dias));
+});
+document.getElementById("btn-metricas-recargar")?.addEventListener("click", () => abrirMetricas());
+document.getElementById("reportes-lista")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-accion]");
+  if (!btn) return;
+  const item = btn.closest(".reporte-item"), pid = item?.dataset.personajeId;
+  if (!pid) return;
+  const retirar = btn.dataset.accion === "retirar";
+  if (retirar && !await confirmarSAIR("¿Retirar este personaje de la Comunidad?", "Pasará a ser privado y su autor no podrá volver a publicarlo.", { aceptar: "Retirar", peligro: true })) return;
+  item.querySelectorAll("button").forEach((b) => b.disabled = true);
+  try {
+    const { error } = retirar ? await app.sbClient.rpc("retirar_personaje_reportado", { p_personaje_id: pid }) : await app.sbClient.from("reportes_personajes").delete().eq("personaje_id", pid);
+    if (error) throw new Error(error.message);
+    showToast(retirar ? "✅ Personaje retirado de la Comunidad" : "Reportes descartados");
+    if (retirar && app.currentView === "community") cargarComunidad(true);
+    abrirReportes();
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+    item.querySelectorAll("button").forEach((b) => b.disabled = false);
+  }
+});
+document.getElementById("characters-container").addEventListener("click", async (e) => {
+  const b = e.target.closest(".nv button");
+  if (!b) return;
+  if (b.matches(".nv-autor") && b.dataset.username) abrirPerfilBuscado(b.dataset.username);
+  else if (b.matches(".nv-todas")) {
+    document.querySelectorAll(".nv-lista details[hidden]").forEach((d) => d.hidden = false);
+    b.remove();
+  } else if (b.matches(".nv-borrar")) {
+    if (!await confirmarSAIR("¿Eliminar este aviso?", "Dejará de verse para todos.", { aceptar: "Eliminar", peligro: true })) return;
+    try {
+      await fetchWithRetry(() => eliminarAnuncio(b.dataset.id));
+      showToast("Aviso eliminado");
+      olvidarCacheAnuncios();
+      renderAnuncios();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+});
+document.getElementById("characters-container").addEventListener("submit", async (e) => {
+  if (e.target.id !== "form-anuncio") return;
+  e.preventDefault();
+  const titulo = document.getElementById("anuncio-titulo").value.trim(), contenido = document.getElementById("anuncio-contenido").value.trim(), btn = e.target.querySelector('button[type="submit"]');
+  if (!titulo || !contenido || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    await fetchWithRetry(() => crearAnuncio(titulo, contenido));
+    showToast("Aviso publicado");
+    olvidarCacheAnuncios();
+    renderAnuncios();
+  } catch (err) {
+    showToast(err.message, "error");
+    btn.disabled = false;
+  }
+});
+document.getElementById("btn-nuevo-personaje").addEventListener("click", () => {
+  abrirEditorPersonaje(null);
+});
+document.getElementById("intensity-picker").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) marcarIntensidad(b.dataset.value);
+});
+document.getElementById("form-personaje").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const falta = faltantesPersonaje()[0];
+  if (falta) {
+    if (falta.id === "avatar-preview-container") avisarFaltaFotoPersonaje();
+    else {
+      showToast(`Falta ${falta.texto}`, "error");
+      irACampoPersonaje(falta.id);
+    }
+    return;
+  }
+  const btn = document.getElementById("btn-crear-personaje"), originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Guardando...";
+  try {
+    const fd = new FormData(e.target);
+    const datos = {
+      nombre: fd.get("nombre"),
+      descripcion_corta: fd.get("descripcion_corta"),
+      personalidad: fd.get("personalidad"),
+      escenario: fd.get("escenario"),
+      ejemplos: fd.get("ejemplos"),
+      saludo: fd.get("saludo"),
+      publico: document.getElementById("char-publico").checked,
+      themeColor: colorHexValido(document.getElementById("char-color").value),
+      tags: etiquetasSeleccionadas(),
+      intensidad: normalizarIntensidad(document.getElementById("char-intensidad").value)
+    };
+    const id = document.getElementById("char-id").value;
+    if (id) {
+      const updated = await actualizarPersonaje(id, datos);
+      actualizarAvatarEnUI(updated);
+      showToast("✅ Personaje actualizado");
+    } else {
+      const created = await crearPersonaje(datos);
+      showToast("✅ Personaje creado");
+    }
+    closeModal("character-modal");
+    CACHE.personajes = null;
+    CACHE.cacheTime.personajes = 0;
+    CACHE.personajesComunidad = null;
+    CACHE.cacheTime.personajesComunidad = 0;
+    renderCharacters();
+  } catch (err) {
+    showToast(`❌ ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+});
+document.querySelectorAll("[data-saludo]").forEach((b) => b.addEventListener("click", () => verSaludo(b.dataset.saludo === "ver")));
+for (const [id, siguiente] of [["char-nombre", "char-desc"], ["char-desc", "char-saludo"]]) document.getElementById(id).addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  irACampoPersonaje(siguiente);
+});
+document.getElementById("cre-aura").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) setAuraColorUI(b.dataset.color, true);
+});
+document.getElementById("btn-ai-crear").addEventListener("click", () => {
+  const panel = document.getElementById("ai-assistant");
+  const cerrado = panel.classList.toggle("hidden");
+  document.getElementById("btn-ai-crear").setAttribute("aria-expanded", String(!cerrado));
+  actualizarBotonGenerarIA();
+  if (!panel.classList.contains("hidden")) document.getElementById("ai-idea").focus();
+});
+document.getElementById("btn-ai-generar").addEventListener("click", generarPersonajeConIA);
+document.getElementById("btn-ai-completar").addEventListener("click", completarPersonajeDesdeSaludo);
+document.getElementById("btn-ai-cancel").addEventListener("click", () => cerrarIdeaIA());
+document.getElementById("ai-idea").addEventListener("input", actualizarContadorIdeaIA);
+formularioPersonaje.addEventListener("input", actualizarVistaPersonaje);
+formularioPersonaje.addEventListener("change", actualizarVistaPersonaje);
+formularioPersonaje.addEventListener("click", (e) => {
+  const insertar = e.target.closest(".char-insertar");
+  if (insertar) insertarEnEjemplos(insertar.dataset.insertar);
+  actualizarVistaPersonaje();
+});
+seguirPuntero(formularioPersonaje, ".cre-retrato", "mirando", 0);
+formularioPersonaje.querySelectorAll(".cre-ficha > summary").forEach((s) => s.addEventListener("click", () => {
+  const ficha = s.parentElement;
+  if (ficha.open) return;
+  setTimeout(() => {
+    if (ficha.open) ficha.scrollIntoView({ block: "nearest", behavior: animacionesCompletas() ? "smooth" : "auto" });
+  }, animacionesCompletas() ? 340 : 0);
+}));
+document.getElementById("public-profile-pjs")?.addEventListener("click", (e) => {
+  const b = e.target.closest(".public-profile-pj");
+  if (!b) return;
+  closeModal("public-profile-modal");
+  abrirChatConPersonaje(b.dataset.id);
+});
+document.getElementById("characters-container").addEventListener("click", (e) => {
+  const persona = e.target.closest("[data-persona]")?.dataset.persona;
+  if (persona) abrirPerfilBuscado(persona);
+});
+document.getElementById("characters-container").addEventListener("pointerover", (e) => {
+  const fila = e.target.closest(".mh-fila[data-clave]");
+  if (fila && fila.dataset.clave !== misChatsEstado.ver && e.pointerType === "mouse" && window.innerWidth > 860) verHistoria(fila.dataset.clave);
+});
+document.getElementById("characters-container").addEventListener("focusin", (e) => {
+  const fila = e.target.closest(".mh-fila[data-clave]");
+  if (fila && window.innerWidth > 860) verHistoria(fila.dataset.clave);
+});
+document.getElementById("characters-container").addEventListener("click", async (e) => {
+  const abrir = e.target.closest("[data-historia]");
+  if (!abrir || abrir.disabled) return;
+  abrir.disabled = true;
+  try {
+    await abrirHistoria(abrir.dataset);
+  } finally {
+    abrir.disabled = false;
+  }
+});
 document.getElementById("btn-menu-principal")?.addEventListener("click", () => {
   if (document.getElementById("menu-principal")?.classList.contains("abierto")) cerrarMenuPrincipal();
   else abrirMenuPrincipal();
@@ -1443,50 +1980,10 @@ document.addEventListener("keydown", (e) => {
     }
   }
 }, true);
-const VISTAS_DASHBOARD = {
-  "my-characters": { titulo: "Personajes", pintar: () => renderCharacters() },
-  "community": { titulo: "Comunidad", pintar: () => renderCharacters() },
-  "announcements": { titulo: "Novedades", pintar: () => renderAnuncios() },
-  "mis-chats": { titulo: "Mis chats", pintar: () => renderMisChats() },
-  "grupos": { titulo: "Grupos", pintar: () => renderGrupos() },
-  "personas": { titulo: "Personas", pintar: () => renderPersonas() },
-  "creditos": { titulo: "Créditos de Rol", pintar: () => renderTiendaCR() }
-};
-function moverMarcaBarra() {
-  const nav = document.getElementById("bs-sec"), marca = document.getElementById("bs-marca"), actual = nav.querySelector("[aria-current]");
-  if (!actual?.offsetWidth) return;
-  const antes = parseFloat(marca.style.getPropertyValue("--l")) || 0;
-  marca.classList.toggle("atras", actual.offsetLeft < antes);
-  marca.style.setProperty("--l", `${actual.offsetLeft}px`);
-  marca.style.setProperty("--r", `${nav.clientWidth - actual.offsetLeft - actual.offsetWidth}px`);
-  if (!marca.classList.contains("lista")) requestAnimationFrame(() => marca.classList.add("lista"));
-}
-function marcarSeccionBarra(titulo) {
-  const h1 = document.getElementById("dashboard-title"), nav = document.getElementById("bs-sec"), otra = document.getElementById("bs-otra");
-  const propia = nav.querySelector(`[data-ir="${currentView}"]:not(#bs-otra)`);
-  if (h1.textContent !== titulo) {
-    h1.textContent = titulo;
-    if (animacionesCompletas()) h1.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
-  }
-  otra.hidden = !!propia;
-  if (!propia) {
-    otra.textContent = titulo;
-    otra.dataset.ir = currentView;
-  }
-  nav.querySelectorAll("[aria-current]").forEach((b) => b.removeAttribute("aria-current"));
-  (propia || otra).setAttribute("aria-current", "page");
-  document.querySelectorAll("#bi [data-ir]").forEach((b, i) => {
-    const activa = b.dataset.ir === currentView;
-    if (!activa) return b.removeAttribute("aria-current");
-    b.setAttribute("aria-current", "page");
-    b.parentElement.style.setProperty("--i", i);
-  });
-  moverMarcaBarra();
-}
 ["bs-sec", "bi"].forEach((id) => document.getElementById(id).addEventListener("click", (e) => {
   const ir = e.target.closest("[data-ir]")?.dataset.ir;
   if (!ir) return;
-  if (ir === currentView && window.scrollY > 4) window.scrollTo({ top: 0, behavior: animacionesCompletas() ? "smooth" : "auto" });
+  if (ir === app.currentView && window.scrollY > 4) window.scrollTo({ top: 0, behavior: animacionesCompletas() ? "smooth" : "auto" });
   else document.querySelector(`.dashboard-tab[data-view="${ir}"]`)?.click();
 }));
 if ("ResizeObserver" in window) new ResizeObserver(moverMarcaBarra).observe(document.getElementById("bs-sec"));
@@ -1500,198 +1997,14 @@ document.querySelectorAll(".dashboard-tab").forEach((tab) => {
       if (t === tab) t.setAttribute("aria-current", "page");
       else t.removeAttribute("aria-current");
     });
-    currentView = tab.dataset.view;
-    const vista = VISTAS_DASHBOARD[currentView];
-    document.getElementById("btn-nuevo-personaje").style.display = currentView === "my-characters" ? "" : "none";
+    app.currentView = tab.dataset.view;
+    const vista = VISTAS_DASHBOARD[app.currentView];
+    document.getElementById("btn-nuevo-personaje").style.display = app.currentView === "my-characters" ? "" : "none";
     marcarSeccionBarra(vista.titulo);
     window.scrollTo(0, 0);
     vista.pintar();
   });
 });
-async function abrirChatConPersonaje(personajeId, { abrirUltimo = true } = {}) {
-  guardarBorradorAhora();
-  dejarVistaChat();
-  salirModoGrupo();
-  try {
-    const personaje = await obtenerPersonaje(personajeId), sigue = () => currentCharacter === personaje;
-    currentCharacter = personaje;
-    cargarLorebook(currentCharacter.id).catch((err) => console.warn("⚠️ Lorebook:", err));
-    currentChatId = null;
-    await verificarYMostrarModalRol();
-    await conVueloDePortada(personajeId, () => {
-      if (sigue()) pintarVistaChat();
-    });
-    if (!sigue()) return;
-    await renderChatList();
-    animarLateral(1200);
-    if (abrirUltimo && sigue() && !currentChatId && chatsCache[0]?.personaje_id === personajeId) await seleccionarChat(chatsCache[0].id);
-  } catch (err) {
-    showToast(err.message, "error");
-  }
-}
-function pintarVistaChat() {
-  const avatarEl = document.getElementById("chat-char-avatar");
-  const safeAvatar = sanitizeImageUrl(currentCharacter.avatar_url);
-  if (safeAvatar) avatarEl.innerHTML = `<img src="${safeAvatar.replace(/"/g, "&quot;")}" alt="">`;
-  else avatarEl.textContent = currentCharacter.nombre.charAt(0).toUpperCase();
-  document.getElementById("chat-char-name").textContent = currentCharacter.nombre;
-  {
-    const mAv = document.getElementById("chat-mobile-avatar"), mNom = document.getElementById("chat-mobile-name");
-    if (mAv) mAv.innerHTML = avatarEl.innerHTML;
-    if (mNom) mNom.textContent = currentCharacter.nombre;
-  }
-  actualizarIndicadoresChat();
-  prepararLateral();
-  document.getElementById("chat-view").classList.add("visible");
-  document.getElementById("dashboard").style.display = "none";
-  document.body.style.overflow = "hidden";
-  const themeColor = colorAuraDe(currentCharacter);
-  const glowColor = hexToRgba(themeColor, 0.35);
-  const hoverColor = lightenColor(themeColor, 15);
-  const chatViewEl = document.getElementById("chat-view");
-  chatViewEl.style.setProperty("--pink", themeColor);
-  chatViewEl.style.setProperty("--pink-glow", glowColor);
-  aplicarAvataresMensajes();
-  chatViewEl.style.setProperty("--grad-main", `linear-gradient(135deg, ${themeColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
-  chatViewEl.style.setProperty("--grad-main-hover", `linear-gradient(135deg, ${hoverColor} 0%, var(--purple) 50%, var(--blue) 100%)`);
-  aplicarFondoChat();
-  mostrarChatVacio();
-}
-async function conVueloDePortada(personajeId, pintar) {
-  const id = CSS.escape(String(personajeId)), foto = document.querySelector(`#characters-container .pj[data-id="${id}"] .pj-foto, #characters-container .gr-g[data-id="${id}"] .gr-foto, #mh-escena[data-id="${id}"] .mh-foto`), r = foto?.getBoundingClientRect();
-  if (!document.startViewTransition || !animacionesCompletas() || !r?.width || r.bottom < 0 || r.top > window.innerHeight) {
-    pintar();
-    return;
-  }
-  const destino = document.getElementById(window.innerWidth <= 768 ? "chat-mobile-avatar" : "chat-char-avatar"), lateral = document.getElementById("chat-sidebar");
-  foto.style.viewTransitionName = "portada-pj";
-  const vuelo = document.startViewTransition(() => {
-    foto.style.viewTransitionName = "";
-    pintar();
-    lateral.classList.add("con-vuelo");
-    destino.style.viewTransitionName = "portada-pj";
-  });
-  vuelo.ready.catch(() => {});
-  vuelo.finished.catch(() => {}).finally(() => {
-    destino.style.viewTransitionName = "";
-  });
-  await vuelo.updateCallbackDone;
-}
-let finEntradaLateral = null;
-function animarLateral(ms) {
-  const lateral = document.getElementById("chat-sidebar");
-  clearTimeout(finEntradaLateral);
-  lateral.classList.add("entrando");
-  finEntradaLateral = setTimeout(() => lateral.classList.remove("entrando", "con-vuelo"), ms);
-}
-function prepararLateral() {
-  alternarBuscadorChats(false);
-  document.getElementById("chat-list").innerHTML = "";
-  document.getElementById("chat-sidebar").classList.remove("entrando", "con-vuelo");
-  animarLateral(8000);
-}
-function cuandoChat(iso) {
-  const d = new Date(iso), hoy = new Date();
-  if (!iso || isNaN(d)) return "";
-  const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const dias = Math.round((dia(hoy) - dia(d)) / 864e5);
-  if (dias <= 0) return "Hoy";
-  if (dias === 1) return "Ayer";
-  if (dias < 7) return `Hace ${dias} días`;
-  return d.toLocaleDateString("es", d.getFullYear() === hoy.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
-}
-function previaChat(chat) {
-  const m = chat?.ultimo, texto = m ? textoPreviaMisChats(m.contenido, currentCharacter?.nombre) : "";
-  return texto ? (m.rol === "user" ? "Tú: " : "") + texto : "Sin mensajes todavía";
-}
-function refrescarPreviaChat(usado = false) {
-  const chat = chatsCache.find((c) => c.id === currentChatId);
-  const m = historialCompleto.filter((x) => x.rol === "user" || x.rol === "assistant").at(-1);
-  if (!chat || !m) return;
-  const antes = previaChat(chat);
-  chat.ultimo = { rol: m.rol, contenido: contenidoVariante(m) };
-  const ahora = previaChat(chat);
-  if (usado && ahora !== antes) chat.actualizado_en = new Date().toISOString();
-  const item = document.querySelector(`#chat-list .lat-chat[data-id="${chat.id}"]`);
-  if (!item) return;
-  const voz = item.querySelector(".lat-voz");
-  if (voz.textContent !== ahora && animacionesCompletas()) voz.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 350, easing: "ease-out" });
-  voz.textContent = ahora;
-  item.querySelector(".lat-cuando").textContent = cuandoChat(chat.actualizado_en);
-}
-function alternarBuscadorChats(abrir) {
-  const caja = document.getElementById("chat-list-search"), btn = document.getElementById("chat-search-btn"), input = document.getElementById("chat-search-input");
-  caja.hidden = !abrir;
-  btn.setAttribute("aria-expanded", String(abrir));
-  if (abrir) input.focus();
-  else {
-    input.value = "";
-    filtroChats = "";
-  }
-}
-function pintarListaChats() {
-  const list = document.getElementById("chat-list");
-  if (!list) return;
-  cerrarMenuLateral();
-  const pocos = chatsCache.length < 2;
-  document.getElementById("chat-search-btn").hidden = pocos;
-  if (pocos) alternarBuscadorChats(false);
-  const q = normalizarParaBuscar(filtroChats);
-  const chats = q ? chatsCache.filter((c) => [tituloChat(c), previaChat(c), c.resumen ? vistaPreviaChat(c) : ""].some((t) => normalizarParaBuscar(t).includes(q))) : chatsCache;
-  if (!chats.length) {
-    list.innerHTML = `<p class="lat-vacio">${chatsCache.length ? "Ningún chat coincide con la búsqueda" : "Aún no tienes chats. Crea el primero con «Nuevo chat»."}</p>`;
-    return;
-  }
-  list.innerHTML = chats.map((c, i) => `<div class="lat-chat${c.id === currentChatId ? " active" : ""}" data-id="${c.id}" style="--i:${Math.min(i, 10)}"><button type="button" class="lat-abrir"${c.id === currentChatId ? ' aria-current="true"' : ""}><span class="lat-titulo">${escapeHtml(tituloChat(c))}</span><span class="lat-voz">${escapeHtml(previaChat(c))}</span><span class="lat-cuando">${cuandoChat(c.actualizado_en || c.creado_en)}</span></button><button type="button" class="lat-mas" aria-label="Opciones de «${escapeHtml(tituloChat(c))}»" aria-haspopup="true" aria-expanded="false" aria-controls="lat-menu-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button></div>`).join("");
-  list.querySelectorAll(".lat-chat").forEach((item) => {
-    const chat = chats.find((c) => c.id === item.dataset.id);
-    item.querySelector(".lat-abrir").addEventListener("click", () => seleccionarChat(chat.id));
-    item.querySelector(".lat-titulo").addEventListener("dblclick", () => editarTituloChat(item, chat));
-    item.querySelector(".lat-mas").addEventListener("click", (e) => abrirMenuLateral("lat-menu-chat", e.currentTarget));
-  });
-}
-async function borrarChatDeLista(chatId) {
-  if (!await confirmarSAIR("¿Eliminar este chat?", "Podrás recuperarlo durante 30 días desde Mis chats, en «Eliminados».", { aceptar: "Eliminar", peligro: true })) return;
-  try {
-    await eliminarChat(chatId);
-    await animarSalida(document.querySelector(`#chat-list .lat-chat[data-id="${chatId}"]`));
-    if (currentChatId === chatId) {
-      dejarVistaChat();
-      currentChatId = null;
-      notasRolCache = { chatId: null, texto: "" };
-      diarioCache = { chatId: null, diario: null };
-      pintarIndiceHistoria();
-      pintarFijados();
-      mostrarChatVacio();
-    }
-    renderChatList();
-    showToast("Chat eliminado. Lo encuentras en Mis chats, en «Eliminados»");
-  } catch (err) {
-    showToast(err.message, "error");
-  }
-}
-let menuLateral = null;
-function cerrarMenuLateral(devolverFoco = false) {
-  if (!menuLateral) return;
-  const { menu, boton } = menuLateral;
-  menuLateral = null;
-  menu.hidden = true;
-  boton.setAttribute("aria-expanded", "false");
-  if (devolverFoco && boton.isConnected) boton.focus();
-}
-function abrirMenuLateral(id, boton) {
-  const repetido = menuLateral?.boton === boton;
-  cerrarMenuLateral();
-  if (repetido) return;
-  const menu = document.getElementById(id), lateral = document.getElementById("chat-sidebar").getBoundingClientRect(), b = boton.getBoundingClientRect();
-  menu.hidden = false;
-  const alto = menu.offsetHeight, abajo = b.bottom - lateral.top + 4, sube = abajo + alto > lateral.height - 8;
-  menu.classList.toggle("arriba", sube);
-  menu.style.top = `${sube ? Math.max(8, b.top - lateral.top - alto - 4) : abajo}px`;
-  boton.setAttribute("aria-expanded", "true");
-  menuLateral = { menu, boton, chatId: boton.closest(".lat-chat")?.dataset.id || null };
-  menu.querySelector("button").focus({ preventScroll: true, focusVisible: false });
-}
 document.addEventListener("click", (e) => {
   if (menuLateral && !menuLateral.boton.contains(e.target)) cerrarMenuLateral();
 });
@@ -1707,7 +2020,7 @@ document.getElementById("chat-search-btn").addEventListener("click", () => {
   pintarListaChats();
 });
 document.getElementById("lat-renombrar").addEventListener("click", () => {
-  const chat = chatsCache.find((c) => c.id === menuLateral?.chatId), item = menuLateral?.boton.closest(".lat-chat");
+  const chat = app.chatsCache.find((c) => c.id === menuLateral?.chatId), item = menuLateral?.boton.closest(".lat-chat");
   cerrarMenuLateral();
   if (chat && item) editarTituloChat(item, chat);
 });
@@ -1716,99 +2029,15 @@ document.getElementById("lat-eliminar").addEventListener("click", () => {
   cerrarMenuLateral();
   if (id) borrarChatDeLista(id);
 });
-async function renderChatList() {
-  const list = document.getElementById("chat-list"), personajeId = currentCharacter?.id;
-  if (!personajeId) return;
-  try {
-    const chats = await listarChats(personajeId);
-    if (currentCharacter?.id !== personajeId) return;
-    chatsCache = chats;
-    pintarListaChats();
-    if (!chats.length && !currentChatId) ofrecerPrimerChat();
-  } catch (err) {
-    console.error("Error en renderChatList:", err);
-    list.innerHTML = '<p class="lat-vacio">No se pudieron cargar tus chats. Vuelve a entrar al personaje para intentarlo.</p>';
-  }
-}
-function mostrarChatVacio() {
-  quitarAvisoResumen();
-  pintarMedidorContexto(null);
-  pintarModoChat();
-  const messages = document.getElementById("chat-messages");
-  messages.innerHTML = `<div class="chat-empty" id="chat-empty"><div class="chat-empty-icon">💬</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Comienza una conversación</h3><p>Selecciona un chat o crea uno nuevo</p></div>`;
-}
-function ofrecerPrimerChat() {
-  const vacio = document.getElementById("chat-empty");
-  if (!vacio) return;
-  vacio.querySelector("h3").textContent = currentCharacter.nombre;
-  vacio.querySelector("p").textContent = "Todavía no tienes chats aquí.";
-  vacio.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-primary chat-empty-empezar">Empezar a chatear</button>');
-  vacio.querySelector("button").addEventListener("click", () => chatNewBtn.click());
-}
-async function seleccionarChat(chatId, { historialConocido = null } = {}) {
-  guardarBorradorAhora();
-  const vista = dejarVistaChat(), personaje = currentCharacter;
-  currentChatId = chatId;
-  historialCompleto = [];
-  historialCargandoMas = false;
-  restaurarBorrador(chatId);
-  pintarModoChat();
-  actualizarIndicadorUso();
-  cargarNotasRol(chatId);
-  prepararDiarioLocal(chatId);
-  cargarFijados(chatId);
-  if (currentGrupo) cargarMentesGrupo(chatId);
-  document.querySelectorAll("#chat-list .lat-chat").forEach((i) => {
-    const activo = i.dataset.id === chatId, abrir = i.querySelector(".lat-abrir");
-    i.classList.toggle("active", activo);
-    if (activo) abrir?.setAttribute("aria-current", "true");
-    else abrir?.removeAttribute("aria-current");
-  });
-  const messages = document.getElementById("chat-messages");
-  if (Array.isArray(historialConocido)) {
-    historialCompleto = historialConocido.slice();
-    historialTotalMensajes = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
-    historialTieneMas = false;
-    chatOffset = historialTotalMensajes;
-    renderizarChatPaginado();
-    avisarResumenPendiente(chatId, historialCompleto);
-    return;
-  }
-  messages.innerHTML = '<div style="text-align:center;color:var(--text-3);padding:2rem">Cargando mensajes...</div>';
-  try {
-    const resultadoInicial = await cargarHistorialChat(chatId, { paginado: true });
-    if (vista !== vistaChat) return;
-    let { mensajes } = resultadoInicial;
-    if (mensajes.filter((m) => m.rol === "user" || m.rol === "assistant").length === 0 && personaje.saludo && generacionEnCurso?.chatId !== chatId) {
-      const saludoMsg = { id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: personaje.saludo };
-      mensajes.push(saludoMsg);
-      await actualizarHistorialChat(chatId, mensajes);
-      if (vista !== vistaChat) return;
-      resultadoInicial.totalMensajes = 1;
-      resultadoInicial.hasMore = false;
-    }
-    historialCompleto = mensajes;
-    historialTotalMensajes = resultadoInicial.totalMensajes;
-    historialTieneMas = resultadoInicial.hasMore;
-    chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
-    renderizarChatPaginado();
-    avisarResumenPendiente(chatId);
-  } catch (err) {
-    console.error("Error en seleccionarChat:", err);
-    if (vista !== vistaChat) return;
-    messages.innerHTML = `<p style="color:#fca5a5;text-align:center;padding:2rem">Error al cargar mensajes</p>`;
-  }
-}
-const chatNewBtn = document.getElementById("chat-new-btn");
 chatNewBtn.addEventListener("click", async () => {
   if (chatNewBtn.dataset.creando) return;
   chatNewBtn.dataset.creando = "1";
   chatNewBtn.disabled = true;
-  const personajeId = currentCharacter?.id;
+  const personajeId = app.currentCharacter?.id;
   try {
     let historialInicial = [];
-    if (currentCharacter.saludo) {
-      historialInicial = [{ id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: currentCharacter.saludo }];
+    if (app.currentCharacter.saludo) {
+      historialInicial = [{ id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), rol: "assistant", contenido: app.currentCharacter.saludo }];
     }
     const modoAnterior = leerModoChat();
     const chat = await crearNuevoChat(personajeId);
@@ -1817,8 +2046,8 @@ chatNewBtn.addEventListener("click", async () => {
       historialInicial.length ? ejecutarConRefresh(() => reemplazarHistorialNormalizado(chat.id, historialInicial)) : null,
       heredarNotasRol(personajeId, chat.id)
     ]);
-    if (currentCharacter?.id !== personajeId) return;
-    chatsCache = [chat, ...chatsCache.filter((c) => c.id !== chat.id)];
+    if (app.currentCharacter?.id !== personajeId) return;
+    app.chatsCache = [chat, ...app.chatsCache.filter((c) => c.id !== chat.id)];
     pintarListaChats();
     document.querySelector(`#chat-list .lat-chat[data-id="${chat.id}"]`)?.classList.add("recien");
     if (window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.remove("open");
@@ -1831,42 +2060,6 @@ chatNewBtn.addEventListener("click", async () => {
     chatNewBtn.disabled = false;
   }
 });
-async function crearChatDesdePortada(personajeId, texto) {
-  if (chatNewBtn.dataset.creando || !currentCharacter) return;
-  chatNewBtn.dataset.creando = "1";
-  chatNewBtn.disabled = true;
-  try {
-    const nuevoId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substr(2, 5), guion = ESCENAS_PORTADA[personajeId];
-    let historialInicial = [];
-    if (currentCharacter.saludo) {
-      historialInicial = [{ id: nuevoId(), rol: "assistant", contenido: currentCharacter.saludo }];
-      if (guion) historialInicial.push({ id: nuevoId(), rol: "user", contenido: guion.respuesta }, { id: nuevoId(), rol: "assistant", contenido: guion.replica });
-    }
-    const modoAnterior = leerModoChat();
-    const chat = await crearNuevoChat(personajeId);
-    guardarModoChat(chat.id, modoAnterior);
-    await Promise.all([
-      historialInicial.length ? ejecutarConRefresh(() => reemplazarHistorialNormalizado(chat.id, historialInicial)) : null,
-      heredarNotasRol(personajeId, chat.id)
-    ]);
-    if (currentCharacter?.id !== personajeId) return;
-    chatsCache = [chat, ...chatsCache.filter((c) => c.id !== chat.id)];
-    pintarListaChats();
-    if (window.innerWidth <= 768) document.getElementById("chat-sidebar").classList.remove("open");
-    await seleccionarChat(chat.id, { historialConocido: historialInicial });
-    chatInput.value = texto;
-    chatInput.style.height = "auto";
-    chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
-    actualizarEstadoBotonEnviar();
-    guardarBorradorDe(chat.id, texto);
-    showToast(`Tu respuesta a ${String(currentCharacter.nombre || "").trim().split(/\s+/)[0]} está lista. Envíala cuando quieras.`);
-  } catch (err) {
-    showToast(err.message, "error");
-  } finally {
-    delete chatNewBtn.dataset.creando;
-    chatNewBtn.disabled = false;
-  }
-}
 document.getElementById("chat-back-btn").addEventListener("click", () => {
   guardarBorradorAhora();
   detenerLectura();
@@ -1880,8 +2073,8 @@ document.getElementById("chat-back-btn").addEventListener("click", () => {
   document.getElementById("dashboard").style.display = "block";
   document.body.style.overflow = "";
   dejarVistaChat();
-  currentCharacter = null;
-  currentChatId = null;
+  app.currentCharacter = null;
+  app.currentChatId = null;
   salirModoGrupo();
   renderCharacters();
 });
@@ -1904,13 +2097,13 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.getElementById("chat-export-btn").addEventListener("click", async () => {
-  if (!currentChatId) {
+  if (!app.currentChatId) {
     showToast("Selecciona un chat primero", "error");
     return;
   }
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId), fecha = (/* @__PURE__ */ new Date()).toISOString().split("T")[0], nombreChar = currentCharacter?.nombre || "chat", nombreArchivo = `${nombreChar}_${currentChatId.substring(0, 8)}_${fecha}`;
-    const data = { format_version: 4, character: { id: currentCharacter.id, name: currentCharacter.nombre, system_prompt: currentCharacter.system_prompt }, export_date: (/* @__PURE__ */ new Date()).toISOString(), notes: obtenerNotasRolActual(), diary: obtenerDiarioActual(), messages: mensajes.map((m) => {
+    const { mensajes } = await cargarHistorialCompleto(app.currentChatId), fecha = (/* @__PURE__ */ new Date()).toISOString().split("T")[0], nombreChar = app.currentCharacter?.nombre || "chat", nombreArchivo = `${nombreChar}_${app.currentChatId.substring(0, 8)}_${fecha}`;
+    const data = { format_version: 4, character: { id: app.currentCharacter.id, name: app.currentCharacter.nombre, system_prompt: app.currentCharacter.system_prompt }, export_date: (/* @__PURE__ */ new Date()).toISOString(), notes: obtenerNotasRolActual(), diary: obtenerDiarioActual(), messages: mensajes.map((m) => {
       const item = { id: m.id || null, role: m.rol, content: m.contenido, timestamp: m.creado_en || null, summary_version: m.summary_version || null };
       if (m.rol === "summary" && m.hasta) item.covers_until = m.hasta;
       if (Array.isArray(m.variantes) && m.variantes.length) {
@@ -1932,20 +2125,17 @@ document.getElementById("chat-export-btn").addEventListener("click", async () =>
     showToast("❌ Error al exportar", "error");
   }
 });
-const chatSearchInput = document.getElementById("chat-search-input");
 if (chatSearchInput) {
   chatSearchInput.addEventListener("input", () => {
-    filtroChats = chatSearchInput.value.trim();
+    app.filtroChats = chatSearchInput.value.trim();
     pintarListaChats();
   });
 }
-const chatInput = document.getElementById("chat-input"), chatSendBtn = document.getElementById("chat-send-btn");
 chatInput.addEventListener("input", () => {
   chatInput.style.height = "auto";
   chatInput.style.height = Math.min(chatInput.scrollHeight, 150) + "px";
   actualizarEstadoBotonEnviar();
 });
-const tecladoTactil = window.matchMedia("(pointer: coarse)");
 chatInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !tecladoTactil.matches) {
     e.preventDefault();
@@ -1982,12 +2172,12 @@ document.getElementById("chat-import-file").addEventListener("change", async (e)
       if (data.messages.length > 5e3) {
         throw new Error("Demasiados mensajes (máx. 5000)");
       }
-      if (!currentCharacter) {
+      if (!app.currentCharacter) {
         showToast("❌ Selecciona un personaje primero", "error");
         return;
       }
-      if (data.character.id !== currentCharacter.id) {
-        if (!await confirmarSAIR("¿Importar de todos modos?", `Este chat es de «${data.character.name}», pero estás en «${currentCharacter.nombre}».`, { aceptar: "Importar" })) {
+      if (data.character.id !== app.currentCharacter.id) {
+        if (!await confirmarSAIR("¿Importar de todos modos?", `Este chat es de «${data.character.name}», pero estás en «${app.currentCharacter.nombre}».`, { aceptar: "Importar" })) {
           return;
         }
       }
@@ -2019,7 +2209,7 @@ document.getElementById("chat-import-file").addEventListener("change", async (e)
       if (!historial.some((m) => m.rol === "user" || m.rol === "assistant")) {
         throw new Error("No hay mensajes válidos para importar");
       }
-      const nuevoChat = await crearNuevoChat(currentCharacter.id);
+      const nuevoChat = await crearNuevoChat(app.currentCharacter.id);
       await actualizarHistorialChat(nuevoChat.id, historial);
       if (typeof data.notes === "string" && data.notes.trim()) await guardarNotasRol(nuevoChat.id, data.notes.slice(0, 8e3));
       const diarioImportado = normalizarDiario(data.diary);
@@ -2035,179 +2225,4 @@ document.getElementById("chat-import-file").addEventListener("change", async (e)
   reader.readAsText(file);
   e.target.value = "";
 });
-async function cargarMensajesAnteriores() {
-  if (!currentChatId || historialCargandoMas || !historialTieneMas) return;
-  historialCargandoMas = true;
-  renderizarChatPaginado({ scrollToBottom: false });
-  const vista = vistaChat;
-  try {
-    const actuales = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
-    const resultado = await cargarHistorialChat(currentChatId, { paginado: true, offset: actuales.length, limit: CHAT_LIMITE });
-    if (vista !== vistaChat) return;
-    const anteriores = resultado.mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
-    const resumen = historialCompleto.find((m) => m.rol === "summary") || resultado.mensajes.find((m) => m.rol === "summary");
-    const idsActuales = new Set(actuales.filter((m) => m.id).map((m) => m.id));
-    const anterioresUnicos = anteriores.filter((m) => !m.id || !idsActuales.has(m.id));
-    historialCompleto = [...resumen ? [resumen] : [], ...anterioresUnicos, ...actuales];
-    historialTotalMensajes = resultado.totalMensajes;
-    historialTieneMas = resultado.hasMore && anterioresUnicos.length > 0;
-    chatOffset = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant").length;
-  } catch (err) {
-    console.error("Error cargando mensajes anteriores:", err);
-    showToast(`❌ ${err.message}`, "error");
-  } finally {
-    if (vista === vistaChat) {
-      historialCargandoMas = false;
-      renderizarChatPaginado({ scrollToBottom: false, preserveScroll: true });
-    }
-  }
 }
-function renderizarChatPaginado(opciones = {}) {
-  const { scrollToBottom = true, preserveScroll = false } = opciones, messages = document.getElementById("chat-messages");
-  let prevScrollHeight = 0, prevScrollTop = 0;
-  if (preserveScroll) {
-    prevScrollHeight = messages.scrollHeight;
-    prevScrollTop = messages.scrollTop;
-  }
-  messages.innerHTML = "";
-  const mensajesAMostrar = historialCompleto.filter((m) => m.rol === "user" || m.rol === "assistant");
-  const fragment = document.createDocumentFragment();
-  if (historialTieneMas || historialCargandoMas) {
-    const restantes = Math.max(historialTotalMensajes - mensajesAMostrar.length, 0), loadMore = document.createElement("button");
-    loadMore.className = "load-more-btn";
-    loadMore.type = "button";
-    loadMore.disabled = historialCargandoMas;
-    loadMore.setAttribute("aria-label", "Cargar mensajes anteriores");
-    loadMore.innerHTML = historialCargandoMas ? "<span>⏳ Cargando mensajes anteriores…</span>" : `<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>Cargar ${Math.min(CHAT_LIMITE, restantes || CHAT_LIMITE)} mensajes anteriores`;
-    if (!historialCargandoMas) loadMore.addEventListener("click", cargarMensajesAnteriores);
-    fragment.appendChild(loadMore);
-  }
-  if (currentGrupo && !mensajesAMostrar.length && !historialTieneMas) fragment.appendChild(tarjetaInicioGrupo());
-  mensajesAMostrar.forEach((m) => agregarBubble(contenidoVariante(m), m.rol, false, m.id, false, fragment, m));
-  messages.appendChild(fragment);
-  reponerBurbujaEnCurso();
-  pintarFijados(true);
-  actualizarEstadoBotonEnviar();
-  refrescarPreviaChat(generacionEnCurso?.chatId === currentChatId);
-  if (preserveScroll) requestAnimationFrame(() => requestAnimationFrame(() => {
-    messages.scrollTop = prevScrollTop + (messages.scrollHeight - prevScrollHeight);
-  }));
-  else if (document.getElementById("sugerencias")) messages.scrollTop = 0;
-  else if (scrollToBottom) scrollChatToBottom(true);
-}
-function agregarBubble(texto, rol, conTyping = false, mensajeId = null, autoScroll = true, parent = null, mensaje = null) {
-  const container = parent || document.getElementById("chat-messages"), div = document.createElement("div");
-  div.className = `message-bubble ${rol}`;
-  if (mensajeId) div.dataset.mensajeId = mensajeId;
-  if (conTyping) div.innerHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
-  else {
-    div.innerHTML = rol === "assistant" ? currentGrupo ? htmlBurbujaGrupo(div, texto) : renderMarkdown(texto) : renderTextoUsuario(texto);
-    div.dataset.originalText = texto;
-    agregarBotones(div, rol);
-    aplicarAvisoRespuestaIncompleta(div);
-    if (mensaje) aplicarVariantesUI(div, mensaje);
-  }
-  container.appendChild(div);
-  if (autoScroll && !parent) scrollChatToBottom();
-  return div;
-}
-function agregarBotones(bubble, rol) {
-  const oldActions = bubble.querySelector(".message-actions");
-  if (oldActions) oldActions.remove();
-  const actionsDiv = document.createElement("div");
-  actionsDiv.className = "message-actions";
-  let buttonsHTML = "";
-  buttonsHTML += `<button type="button" class="btn-message btn-copy" title="Copiar mensaje"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Copiar</button>`;
-  buttonsHTML += `<button type="button" class="btn-message btn-delete-msg" title="Eliminar mensaje" aria-label="Eliminar este mensaje"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>Eliminar</button>`;
-  const esAvisoNormas = rol === "assistant" && razonAvisoNormas(currentGrupo ? autorMensajeGrupo(bubble.dataset.originalText).texto : bubble.dataset.originalText) !== null;
-  if (!esAvisoNormas && bubble.dataset.mensajeId) {
-    const fijado = estaFijado(bubble.dataset.mensajeId);
-    buttonsHTML += `<button type="button" class="btn-message btn-pin" aria-pressed="${fijado}" title="${fijado ? "Quitar de los mensajes fijados" : "Fijar: la IA lo recordará siempre, tal cual"}"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"></path><line x1="12" y1="14" x2="12" y2="21"></line></svg><span class="btn-pin-texto">${fijado ? "Fijado" : "Fijar"}</span></button>`;
-  }
-  if (rol === "user") {
-    buttonsHTML += `<button type="button" class="btn-message btn-edit-msg" title="Editar mensaje"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>Editar</button>`;
-  } else if (rol === "assistant" && !esAvisoNormas) {
-    if (vozDisponible) buttonsHTML += `<button type="button" class="btn-message btn-leer" title="Leer en voz alta" aria-pressed="false">${ICONO_ALTAVOZ}Leer</button>`;
-    buttonsHTML += `<button type="button" class="btn-message btn-regenerate" data-mensaje-id="${bubble.dataset.mensajeId || ""}" title="Regenerar respuesta"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>Regenerar</button>`;
-  }
-  actionsDiv.innerHTML = buttonsHTML;
-  bubble.appendChild(actionsDiv);
-}
-function mostrarErrorRateLimit(bubble, errorMessage, actionType, actionData) {
-  if (rateLimitTimer) {
-    clearInterval(rateLimitTimer);
-    rateLimitTimer = null;
-  }
-  let segundos = 60;
-  const match = errorMessage.match(/(\d+)\s*seconds?/i);
-  if (match) segundos = parseInt(match[1]) || 60;
-  rateLimitCountdown = segundos;
-  pendingAction = actionType;
-  pendingData = actionData;
-  const messages = document.getElementById("chat-messages");
-  const div = document.createElement("div");
-  div.className = "message-bubble error";
-  div.style.maxWidth = "90%";
-  const updateContent = () => {
-    div.innerHTML = `<div style="display:flex;flex-direction:column;gap:.5rem;"><span style="color:#fca5a5;">⏳ Límite de peticiones excedido. Espera <strong>${rateLimitCountdown}s</strong> para reintentar.</span><div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.3rem;"><button type="button" class="btn-message btn-retry" style="${rateLimitCountdown > 0 ? "opacity:.5;pointer-events:none;" : ""}"><svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.63 4.36a9 9 0 0 0 14.85-3.36L23 14"></path></svg>Reintentar</button></div></div>`;
-  };
-  updateContent();
-  if (bubble) {
-    bubble.innerHTML = div.innerHTML;
-    bubble.className = "message-bubble error";
-    bubble._rateLimitDiv = div;
-  } else {
-    messages.appendChild(div);
-    window._rateLimitBubble = div;
-  }
-  rateLimitTimer = setInterval(() => {
-    rateLimitCountdown--;
-    if (rateLimitCountdown <= 0) {
-      clearInterval(rateLimitTimer);
-      rateLimitTimer = null;
-      const targetBubble = bubble || window._rateLimitBubble;
-      if (targetBubble) {
-        const btn = targetBubble.querySelector(".btn-retry");
-        if (btn) {
-          btn.style.opacity = "1";
-          btn.style.pointerEvents = "auto";
-        }
-        const span = targetBubble.querySelector("span");
-        if (span) span.innerHTML = "⏳ Límite de peticiones excedido. <strong>¡Ya puedes reintentar!</strong>";
-      }
-    } else {
-      const targetBubble = bubble || window._rateLimitBubble;
-      if (targetBubble) {
-        const span = targetBubble.querySelector("span");
-        if (span) span.innerHTML = `⏳ Límite de peticiones excedido. Espera <strong>${rateLimitCountdown}s</strong> para reintentar.`;
-      }
-    }
-  }, 1e3);
-  if (rateLimitRetryHandler) document.removeEventListener("click", rateLimitRetryHandler);
-  const retryHandler = (e) => {
-    const btn = e.target.closest(".btn-retry");
-    if (!btn) return;
-    if (rateLimitCountdown > 0) return;
-    if (rateLimitTimer) {
-      clearInterval(rateLimitTimer);
-      rateLimitTimer = null;
-    }
-    const targetBubble = bubble || window._rateLimitBubble;
-    if (targetBubble) targetBubble.remove();
-    if (window._rateLimitBubble) delete window._rateLimitBubble;
-    if (pendingAction === "send") reintentarRespuestaAsistente(pendingData.bubbleIA, pendingData.text);
-    else if (pendingAction === "regenerate") {
-      const { mensajeId, bubbleElement, giro, cortes } = pendingData;
-      regenerarRespuesta(mensajeId, bubbleElement, { giro, cortes });
-    }
-    pendingAction = null;
-    pendingData = null;
-    if (rateLimitRetryHandler) {
-      document.removeEventListener("click", rateLimitRetryHandler);
-      rateLimitRetryHandler = null;
-    }
-  };
-  rateLimitRetryHandler = retryHandler;
-  document.addEventListener("click", retryHandler);
-}
-let ultimoMensajeEnviado = "";

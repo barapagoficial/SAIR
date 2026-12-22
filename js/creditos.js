@@ -1,10 +1,15 @@
+import { abrirPoliticas } from "./herramientas.js";
+import { conOrigen } from "./chat.js";
+import { prepararModalRol } from "./arranque.js";
+import { CONFIG, actualizarIndicadoresChat, cambiarTextoBarra, closeModal, confirmarSAIR, escapeHtml, etiquetaModelo, getGeminiKey, getGeminiModel, openModal, showToast, textoDeMensajes } from "./nucleo.js";
+import { app } from "./estado.js";
+import { actualizarBotonGenerarIA, cerrarMenuPrincipal } from "./comunidad.js";
+import { anexarGiro, prepararTurnosRol } from "./personajes.js";
 const CR_LS = { MOTOR: "sair1_motor_ia", MODELO: "sair1_cr_modelo" };
 const CR_PAGO_KEY = "sair1_cr_pago";
 const CR_COSTOS = { mensaje: 1, regenerar: 1, editar: 1, continuar: 1, historiador: 20, historiador_sigue: 3, recap: 8, diario: 8, generar_personaje: 3, resumen: 0, grupo_director: 1, grupo_personaje: 2 };
 const CR_MODELOS = { flash: "DeepSeek Flash", pro: "DeepSeek Pro" };
 const CR_MAX_CARACTERES = 88e3, CR_MAX_MENSAJES = 390;
-let crSaldo = { flash: 0, pro: 0, cargado: false };
-let crLotes = [];
 let crAccionSiguiente = "mensaje";
 function crLeer(k) {
   try {
@@ -19,13 +24,13 @@ function crEscribir(k, v) {
   } catch {
   }
 }
-function usaCR() {
+export function usaCR() {
   return crLeer(CR_LS.MOTOR) === "cr";
 }
-function modeloCR() {
+export function modeloCR() {
   return crLeer(CR_LS.MODELO) === "pro" ? "pro" : "flash";
 }
-function fijarMotorIA(motor, modelo) {
+export function fijarMotorIA(motor, modelo) {
   crEscribir(CR_LS.MOTOR, motor === "cr" ? "cr" : "gemini");
   if (modelo) crEscribir(CR_LS.MODELO, modelo === "pro" ? "pro" : "flash");
   pintarSaldoCR();
@@ -33,11 +38,11 @@ function fijarMotorIA(motor, modelo) {
   if (typeof actualizarIndicadoresChat === "function") actualizarIndicadoresChat();
   if (typeof actualizarBotonGenerarIA === "function") actualizarBotonGenerarIA();
 }
-function iaDisponible() {
+export function iaDisponible() {
   return usaCR() || !!getGeminiKey();
 }
 const CR_AVISO_SIN_IA = "Elige quién le da vida a tus personajes: pon tu API Key de Gemini (gratis) o usa Créditos de Rol, en Ajustes de Rol.";
-function abrirAjustesRol() {
+export function abrirAjustesRol() {
   document.querySelectorAll(".modal-overlay.visible").forEach((m) => {
     if (m.id !== "politicas-modal" && m.id !== "role-modal") closeModal(m.id);
   });
@@ -50,23 +55,23 @@ async function ofrecerConfigurarIA() {
   if (avisoSinIAAbierto) return;
   avisoSinIAAbierto = true;
   try {
-    const tieneCR = crSaldo.cargado && ((crSaldo.flash || 0) > 0 || (crSaldo.pro || 0) > 0);
+    const tieneCR = app.crSaldo.cargado && ((app.crSaldo.flash || 0) > 0 || (app.crSaldo.pro || 0) > 0);
     if (await confirmarSAIR("Falta elegir quién responde", tieneCR ? "Tienes Créditos de Rol sin usar: actívalos o pon tu API Key de Gemini." : "Para chatear necesitas tu API Key de Gemini (es gratis) o Créditos de Rol.", { aceptar: "Abrir Ajustes de Rol", cancelar: "Ahora no" })) abrirAjustesRol();
   } finally {
     avisoSinIAAbierto = false;
   }
 }
-function exigirIA(mostrarError) {
+export function exigirIA(mostrarError) {
   if (iaDisponible()) return true;
   if (typeof mostrarError === "function") mostrarError(CR_AVISO_SIN_IA);
   else showToast("⚠️ " + CR_AVISO_SIN_IA, "error");
   ofrecerConfigurarIA();
   return false;
 }
-function prepararAccionCR(accion) {
+export function prepararAccionCR(accion) {
   crAccionSiguiente = accion in CR_COSTOS ? accion : "mensaje";
 }
-function etiquetaMotorChat() {
+export function etiquetaMotorChat() {
   return usaCR() ? CR_MODELOS[modeloCR()] : etiquetaModelo(getGeminiModel());
 }
 function formatoCOP(n) {
@@ -95,10 +100,10 @@ function faltaCR(iso) {
   return `${Math.max(1, Math.floor(ms / 6e4))} min`;
 }
 async function tokenSesionCR() {
-  const { data } = await sbClient.auth.getSession();
+  const { data } = await app.sbClient.auth.getSession();
   let s = data?.session;
   if (s && s.expires_at && s.expires_at * 1e3 < Date.now() + 6e4) {
-    const r = await sbClient.auth.refreshSession();
+    const r = await app.sbClient.auth.refreshSession();
     if (r.data?.session) s = r.data.session;
   }
   if (!s?.access_token) {
@@ -108,7 +113,7 @@ async function tokenSesionCR() {
   }
   return s.access_token;
 }
-async function llamarFuncionCR(nombre, cuerpo, signal) {
+export async function llamarFuncionCR(nombre, cuerpo, signal) {
   const token = await tokenSesionCR();
   try {
     return await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/${nombre}`, {
@@ -124,7 +129,7 @@ async function llamarFuncionCR(nombre, cuerpo, signal) {
     throw e;
   }
 }
-async function errorRespuestaCR(res) {
+export async function errorRespuestaCR(res) {
   let d = null;
   try {
     d = await res.json();
@@ -145,7 +150,7 @@ async function jsonFuncionCR(nombre, cuerpo) {
   if (!res.ok) throw await errorRespuestaCR(res);
   return res.json();
 }
-function mensajesParaCR(sistema, turnos) {
+export function mensajesParaCR(sistema, turnos) {
   const lista = [];
   for (const t of turnos) {
     const texto = String(t?.texto || "").trim();
@@ -162,14 +167,14 @@ function mensajesParaCR(sistema, turnos) {
 function caracteresCR(lista) {
   return lista.reduce((n, m) => n + m.content.length, 0);
 }
-async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, chatId = currentChatId }) {
+export async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, chatId = app.currentChatId }) {
   if (caracteresCR(mensajes) > CR_MAX_CARACTERES) throw new Error("La conversación es demasiado larga para enviarla de una vez. Resume el chat (🧠) e inténtalo de nuevo.");
   const controller = new AbortController();
-  if (conAbort) abortarGeneracion = controller;
+  if (conAbort) app.abortarGeneracion = controller;
   let timeoutId = setTimeout(() => controller.abort("timeout"), 3e5);
   const traducirAbort = () => {
     if (controller.signal.reason === "usuario") {
-      generacionCancelada = true;
+      app.generacionCancelada = true;
       return new Error("Respuesta detenida. Los CR de esta respuesta ya se usaron.");
     }
     return new Error("Tiempo de espera agotado. La IA no respondió a tiempo.");
@@ -179,13 +184,13 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, cha
     res = await llamarFuncionCR("cr-chat", { modelo: modeloCR(), accion, mensajes, chat_id: chatId || null }, controller.signal);
   } catch (err) {
     clearTimeout(timeoutId);
-    if (conAbort && abortarGeneracion === controller) abortarGeneracion = null;
+    if (conAbort && app.abortarGeneracion === controller) app.abortarGeneracion = null;
     if (err?.name === "AbortError" || controller.signal.aborted) throw traducirAbort();
     throw err;
   }
   clearTimeout(timeoutId);
   if (!res.ok) {
-    if (conAbort && abortarGeneracion === controller) abortarGeneracion = null;
+    if (conAbort && app.abortarGeneracion === controller) app.abortarGeneracion = null;
     throw await errorRespuestaCR(res);
   }
   if (!res.body) throw new Error("El servicio de Créditos de Rol no devolvió una respuesta válida");
@@ -237,7 +242,7 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, cha
     throw err;
   } finally {
     clearTimeout(timeoutId);
-    if (conAbort && abortarGeneracion === controller) abortarGeneracion = null;
+    if (conAbort && app.abortarGeneracion === controller) app.abortarGeneracion = null;
     if (fin && typeof fin.saldo === "number") actualizarSaldoCR({ [modeloCR()]: fin.saldo });
     if (onFin) try {
       onFin(fin);
@@ -250,18 +255,18 @@ async function* streamCR({ accion, mensajes, onFin = null, conAbort = false, cha
     throw e;
   }
 }
-async function* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
+export async function* enviarCRStream(systemPrompt, mensajes, nuevoMensaje, origen = null) {
   const accion = crAccionSiguiente;
   crAccionSiguiente = "mensaje";
   const { sistema, turnos } = conOrigen(origen, () => prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje));
   const lista = mensajesParaCR(sistema, anexarGiro(turnos, origen).map((t) => ({ rol: t.rol, texto: t.partes.join("\n\n") })));
-  lastGeminiFinishReason = "";
-  yield* streamCR({ accion, mensajes: lista, conAbort: true, chatId: origen ? origen.chatId : currentChatId, onFin: (fin) => {
+  app.lastGeminiFinishReason = "";
+  yield* streamCR({ accion, mensajes: lista, conAbort: true, chatId: origen ? origen.chatId : app.currentChatId, onFin: (fin) => {
     const m = String(fin?.motivo || "");
-    lastGeminiFinishReason = !fin ? "SIN_FINAL" : m === "length" ? "MAX_TOKENS" : m === "content_filter" ? "FILTRO" : "STOP";
+    app.lastGeminiFinishReason = !fin ? "SIN_FINAL" : m === "length" ? "MAX_TOKENS" : m === "content_filter" ? "FILTRO" : "STOP";
   } });
 }
-async function peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion = "resumen", chatId = currentChatId }) {
+export async function peticionCRTexto({ systemPrompt, contenido, mensajes, instruccion, accion = "resumen", chatId = app.currentChatId }) {
   const turnos = [];
   if (Array.isArray(mensajes) && mensajes.length) {
     for (const m of mensajes) if (m && (m.rol === "user" || m.rol === "assistant")) turnos.push({ rol: m.rol, texto: m.contenido });
@@ -287,27 +292,27 @@ ${texto2}` }, { rol: "user", texto: instruccion || "" }]);
 }
 function actualizarSaldoCR(s) {
   if (!s) return;
-  if (typeof s.flash === "number") crSaldo.flash = s.flash;
-  if (typeof s.pro === "number") crSaldo.pro = s.pro;
-  crSaldo.cargado = true;
+  if (typeof s.flash === "number") app.crSaldo.flash = s.flash;
+  if (typeof s.pro === "number") app.crSaldo.pro = s.pro;
+  app.crSaldo.cargado = true;
   pintarSaldoCR();
   pintarMotorCR();
 }
-async function cargarLotesCR() {
-  if (!currentUser || !sbClient) return crLotes;
-  const cuenta = currentUser.id;
-  const { data, error } = await sbClient.from("cr_lotes").select("id,modelo,creditos_iniciales,creditos_restantes,vence_en").eq("user_id", currentUser.id).gt("vence_en", (/* @__PURE__ */ new Date()).toISOString()).gt("creditos_restantes", 0).order("vence_en", { ascending: true });
-  if (currentUser?.id !== cuenta) return crLotes;
+export async function cargarLotesCR() {
+  if (!app.currentUser || !app.sbClient) return app.crLotes;
+  const cuenta = app.currentUser.id;
+  const { data, error } = await app.sbClient.from("cr_lotes").select("id,modelo,creditos_iniciales,creditos_restantes,vence_en").eq("user_id", app.currentUser.id).gt("vence_en", (/* @__PURE__ */ new Date()).toISOString()).gt("creditos_restantes", 0).order("vence_en", { ascending: true });
+  if (app.currentUser?.id !== cuenta) return app.crLotes;
   if (error) {
     console.warn("ℹ️ Créditos de Rol no disponibles:", error.message);
-    return crLotes;
+    return app.crLotes;
   }
-  crLotes = data || [];
+  app.crLotes = data || [];
   const s = { flash: 0, pro: 0 };
-  for (const l of crLotes) s[l.modelo] = (s[l.modelo] || 0) + (Number(l.creditos_restantes) || 0);
+  for (const l of app.crLotes) s[l.modelo] = (s[l.modelo] || 0) + (Number(l.creditos_restantes) || 0);
   actualizarSaldoCR(s);
   avisarVencimientoCR();
-  return crLotes;
+  return app.crLotes;
 }
 function diasParaVencerCR(iso) {
   const hoy = new Date(), dia = new Date(iso);
@@ -315,14 +320,14 @@ function diasParaVencerCR(iso) {
   dia.setHours(0, 0, 0, 0);
   return Math.round((dia - hoy) / 864e5);
 }
-function textoVenceCR(iso) {
+export function textoVenceCR(iso) {
   const d = diasParaVencerCR(iso);
   return d <= 0 ? "hoy" : d === 1 ? "mañana" : `en ${d} días`;
 }
 function avisarVencimientoCR() {
-  if (!currentUser) return;
+  if (!app.currentUser) return;
   const ahora = Date.now(), grupos = new Map();
-  for (const l of crLotes) {
+  for (const l of app.crLotes) {
     const ms = new Date(l.vence_en).getTime() - ahora, n = Number(l.creditos_restantes) || 0;
     if (!n || !(ms > 0) || ms > 7 * 864e5) continue;
     const clave = `sair1_aviso_vence_${l.id}_${ms <= 864e5 ? 1 : 7}_${String(l.vence_en).slice(0, 10)}`;
@@ -340,32 +345,32 @@ function avisarVencimientoCR() {
   setTimeout(() => showToast(`⏳ ${partes.join(" · ")}. ¡Úsalos antes de que se pierdan!`, "info"), 2500);
 }
 function proximoVencimientoCR(modelo) {
-  const l = crLotes.find((x) => x.modelo === modelo);
+  const l = app.crLotes.find((x) => x.modelo === modelo);
   return l ? l.vence_en : null;
 }
 function pintarSaldoMenuCR() {
   const saldo = document.getElementById("mp-cr-saldo"), estado = document.getElementById("mp-cr-estado");
   if (!saldo || !estado) return;
-  const total = crSaldo.cargado ? (crSaldo.flash || 0) + (crSaldo.pro || 0) : 0;
+  const total = app.crSaldo.cargado ? (app.crSaldo.flash || 0) + (app.crSaldo.pro || 0) : 0;
   saldo.textContent = total > 0 ? `${total.toLocaleString("es", { useGrouping: "always" })} ${total === 1 ? "crédito" : "créditos"}` : "Créditos de Rol";
   estado.textContent = total > 0 ? usaCR() ? "En uso en tus chats" : "Sin usar: chateas con Gemini" : "Chatea sin API Key";
 }
-function pintarSaldoCR() {
+export function pintarSaldoCR() {
   pintarSaldoMenuCR();
   const chip = document.getElementById("cr-saldo-chip");
   if (!chip) return;
   const activo = usaCR();
   chip.hidden = false;
   chip.classList.toggle("inactivo", !activo);
-  const m = activo ? modeloCR() : crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash", n = crSaldo[m] || 0;
-  chip.dataset.nivel = !crSaldo.cargado || !activo ? "" : n <= 0 ? "vacio" : n <= 20 ? "bajo" : "";
-  if (cambiarTextoBarra(document.getElementById("cr-saldo-chip-texto"), crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR")) chip.querySelector("svg").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-8deg)" }, { transform: "none" }], { duration: 380, easing: "ease-out" });
+  const m = activo ? modeloCR() : app.crSaldo.flash <= 0 && app.crSaldo.pro > 0 ? "pro" : "flash", n = app.crSaldo[m] || 0;
+  chip.dataset.nivel = !app.crSaldo.cargado || !activo ? "" : n <= 0 ? "vacio" : n <= 20 ? "bajo" : "";
+  if (cambiarTextoBarra(document.getElementById("cr-saldo-chip-texto"), app.crSaldo.cargado ? `${n.toLocaleString("es")} CR` : "… CR")) chip.querySelector("svg").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-8deg)" }, { transform: "none" }], { duration: 380, easing: "ease-out" });
   const vence = proximoVencimientoCR(m);
   const detalle = `${n} Créditos de Rol (${CR_MODELOS[m]})${vence ? ` · los próximos vencen el ${fechaCortaCR(vence)}` : ""}`;
   chip.title = n <= 0 ? "Aún no tienes Créditos de Rol. Pulsa para ver la tienda." : activo ? `${detalle}. Pulsa para ver tu saldo y recargar.` : `${detalle}. Ahora responde tu API Key de Gemini: pulsa para cambiar a tus CR.`;
   chip.setAttribute("aria-label", chip.title);
 }
-function pintarMotorCR() {
+export function pintarMotorCR() {
   const card = document.getElementById("cr-motor-card");
   if (!card) return;
   const actual = usaCR() ? modeloCR() : "gemini", m = actual === "pro" ? "pro" : "flash";
@@ -375,17 +380,17 @@ function pintarMotorCR() {
   document.getElementById("ro-panel-cr").hidden = actual === "gemini";
   document.getElementById("ro-panel-gemini").hidden = actual !== "gemini";
   const numero = (x) => x.toLocaleString("es", { useGrouping: "always" }), creditos = (x) => `${numero(x)} ${x === 1 ? "crédito" : "créditos"}`;
-  const n = crSaldo[m] || 0, vence = proximoVencimientoCR(m), hayPro = crSaldo.pro > 0 || actual === "pro", varios = crLotes.filter((l) => l.modelo === m).length > 1;
-  document.getElementById("cr-opcion-flash-saldo").textContent = crSaldo.cargado ? creditos(crSaldo.flash || 0) : "…";
-  document.getElementById("cr-opcion-pro-saldo").textContent = creditos(crSaldo.pro || 0);
-  document.getElementById("ro-alcanza").innerHTML = `Responde <b>${CR_MODELOS[m]}</b>, sin configurar nada.${!crSaldo.cargado ? "" : n > 0 ? ` Te alcanza para ${n === 1 ? "<b>1 mensaje</b>" : `unos <b>${numero(n)} mensajes</b>`}.` : " Todavía no tienes créditos."}`;
+  const n = app.crSaldo[m] || 0, vence = proximoVencimientoCR(m), hayPro = app.crSaldo.pro > 0 || actual === "pro", varios = app.crLotes.filter((l) => l.modelo === m).length > 1;
+  document.getElementById("cr-opcion-flash-saldo").textContent = app.crSaldo.cargado ? creditos(app.crSaldo.flash || 0) : "…";
+  document.getElementById("cr-opcion-pro-saldo").textContent = creditos(app.crSaldo.pro || 0);
+  document.getElementById("ro-alcanza").innerHTML = `Responde <b>${CR_MODELOS[m]}</b>, sin configurar nada.${!app.crSaldo.cargado ? "" : n > 0 ? ` Te alcanza para ${n === 1 ? "<b>1 mensaje</b>" : `unos <b>${numero(n)} mensajes</b>`}.` : " Todavía no tienes créditos."}`;
   document.getElementById("cr-opcion-flash-detalle").textContent = n > 0 && vence ? `${varios ? "Los próximos vencen" : "Vencen"} el ${fechaCortaCR(vence)}.` : "";
   document.getElementById("ro-gasto").innerHTML = [["Mensaje o regenerar", CR_COSTOS.mensaje], ["Resumen de la historia", CR_COSTOS.recap], ["Crear personaje con IA", CR_COSTOS.generar_personaje], ["Diario", CR_COSTOS.diario], ["Turno en grupo", `desde ${CR_COSTOS.grupo_personaje}`], ["Capítulo de novela", CR_COSTOS.historiador]].map(([que, cr]) => `<div><dt>${que}</dt><dd>${cr} CR</dd></div>`).join("");
   document.getElementById("cr-ir-tienda").textContent = n > 0 ? "Comprar más" : "Ver la tienda";
   document.getElementById("cr-opcion-pro").hidden = !hayPro;
   document.getElementById("cr-pro-pronto").hidden = hayPro;
 }
-function irATiendaCR() {
+export function irATiendaCR() {
   document.querySelectorAll(".modal-overlay.visible").forEach((m) => {
     if (m.id !== "politicas-modal") closeModal(m.id);
   });
@@ -399,28 +404,6 @@ function irATiendaCR() {
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-document.getElementById("cr-motor-card")?.addEventListener("change", (e) => {
-  const r = e.target.closest('input[name="motor-ia"]');
-  if (!r) return;
-  if (r.value === "gemini") {
-    fijarMotorIA("gemini");
-    showToast(getGeminiKey() ? "🔑 Ahora responde tu API Key de Gemini" : "🔑 Modo API Key: pega tu clave de Gemini abajo", "info");
-    return;
-  }
-  fijarMotorIA("cr", r.value);
-  const n = crSaldo[r.value] || 0;
-  if (crSaldo.cargado && n <= 0) showToast("💜 Modo Créditos de Rol activado. Aún no tienes créditos: consíguelos en la tienda", "info");
-  else showToast(`⚡ Ahora responde ${CR_MODELOS[r.value]} con tus Créditos de Rol`, "success");
-});
-document.getElementById("cr-ir-tienda")?.addEventListener("click", irATiendaCR);
-document.getElementById("cr-saldo-chip")?.addEventListener("click", () => {
-  if (crSaldo.cargado && (crSaldo.flash || 0) <= 0 && (crSaldo.pro || 0) <= 0) {
-    irATiendaCR();
-    return;
-  }
-  if (typeof prepararModalRol === "function") prepararModalRol();
-  openModal("role-modal");
-});
 const CR_PAQUETE_DESTACADO = "flash_grande";
 let crTienda = { paquetes: [], drops: [], cupos: {}, apartados: {}, compras: [], consumos: [], cargando: false, turno: 0 };
 const CR_ACCIONES = {
@@ -471,10 +454,10 @@ async function cargarTiendaCR() {
   const ahora = (/* @__PURE__ */ new Date()).toISOString();
   const desde30 = new Date(Date.now() - 30 * 864e5).toISOString();
   const [paq, drops, compras, consumos] = await Promise.all([
-    sbClient.from("cr_paquetes").select("id,nombre,modelo,creditos,precio_cop,dias_vigencia,orden").order("orden"),
-    sbClient.from("cr_drops").select("id,nombre,paquete_id,cupos,bono_pct,abre_en,cierra_en").or(`cierra_en.is.null,cierra_en.gt."${ahora}"`).order("abre_en"),
-    sbClient.from("cr_compras").select("referencia,paquete_id,drop_id,monto_cop,creditos,estado,creado_en,reservado_hasta").eq("user_id", currentUser.id).order("creado_en", { ascending: false }).limit(6),
-    sbClient.from("cr_consumos").select("accion,creditos,estado,creado_en").eq("user_id", currentUser.id).gt("creado_en", desde30).order("creado_en", { ascending: false }).limit(400),
+    app.sbClient.from("cr_paquetes").select("id,nombre,modelo,creditos,precio_cop,dias_vigencia,orden").order("orden"),
+    app.sbClient.from("cr_drops").select("id,nombre,paquete_id,cupos,bono_pct,abre_en,cierra_en").or(`cierra_en.is.null,cierra_en.gt."${ahora}"`).order("abre_en"),
+    app.sbClient.from("cr_compras").select("referencia,paquete_id,drop_id,monto_cop,creditos,estado,creado_en,reservado_hasta").eq("user_id", app.currentUser.id).order("creado_en", { ascending: false }).limit(6),
+    app.sbClient.from("cr_consumos").select("accion,creditos,estado,creado_en").eq("user_id", app.currentUser.id).gt("creado_en", desde30).order("creado_en", { ascending: false }).limit(400),
     cargarLotesCR()
   ]);
   const error = paq.error || drops.error;
@@ -483,8 +466,8 @@ async function cargarTiendaCR() {
   const cupos = {}, apartados = {};
   await Promise.all(abiertos.map(async (d) => {
     const [c, a] = await Promise.all([
-      sbClient.rpc("cr_cupos_disponibles", { p_drop_id: d.id }),
-      sbClient.rpc("cr_apartados_drop", { p_drop_id: d.id })
+      app.sbClient.rpc("cr_cupos_disponibles", { p_drop_id: d.id }),
+      app.sbClient.rpc("cr_apartados_drop", { p_drop_id: d.id })
     ]);
     cupos[d.id] = c.error ? null : Number(c.data) || 0;
     const fila = Array.isArray(a.data) ? a.data[0] : a.data;
@@ -492,14 +475,14 @@ async function cargarTiendaCR() {
   }));
   return { paquetes: paq.data || [], drops: drops.data || [], cupos, apartados, compras: compras.data || [], consumos: consumos.error ? [] : consumos.data || [] };
 }
-async function renderTiendaCR() {
+export async function renderTiendaCR() {
   const container = document.getElementById("characters-container");
-  if (!container || !currentUser) return;
+  if (!container || !app.currentUser) return;
   const turno = ++crTienda.turno;
   container.innerHTML = `<div class="tc s6 tc-carga" aria-busy="true"><section class="tc-izq"><h1>Cargando la tienda…</h1><div class="tc-lista">${"<span></span>".repeat(3)}</div></section><aside class="tc-rinde"></aside></div>`;
   try {
     const datos = await cargarTiendaCR();
-    if (turno !== crTienda.turno || currentView !== "creditos") return;
+    if (turno !== crTienda.turno || app.currentView !== "creditos") return;
     Object.assign(crTienda, datos);
     pintarTiendaCR();
   } catch (err) {
@@ -594,10 +577,10 @@ function estadoCompraCR(c) {
   return c.estado;
 }
 function htmlSaldoTiendaCR() {
-  const m = usaCR() ? modeloCR() : crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash", saldo = crSaldo[m] || 0, numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
+  const m = usaCR() ? modeloCR() : app.crSaldo.flash <= 0 && app.crSaldo.pro > 0 ? "pro" : "flash", saldo = app.crSaldo[m] || 0, numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
   if (saldo <= 0) return '<h1>Rolea sin configurar nada</h1><p class="tc-vence">Con Créditos de Rol tus personajes responden al instante, sin API Key. El modo gratis con tu clave de Gemini sigue ahí cuando quieras.</p>';
   const porFecha = /* @__PURE__ */ new Map();
-  for (const l of crLotes.filter((x) => x.modelo === m)) {
+  for (const l of app.crLotes.filter((x) => x.modelo === m)) {
     const f = new Date(l.vence_en).toLocaleDateString("es", { day: "numeric", month: "long" }), g = porFecha.get(f) || { n: 0, iso: l.vence_en };
     g.n += Number(l.creditos_restantes) || 0;
     porFecha.set(f, g);
@@ -626,24 +609,6 @@ function pintarTiendaCR() {
   const { paquetes } = crTienda, elegido = elegidoTiendaCR();
   container.innerHTML = `<div class="tc s6"><section class="tc-izq">${htmlSaldoTiendaCR()}<div class="tc-lista" role="radiogroup" aria-label="Paquetes de créditos">${paquetes.map((p) => htmlPaqueteCR(p, elegido)).join("")}</div>${paquetes.some((p) => p.modelo === "pro") ? "" : `<p class="tc-pro">El modelo Pro llega en un próximo drop.</p>`}</section><aside class="tc-rinde" id="tc-rinde" aria-live="polite">${htmlRindeCR(elegido)}</aside>${htmlDetallesTiendaCR()}</div>`;
 }
-document.getElementById("characters-container")?.addEventListener("change", (e) => {
-  if (e.target.name !== "tc-paquete") return;
-  crTienda.elegido = e.target.value;
-  pintarRindeCR();
-});
-document.getElementById("characters-container")?.addEventListener("click", (e) => {
-  if (currentView !== "creditos") return;
-  const b = e.target.closest("button");
-  if (!b) return;
-  if (b.matches(".cr-comprar")) abrirCompraCR(b.dataset.drop, b.dataset.paquete);
-  else if (b.matches(".cr-recargar, #cr-reintentar")) renderTiendaCR();
-  else if (b.matches(".cr-ver-terminos")) abrirPoliticas("terminos");
-  else if (b.id === "cr-activar") {
-    fijarMotorIA("cr", crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash");
-    showToast("Listo: tus personajes ahora responden con tus Créditos de Rol", "success");
-    pintarTiendaCR();
-  }
-});
 let crCompraActual = null;
 function abrirCompraCR(dropId, paqueteId) {
   const p = crTienda.paquetes.find((x) => x.id === paqueteId);
@@ -681,36 +646,16 @@ async function irAPagarCR() {
     showToast(`❌ ${err.message}`, "error");
     if (err.codigo) {
       closeModal("cr-compra-modal");
-      if (currentView === "creditos") renderTiendaCR();
+      if (app.currentView === "creditos") renderTiendaCR();
     }
   }
 }
-document.getElementById("cr-compra-ir")?.addEventListener("click", irAPagarCR);
-document.getElementById("cr-compra-acepto")?.addEventListener("change", (e) => {
-  document.getElementById("cr-compra-ir").disabled = !e.target.checked;
-});
-document.getElementById("cr-compra-terminos")?.addEventListener("click", (e) => {
-  e.preventDefault();
-  abrirPoliticas("terminos");
-});
-(function capturarRegresoWompi() {
-  try {
-    const params = new URLSearchParams(location.search);
-    if (!params.has("cr_pago")) return;
-    const id = params.get("id");
-    if (id && /^[A-Za-z0-9_-]{4,80}$/.test(id)) sessionStorage.setItem(CR_PAGO_KEY, id);
-    ["cr_pago", "id", "env"].forEach((k) => params.delete(k));
-    const q = params.toString();
-    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
-  } catch {
-  }
-})();
 function avisarResultadoCompraCR(r) {
   if (!r) return;
   if (r.estado === "aprobada") {
     if (r.ya_estaba) return;
     showToast(`🎉 ¡+${Number(r.creditos || 0).toLocaleString("es")} Créditos de Rol! Ya puedes usarlos`, "success");
-    if (!usaCR()) fijarMotorIA("cr", crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash");
+    if (!usaCR()) fijarMotorIA("cr", app.crSaldo.flash <= 0 && app.crSaldo.pro > 0 ? "pro" : "flash");
   } else if (r.estado === "rechazada") showToast("❌ El pago no se completó. No se te cobró y el cupo quedó libre.", "error");
   else if (r.estado === "pendiente") showToast("⏳ Tu pago sigue en proceso. Te avisamos al confirmarse.", "info");
   else if (r.estado === "expirada") showToast("⌛ Una reserva sin pagar venció y se liberó el cupo.", "info");
@@ -722,7 +667,7 @@ async function verificarPagoPendienteCR() {
     id = sessionStorage.getItem(CR_PAGO_KEY);
   } catch {
   }
-  if (!id || !currentUser) return false;
+  if (!id || !app.currentUser) return false;
   showToast("⏳ Confirmando tu pago con Wompi…", "info");
   try {
     const r = await jsonFuncionCR("cr-compra", { accion: "verificar", transaccion_id: id });
@@ -747,10 +692,10 @@ async function verificarPagoPendienteCR() {
 }
 let crPendientesRevisados = null;
 async function revisarComprasPendientesCR() {
-  if (!currentUser || crPendientesRevisados === currentUser.id) return;
-  crPendientesRevisados = currentUser.id;
+  if (!app.currentUser || crPendientesRevisados === app.currentUser.id) return;
+  crPendientesRevisados = app.currentUser.id;
   const desde = new Date(Date.now() - 3 * 24 * 36e5).toISOString();
-  const { data, error } = await sbClient.from("cr_compras").select("referencia").eq("user_id", currentUser.id).in("estado", ["pendiente", "rechazada", "expirada"]).gt("creado_en", desde).limit(1);
+  const { data, error } = await app.sbClient.from("cr_compras").select("referencia").eq("user_id", app.currentUser.id).in("estado", ["pendiente", "rechazada", "expirada"]).gt("creado_en", desde).limit(1);
   if (error || !data?.length) return;
   try {
     const r = await jsonFuncionCR("cr-compra", { accion: "pendientes" });
@@ -759,23 +704,86 @@ async function revisarComprasPendientesCR() {
     if (aprobadas.length) {
       await cargarLotesCR();
       avisarResultadoCompraCR({ estado: "aprobada", creditos: aprobadas.reduce((n, x) => n + (Number(x.creditos) || 0), 0) });
-      if (currentView === "creditos") renderTiendaCR();
+      if (app.currentView === "creditos") renderTiendaCR();
     }
   } catch (err) {
     console.warn("ℹ️ No se pudieron revisar las compras pendientes:", err.message);
   }
 }
-async function iniciarCreditosRol() {
-  if (!currentUser) return;
+export async function iniciarCreditosRol() {
+  if (!app.currentUser) return;
   pintarSaldoCR();
   try {
     await cargarLotesCR();
-    if (!getGeminiKey() && (crSaldo.flash > 0 || crSaldo.pro > 0)) {
-      const modelo = crSaldo.flash > 0 && (modeloCR() === "flash" || crSaldo.pro <= 0) ? "flash" : "pro";
+    if (!getGeminiKey() && (app.crSaldo.flash > 0 || app.crSaldo.pro > 0)) {
+      const modelo = app.crSaldo.flash > 0 && (modeloCR() === "flash" || app.crSaldo.pro <= 0) ? "flash" : "pro";
       if (!usaCR() || modeloCR() !== modelo) fijarMotorIA("cr", modelo);
     }
   } catch {
   }
   const verificando = await verificarPagoPendienteCR();
   if (!verificando) revisarComprasPendientesCR();
+}
+export { CR_COSTOS, CR_MODELOS, CR_AVISO_SIN_IA };
+export function iniciar() {
+document.getElementById("cr-motor-card")?.addEventListener("change", (e) => {
+  const r = e.target.closest('input[name="motor-ia"]');
+  if (!r) return;
+  if (r.value === "gemini") {
+    fijarMotorIA("gemini");
+    showToast(getGeminiKey() ? "🔑 Ahora responde tu API Key de Gemini" : "🔑 Modo API Key: pega tu clave de Gemini abajo", "info");
+    return;
+  }
+  fijarMotorIA("cr", r.value);
+  const n = app.crSaldo[r.value] || 0;
+  if (app.crSaldo.cargado && n <= 0) showToast("💜 Modo Créditos de Rol activado. Aún no tienes créditos: consíguelos en la tienda", "info");
+  else showToast(`⚡ Ahora responde ${CR_MODELOS[r.value]} con tus Créditos de Rol`, "success");
+});
+document.getElementById("cr-ir-tienda")?.addEventListener("click", irATiendaCR);
+document.getElementById("cr-saldo-chip")?.addEventListener("click", () => {
+  if (app.crSaldo.cargado && (app.crSaldo.flash || 0) <= 0 && (app.crSaldo.pro || 0) <= 0) {
+    irATiendaCR();
+    return;
+  }
+  if (typeof prepararModalRol === "function") prepararModalRol();
+  openModal("role-modal");
+});
+document.getElementById("characters-container")?.addEventListener("change", (e) => {
+  if (e.target.name !== "tc-paquete") return;
+  crTienda.elegido = e.target.value;
+  pintarRindeCR();
+});
+document.getElementById("characters-container")?.addEventListener("click", (e) => {
+  if (app.currentView !== "creditos") return;
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.matches(".cr-comprar")) abrirCompraCR(b.dataset.drop, b.dataset.paquete);
+  else if (b.matches(".cr-recargar, #cr-reintentar")) renderTiendaCR();
+  else if (b.matches(".cr-ver-terminos")) abrirPoliticas("terminos");
+  else if (b.id === "cr-activar") {
+    fijarMotorIA("cr", app.crSaldo.flash <= 0 && app.crSaldo.pro > 0 ? "pro" : "flash");
+    showToast("Listo: tus personajes ahora responden con tus Créditos de Rol", "success");
+    pintarTiendaCR();
+  }
+});
+document.getElementById("cr-compra-ir")?.addEventListener("click", irAPagarCR);
+document.getElementById("cr-compra-acepto")?.addEventListener("change", (e) => {
+  document.getElementById("cr-compra-ir").disabled = !e.target.checked;
+});
+document.getElementById("cr-compra-terminos")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  abrirPoliticas("terminos");
+});
+(function capturarRegresoWompi() {
+  try {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("cr_pago")) return;
+    const id = params.get("id");
+    if (id && /^[A-Za-z0-9_-]{4,80}$/.test(id)) sessionStorage.setItem(CR_PAGO_KEY, id);
+    ["cr_pago", "id", "env"].forEach((k) => params.delete(k));
+    const q = params.toString();
+    history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+  } catch {
+  }
+})();
 }
