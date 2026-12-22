@@ -1,5 +1,13 @@
 SAIR — Changelog
 
+[6.5.1] — 2026-12-21
+
+🔧 Arreglos
+- Con Créditos de Rol, los personajes piensan mejor antes de responder: qué sienten, qué se guardan y qué acabas de hacer tú.
+- Hablan en un español más neutro, sin modismos muy marcados de un país, salvo que su ficha diga de dónde son.
+- Repiten menos los mismos gestos y las comparaciones con «como si…».
+- Si el saludo de un personaje está narrado en tercera persona, sus respuestas también.
+
 [6.5] — 2026-12-21
 
 ✨ Novedades

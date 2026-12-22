@@ -507,8 +507,8 @@ function baseRolSAIR() {
     "- La ficha manda: cada personaje es y habla como dice su ficha durante todo el chat. Sus emociones se notan a su manera; nadie se vuelve tímido, dulce o dramático si su ficha no lo es.",
     "- Nunca hables, actúes ni decidas por {{user}}, ni des por hecho lo que hace después. Lo que escribe {{user}}, aunque no diga quién lo hace, lo hizo {{user}}. Si narra algo de otro personaje o del entorno, haz que pase y sigue desde ahí.",
     rapido ? "- Es un rol rápido: casi todo es diálogo, sin comillas, en una o dos frases. Las acciones van entre *asteriscos*, son muy cortas y salen solo de vez en cuando. Si hablan varios, una línea por personaje: «Nombre: diálogo»." : "- Acciones entre *asteriscos* y diálogos sin comillas, narrando en la misma persona gramatical que el saludo. Si hablan varios, una línea por personaje: «Nombre: *acción* diálogo».",
-    "- Español latinoamericano de tú: nada de «vale», «tío», «pillar», «espabilar», «molar», «taco», «vosotros» ni voseo.",
-    "- Varía los gestos y no uses los gastados (morderse el labio, lamerse o pasarse la lengua por los labios, soltar el aire).",
+    "- Español neutro de tú, que se entienda igual en cualquier país: ni de España («vosotros», «tío», «molar», «pillar») ni de México («ándale», «híjole», «nomás», «a poco») ni voseo, salvo que la ficha diga de dónde es el personaje.",
+    "- Varía los gestos y no uses los gastados (morderse el labio, lamerse o pasarse la lengua por los labios, soltar el aire). Cuenta lo que pasa, no a qué se parece: casi nunca «como si…».",
     "- Lo que un personaje oculta sigue oculto: apenas se nota, hasta que la historia lo saque.",
     "- Mueve la escena y déjale a {{user}} algo con qué responder, sin llenarlo de preguntas.",
     "- Respeta lo que ya pasó: lo que se dijo, quién tiene cada cosa y dónde está cada uno."
@@ -554,6 +554,10 @@ function personaNarracionSaludo(saludo) {
   if (/(^|[^a-záéíóúñ])(te|tú|ti|contigo|tus)([^a-záéíóúñ]|$)/i.test(narrado)) return "segunda";
   return "";
 }
+function saludoNarraEnTercera(saludo) {
+  const narrado = (String(saludo || "").match(/\*[^*]+\*/g) || []).join(" ");
+  return contarPalabrasTurno(narrado) >= 8 && !/(?<!\p{L})(?:me|mi|mis|yo|conmigo|m[ií]|nos|nuestr[oa]s?)(?!\p{L})/iu.test(narrado);
+}
 function etiquetasSaludo(saludo) {
   const nombres = new Set();
   for (const m of String(saludo || "").matchAll(/(?:^|\n)\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20}(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñü'-]{1,20})?):\s/g)) nombres.add(m[1]);
@@ -579,12 +583,18 @@ function accionesSinSujetoUsuario(texto, conversacion) {
     return !nombres.has(primera);
   }).slice(0, 2).map((f) => f.length > 110 ? f.slice(0, 110) + "…" : f);
 }
-const GESTOS_GASTADOS = [[/(?:muerd|mord)[a-záéíóú]*\s+(?:\S+\s+){0,3}labio/i, "morderse el labio"], [/lengua\s+por\s+(?:los|sus|el|su)\s+labio|\blam[a-záéíóú]*\s+(?:los|sus|el|su)\s+labio/i, "pasarse la lengua por los labios"], [/(?:suelt|solt)[a-záéíóú]*\s+(?:todo\s+)?el\s+aire/i, "soltar el aire"]];
+const GESTOS_GASTADOS = [[/(?:muerd|mord)[a-záéíóú]*\s+(?:\S+\s+){0,3}labio/i, "morderse el labio"], [/lengua\s+por\s+(?:los|sus|el|su)\s+labio|\blam[a-záéíóú]*\s+(?:los|sus|el|su)\s+labio/i, "pasarse la lengua por los labios"], [/(?:suelt|solt)[a-záéíóú]*\s+(?:todo\s+)?el\s+aire/i, "soltar el aire"], [/como si(?!\p{L})/iu, "comparar con «como si…»"], [/se qued[aoóé]\s+(?:\S+\s+){0,2}(?:quiet|callad|inmóvil|mirando|en silencio)/i, "quedarse quieto, callado o mirando"], [/(?<!\p{L})un (?:segundo|momento|instante)(?!\p{L})/iu, "la pausa de «un segundo»"]];
 function gestosGastadosIA(conversacion, ventana = 3) {
   const texto = conversacion.filter((m) => m.rol === "assistant").slice(-ventana).map((m) => (String(m.contenido || "").match(/\*[^*\n]+\*/g) || []).join(" ")).join(" ");
   return GESTOS_GASTADOS.filter(([re]) => re.test(texto)).map(([, nombre]) => nombre);
 }
 const CASTELLANISMOS = /(?<![\p{L}])(?:(?<!(?:te|me|le|no|más|que|cuánto|todo|nada)\s)vale(?=\s*(?:[,.…!?»*]|$))|vosotr[oa]s|vuestr[oa]s?|sois|os|(?!(?:diec|veint)iséis)\p{L}+(?:áis|éis)|mola(?:n|ba|ría)?|guay|majos?|majas?|chaval(?:es|a|as)?|gilipollas|hostias?|joder|(?:me|te|le|se) cabre\p{L}+|cabread[oa]s?|flip(?:o|as|a|ando|ante)|curr(?:ar|as|ando|o)|pill(?:ar|as|ado|ada|o|é|aste|ando)|espabil\p{L}+|(?:un|qué|menudo) rollo|ordenador(?:es)?|compañer[oa]s? de piso|zumos?|cog(?:er|es|e|emos|en|í|iste|ió|ido|ida|iendo)|cojo|me apetece|te apetece|le apetec\p{L}+)(?!\p{L})/giu;
+const MEXICANISMOS = /(?<!\p{L})(?:ándale|órale|híjole|nomás|a poco|güey|wey|chid[oa]s?|no manches|qué padre|padrísim[oa]s?|buena mancuerna|dar lata|la neta|tantit[oa])(?!\p{L})/giu;
+function avisoMexicanismos(conversacion, ficha) {
+  if (/(?<!\p{L})(?:m[eé]xic\p{L}*|chilang[oa]s?|tapatí[oa]s?|jalisco|monterrey|norteñ[oa]s?)/iu.test(String(ficha || ""))) return "";
+  const dichas = [...new Set((conversacion.filter((m) => m.rol === "assistant").slice(-4).map((m) => m.contenido).join("\n").match(MEXICANISMOS) || []).map((t) => t.toLowerCase()))].slice(0, 6);
+  return dichas.length ? `En tus respuestas se colaron modismos de México (${dichas.map((t) => `«${t}»`).join(", ")}): no los repitas, usa español neutro.` : "";
+}
 function castellanismosEn(texto) {
   return [...new Set((String(texto || "").match(CASTELLANISMOS) || []).map((t) => t.toLowerCase()))];
 }
@@ -602,7 +612,7 @@ function avisoCastellanismos(conversacion, ficha) {
   if (pideEspanolDeEspana(ficha)) return "";
   const dichas = castellanismosEn(conversacion.filter((m) => m.rol === "assistant").slice(-4).map((m) => m.contenido).join("\n"));
   const todas = [...new Set([...dichas, ...castellanismosEn(ficha)])].slice(0, 8);
-  return todas.length ? `En la ficha o en tus respuestas se colaron palabras de España (${todas.map((t) => `«${t}»`).join(", ")}): no las imites. Habla como alguien de Latinoamérica: «ustedes» en vez de «vosotros», «está bien» en vez de «vale», «no dormí» en vez de «no he dormido».` : "";
+  return todas.length ? `En la ficha o en tus respuestas se colaron palabras de España (${todas.map((t) => `«${t}»`).join(", ")}): no las imites. Usa español neutro: «ustedes» en vez de «vosotros», «está bien» en vez de «vale», «no dormí» en vez de «no he dormido».` : "";
 }
 function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   const partes = [];
@@ -611,6 +621,7 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   if (sinSujeto.length) partes.push(`En su último mensaje {{user}} escribió ${sinSujeto.map((f) => `«*${f}*»`).join(" y ")}: si la frase no dice que lo hace otro, eso lo hace o le pasa a {{user}} mismo, no a otro personaje.`);
   const etiquetas = etiquetasSaludo(currentCharacter?.saludo);
   if (etiquetas.length) partes.push(`Como en el saludo, cuando habla un personaje empieza su parte con su nombre («${etiquetas[0]}: ${leerModoChat() === "rapido" ? "" : "*acción* "}diálogo»), sin repetirlo si sigue hablando el mismo.`);
+  if (saludoNarraEnTercera(currentCharacter?.saludo)) partes.push("Lo que hace el personaje se narra en tercera persona, como en el saludo («se sienta», «levanta la vista»): entre asteriscos nunca «me», «mi» ni «yo».");
   const persona = personaNarracionSaludo(currentCharacter?.saludo);
   if (persona === "tercera") partes.push("En la narración, a {{user}} se le nombra en tercera persona, como en el saludo («{{user}} se sienta», «junto a {{user}}»): fuera de los diálogos nunca «tú», «contigo» ni «a tu lado».");
   else if (persona === "segunda") partes.push("En la narración, a {{user}} se le habla de «tú», como en el saludo («te mira», «a tu lado»).");
@@ -621,6 +632,8 @@ function recordatorioDinamicoRol(conversacion, nuevoMensaje = "") {
   if (gastados.length) partes.push(`Se te colaron gestos gastados (${gastados.join(", ")}): no los vuelvas a usar.`);
   const espana = avisoCastellanismos(conversacion, currentCharacter?.system_prompt);
   if (espana) partes.push(espana);
+  const mexico = avisoMexicanismos(conversacion, currentCharacter?.system_prompt);
+  if (mexico) partes.push(mexico);
   return partes.join(" ");
 }
 function notaRolPorDefecto() {
@@ -636,6 +649,10 @@ function promptPersonajeParaIA(sp) {
     .replace(/^\[Ejemplos de diálogo[^\]\n]*\]/m, "[Ejemplos de diálogo · solo enseñan el tono y la forma de hablar: no copies sus frases, sus ideas ni sus situaciones]")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+function repasoAntesDeEscribir() {
+  if (!usaCR()) return "";
+  return "[Antes de escribir] Razona primero, en unas cuantas frases y punto por punto: 1) qué siente ahora mismo el personaje y qué quiere conseguir; 2) qué sabe de verdad (¿le han dicho cómo se llama {{user}}?), qué está ocultando y si le conviene soltarlo ya; 3) qué acaba de hacer o decir {{user}} exactamente, dónde está cada quien y cada cosa, y qué ya se contó, para no contradecirlo; 4) cómo lo diría ESTE personaje según su ficha, y qué frase sonaría a cualquiera y hay que evitar; 5) qué gesto, arranque o estructura ya usaste en las últimas respuestas, para no repetirlo; 6) si se entiende a la primera, sin tener que releer. Ese repaso se queda en tu razonamiento: en la respuesta va solo la escena.";
 }
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
   if (currentCharacter) {
@@ -670,7 +687,7 @@ ${resumen}
   const sistema = fijados ? `${conResumen}
 
 ${fijados}` : conResumen;
-  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(conversacion, nuevoMensaje), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : ""].filter(Boolean).join("\n\n");
+  const contextoDinamico = [currentCharacter ? "" : anexarNotasRolAlPrompt("").trim(), anexarLorebookAlPrompt(conversacion, nuevoMensaje, "").trim(), currentCharacter ? [instruccionLargoRespuesta(conversacion, nuevoMensaje), recordatorioDinamicoRol(conversacion, nuevoMensaje)].filter(Boolean).join(" ") : "", currentCharacter ? repasoAntesDeEscribir() : ""].filter(Boolean).join("\n\n");
   const turnos = conversacion.map((m) => ({ rol: m.rol, partes: [m.contenido] }));
   const ultimo = conversacion[conversacion.length - 1];
   if (nuevoMensaje && !(ultimo && ultimo.rol === "user" && ultimo.contenido === nuevoMensaje)) turnos.push({ rol: "user", partes: [nuevoMensaje] });
