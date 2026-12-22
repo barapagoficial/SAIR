@@ -1974,6 +1974,10 @@ function closeModal(id) {
     confirmarCerrarNotasRol();
     return;
   }
+  if (id === "grupo-modal" && grupoSinGuardar()) {
+    confirmarCerrarGrupo();
+    return;
+  }
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.remove("visible");

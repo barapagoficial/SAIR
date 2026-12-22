@@ -1,5 +1,16 @@
 SAIR — Changelog
 
+[6.6.2] — 2026-12-22
+
+✨ Novedades
+- Crear un grupo es más claro: eliges quiénes están, cuentas qué está pasando y listo. El nombre es opcional: si no lo pones, se llama como tus personajes.
+- Elegir personajes tiene su propia pantalla y muestra los de la Comunidad sin tener que buscarlos.
+- Cuánto habla cada uno y cómo se lleva con los demás aparece solo cuando tocas su foto.
+
+🔧 Arreglos
+- En el celular ya se puede bajar en el editor de grupos y llegar al botón de guardar.
+- Si cierras el editor con cambios sin guardar, te pregunta antes de perderlos.
+
 [6.6.1] — 2026-12-22
 
 ✨ Novedades

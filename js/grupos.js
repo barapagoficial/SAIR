@@ -190,7 +190,7 @@ async function borrarGrupo(id) {
 function claveParGrupo(a, b) {
   return [a, b].sort().join("|");
 }
-const GRUPO_PRESENCIA = { mucho: [1.5, "100%"], normal: [1.1, "80%"], poco: [0.85, "62%"], callado: [0.7, "46%"] };
+const GRUPO_PRESENCIA = { mucho: [1.5, "100%"], normal: [1.1, "88%"], poco: [0.85, "70%"], callado: [0.7, "54%"] };
 function abrirEditorGrupo(grupo = null) {
   const relaciones = /* @__PURE__ */ new Map();
   for (const r of grupo?.relaciones || []) if (r?.a && r?.b) relaciones.set(claveParGrupo(r.a, r.b), { tipo: GRUPO_RELACIONES[r.tipo] ? r.tipo : "normal", nota: String(r.nota || "") });
@@ -200,39 +200,60 @@ function abrirEditorGrupo(grupo = null) {
     porTurno: Math.min(Math.max(Number(grupo?.por_turno) || 2, 1), 3),
     miembros,
     relaciones,
-    elegido: miembros[0]?.id || null,
+    elegido: null,
     buscando: false,
+    comunidad: null,
     q: ""
   };
   document.getElementById("grupo-titulo").textContent = grupo ? "Editar grupo" : "Nuevo grupo";
   document.getElementById("grupo-nombre").value = grupo?.nombre || "";
   document.getElementById("grupo-escenario").value = grupo?.escenario || "";
   document.getElementById("grupo-buscar").value = "";
+  document.getElementById("grupo-guardar").textContent = grupo ? "Guardar cambios" : "Crear grupo";
   document.getElementById("grupo-miembros").innerHTML = "";
-  pintarEditorGrupo();
+  mostrarBuscadorGrupo(false);
+  editorGrupo.firma = firmaEditorGrupo();
   openModal("grupo-modal");
-  mostrarBuscadorGrupo(!miembros.length);
+  document.getElementById("ge-cuerpo").scrollTop = 0;
+}
+function firmaEditorGrupo() {
+  const { miembros, relaciones, porTurno } = editorGrupo;
+  return JSON.stringify([document.getElementById("grupo-nombre").value, document.getElementById("grupo-escenario").value, miembros, [...relaciones].filter(([, r]) => r.tipo !== "normal" || r.nota), porTurno]);
+}
+function grupoSinGuardar() {
+  return !!editorGrupo && document.getElementById("grupo-modal").classList.contains("visible") && editorGrupo.firma !== firmaEditorGrupo();
+}
+async function confirmarCerrarGrupo() {
+  const editor = editorGrupo;
+  if (!await confirmarSAIR("¿Salir sin guardar?", "Se pierde lo que cambiaste en este grupo.", { aceptar: "Salir sin guardar", cancelar: "Seguir editando", peligro: true })) return;
+  if (editorGrupo === editor) editorGrupo = null;
+  closeModal("grupo-modal");
+}
+function nombreAutomaticoGrupo() {
+  return textoListaNombres(editorGrupo.miembros.map((m) => String(gruposCache.personajes.get(m.id)?.nombre || "Personaje").split(" ")[0])).slice(0, 60);
 }
 function pintarRepartoEditor() {
   const el = document.getElementById("grupo-miembros"), { miembros, elegido } = editorGrupo;
   if ([...el.querySelectorAll(".ge-pj")].map((b) => b.dataset.id).join() !== miembros.map((m) => m.id).join() || !el.children.length) {
-    const huecos = Array(Math.max(0, GRUPO_MIN_MIEMBROS - miembros.length)).fill('<span class="ge-hueco" aria-hidden="true"></span>').join("");
+    const mas = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     el.innerHTML = miembros.map((m) => {
-      const pj = gruposCache.personajes.get(m.id), img = sanitizeImageUrl(pj?.avatar_url);
-      return `<button type="button" class="ge-pj" data-id="${escapeHtml(m.id)}">${img ? `<img src="${escapeHtml(img)}" alt="">` : `<i aria-hidden="true">${escapeHtml(String(pj?.nombre || "?").charAt(0).toUpperCase())}</i>`}<span><b>${escapeHtml(pj?.nombre || "Personaje")}</b><small></small></span></button>`;
-    }).join("") + huecos + (miembros.length < GRUPO_MAX_MIEMBROS ? '<button type="button" class="ge-suma" id="grupo-agregar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Agregar</button>' : "");
+      const pj = gruposCache.personajes.get(m.id), img = sanitizeImageUrl(pj?.avatar_url), [primero, ...resto] = String(pj?.nombre || "Personaje").split(" ");
+      return `<button type="button" class="ge-pj" data-id="${escapeHtml(m.id)}">${img ? `<img src="${escapeHtml(img)}" alt="">` : `<i aria-hidden="true">${escapeHtml(primero.charAt(0).toUpperCase())}</i>`}<span><b>${escapeHtml(primero)}${resto.length ? `<em> ${escapeHtml(resto.join(" "))}</em>` : ""}</b><small></small></span></button>`;
+    }).join("") + (miembros.length < GRUPO_MIN_MIEMBROS ? Array(GRUPO_MIN_MIEMBROS - miembros.length).fill(`<button type="button" class="ge-hueco" data-agregar>${mas}Elegir</button>`).join("") : miembros.length < GRUPO_MAX_MIEMBROS ? `<button type="button" class="ge-suma" data-agregar>${mas}Agregar</button>` : "");
+    el.classList.toggle("muchos", miembros.length > 3);
   }
   el.querySelectorAll(".ge-pj").forEach((b) => {
     const m = miembros.find((x) => x.id === b.dataset.id), [ancho, alto] = GRUPO_PRESENCIA[m.protagonismo];
     b.style.cssText = `--g:${ancho};--h:${alto};--c:${colorMiembro(gruposCache.personajes.get(m.id))}`;
     b.setAttribute("aria-pressed", String(m.id === elegido));
-    b.querySelector("small").textContent = m.protagonismo === "normal" ? "Habla normal" : GRUPO_PROTAGONISMOS[m.protagonismo];
+    b.querySelector("small").textContent = m.protagonismo === "normal" ? "" : GRUPO_PROTAGONISMOS[m.protagonismo];
   });
-  document.getElementById("grupo-agregar")?.setAttribute("aria-expanded", String(editorGrupo.buscando));
+  el.classList.toggle("con-elegido", !!elegido);
+  document.getElementById("ge-guia").textContent = miembros.length < GRUPO_MIN_MIEMBROS ? "Elige de 2 a 5 personajes, tuyos o de la Comunidad." : "Si quieres, toca a alguien para decidir cuánto habla y cómo se lleva con los demás.";
 }
 function pintarDetalleEditor() {
   const el = document.getElementById("grupo-detalle"), m = editorGrupo.miembros.find((x) => x.id === editorGrupo.elegido);
-  el.hidden = !m || editorGrupo.buscando;
+  el.hidden = !m;
   if (!m) return;
   const pj = gruposCache.personajes.get(m.id), nombre = escapeHtml(pj?.nombre || "Personaje");
   const otros = editorGrupo.miembros.filter((x) => x !== m).map((x) => {
@@ -240,34 +261,50 @@ function pintarDetalleEditor() {
     return `<div class="ge-rel" data-par="${escapeHtml(clave)}">${htmlAvatarPersonajeGrupo(p, "grupo-av grupo-av-mini")}<b>${otro}</b><select aria-label="Relación con ${otro}">${Object.entries(GRUPO_RELACIONES).map(([k, v]) => `<option value="${k}"${k === r.tipo ? " selected" : ""}>${v}</option>`).join("")}</select><input type="text" maxlength="120" placeholder="Detalle (opcional)" aria-label="Detalle de la relación con ${otro}" value="${escapeHtml(r.nota)}"></div>`;
   }).join("");
   el.style.setProperty("--c", colorMiembro(pj));
-  el.innerHTML = `<div><h3>Cuánto habla ${nombre}</h3><div class="ge-seg" role="group" aria-label="Cuánto habla ${nombre}">${Object.entries(GRUPO_PROTAGONISMOS_CORTO).map(([k, v]) => `<button type="button" data-prota="${k}" aria-pressed="${k === m.protagonismo}">${v}</button>`).join("")}</div><input type="text" class="ge-papel" id="grupo-papel" maxlength="160" placeholder="Su papel en la historia (opcional)" aria-label="Papel de ${nombre} en la historia" value="${escapeHtml(m.papel)}"><button type="button" class="s6-enlace" id="grupo-quitar">Quitar a ${nombre} del grupo</button></div><div>${otros ? `<h3>Cómo se lleva con los demás</h3>${otros}` : `<p class="ge-ayuda">Agrega a alguien más para decidir cómo se llevan.</p>`}</div>`;
+  el.innerHTML = `<header><h3>${nombre}</h3><button type="button" class="s6-sec" id="grupo-detalle-listo">Listo</button></header><h4>Cuánto habla</h4><div class="ge-seg" role="group" aria-label="Cuánto habla ${nombre}">${Object.entries(GRUPO_PROTAGONISMOS_CORTO).map(([k, v]) => `<button type="button" data-prota="${k}" aria-pressed="${k === m.protagonismo}">${v}</button>`).join("")}</div><label for="grupo-papel">Su papel en la historia</label><input type="text" id="grupo-papel" maxlength="160" autocomplete="off" placeholder="Opcional. Por ejemplo, la que tiene las llaves" value="${escapeHtml(m.papel)}">${otros ? `<h4>Cómo se lleva con los demás</h4>${otros}` : ""}<button type="button" class="s6-enlace" id="grupo-quitar">Quitar a ${nombre} del grupo</button>`;
 }
 function pintarTurnoEditor() {
-  const n = editorGrupo.porTurno, maximo = GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE * n;
+  const n = editorGrupo.porTurno, faltan = GRUPO_MIN_MIEMBROS - editorGrupo.miembros.length;
   document.querySelectorAll("#grupo-por-turno [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === n)));
-  document.getElementById("grupo-costo-turno").textContent = n === 1 ? `Cada turno cuesta ${maximo} CR.` : `Si responde uno, ${GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE} CR. Como máximo, ${maximo} CR.`;
+  document.getElementById("grupo-costo-turno").textContent = faltan > 0 ? faltan === 1 ? "Falta 1 personaje." : `Faltan ${faltan} personajes.` : `Cada mensaje tuyo cuesta ${n === 1 ? "" : `de ${GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE} a `}${GRUPO_COSTO_DIRECTOR + GRUPO_COSTO_PERSONAJE * Math.min(n, editorGrupo.miembros.length)} CR.`;
+  document.getElementById("grupo-guardar").disabled = faltan > 0;
+  document.getElementById("grupo-nombre").placeholder = nombreAutomaticoGrupo() || "Opcional";
 }
 function pintarEditorGrupo() {
   if (!editorGrupo) return;
   pintarRepartoEditor();
   pintarDetalleEditor();
   pintarTurnoEditor();
-  if (editorGrupo.buscando) pintarResultadosGrupo();
 }
 function mostrarBuscadorGrupo(v) {
   if (!editorGrupo) return;
+  const antes = editorGrupo.buscando;
   editorGrupo.buscando = v;
   document.getElementById("grupo-buscador").hidden = !v;
-  document.querySelector("#grupo-modal .ge").classList.toggle("buscando", v);
-  document.getElementById("grupo-buscar-listo").hidden = !editorGrupo.miembros.length;
+  document.getElementById("grupo-form").inert = v;
+  document.querySelector("#grupo-modal .s6-x").hidden = v;
   pintarEditorGrupo();
-  if (v && !tecladoTactil.matches) setTimeout(() => document.getElementById("grupo-buscar")?.focus({ preventScroll: true }), 60);
+  if (v) {
+    editorGrupo.q = document.getElementById("grupo-buscar").value = "";
+    document.getElementById("grupo-resultados").scrollTop = 0;
+    pintarResultadosGrupo();
+    document.getElementById(tecladoTactil.matches ? "ge-volver" : "grupo-buscar").focus({ preventScroll: true });
+  } else if (antes) document.querySelector("#grupo-miembros [data-agregar], #grupo-miembros .ge-pj")?.focus({ preventScroll: true });
+}
+function marcarElegidosGrupo() {
+  const { miembros } = editorGrupo, lleno = miembros.length >= GRUPO_MAX_MIEMBROS;
+  document.querySelectorAll("#grupo-resultados .ge-resultado").forEach((b) => {
+    const dentro = miembros.some((m) => m.id === b.dataset.id);
+    b.setAttribute("aria-pressed", String(dentro));
+    b.disabled = lleno && !dentro;
+  });
+  document.getElementById("ge-van").innerHTML = miembros.map((m) => htmlAvatarPersonajeGrupo(gruposCache.personajes.get(m.id))).join("");
+  document.getElementById("ge-cuantos").textContent = lleno ? `Ya son ${GRUPO_MAX_MIEMBROS}, el máximo` : miembros.length < GRUPO_MIN_MIEMBROS ? miembros.length ? "Falta 1 más" : "Elige al menos 2" : `${miembros.length} de ${GRUPO_MAX_MIEMBROS}`;
 }
 let buscarGrupoTimer = 0, buscarGrupoTurno = 0;
 async function pintarResultadosGrupo() {
   const cont = document.getElementById("grupo-resultados");
   if (!cont || !editorGrupo) return;
-  const q = normalizarParaBuscar(editorGrupo.q);
   if (!CACHE.personajes) {
     try {
       CACHE.personajes = await listarPersonajes();
@@ -276,35 +313,47 @@ async function pintarResultadosGrupo() {
       CACHE.personajes = [];
     }
   }
+  if (!editorGrupo) return;
+  const editor = editorGrupo, q = normalizarParaBuscar(editor.q);
   const propios = (CACHE.personajes || []).filter((p) => !q || normalizarParaBuscar(p.nombre).includes(q));
   const turno = ++buscarGrupoTurno;
   const pintar = (comunidad) => {
-    if (turno !== buscarGrupoTurno || !editorGrupo) return;
-    const elegidos = new Set(editorGrupo.miembros.map((m) => m.id)), lleno = editorGrupo.miembros.length >= GRUPO_MAX_MIEMBROS;
-    const fila = (p) => `<button type="button" class="ge-resultado" data-id="${escapeHtml(p.id)}"${elegidos.has(p.id) || lleno ? " disabled" : ""}>${htmlAvatarPersonajeGrupo(p)}<span>${escapeHtml(p.nombre)}</span>${elegidos.has(p.id) ? "<small>En el grupo</small>" : ""}</button>`;
+    if (turno !== buscarGrupoTurno || editorGrupo !== editor) return;
+    const fila = (p) => `<button type="button" class="ge-resultado" data-id="${escapeHtml(p.id)}">${htmlAvatarPersonajeGrupo(p)}<span>${escapeHtml(p.nombre)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`;
     const vistos = new Set(propios.map((p) => p.id));
     const externos = (comunidad || []).filter((p) => !vistos.has(p.id));
     for (const p of [...propios, ...externos]) if (!gruposCache.personajes.has(p.id)) gruposCache.personajes.set(p.id, p);
     const partes = [];
     if (propios.length) partes.push(`<h3>Tus personajes</h3><div>${propios.slice(0, 30).map((p) => fila(p)).join("")}</div>`);
-    if (externos.length) partes.push(`<h3>Comunidad</h3><div>${externos.slice(0, 20).map((p) => fila(p)).join("")}</div>`);
-    if (comunidad === null && q.length >= 2) partes.push('<p class="ge-ayuda">Buscando en la Comunidad…</p>');
-    if (!partes.length) partes.push(`<p class="ge-ayuda">${q.length >= 2 ? "No hay personajes con ese nombre." : "Escribe un nombre para buscar también en la Comunidad."}</p>`);
-    else if (q.length < 2) partes.push('<p class="ge-ayuda">Escribe un nombre para buscar también en la Comunidad.</p>');
+    if (propios.length > 30) partes.push('<p class="ge-ayuda">Tienes más. Búscalos por su nombre.</p>');
+    if (externos.length) partes.push(`<h3>De la Comunidad</h3><div>${externos.slice(0, 20).map((p) => fila(p)).join("")}</div>`);
+    if (comunidad === null) partes.push('<p class="ge-ayuda">Buscando en la Comunidad…</p>');
+    else if (comunidad === undefined) partes.push('<p class="ge-ayuda">No se pudo cargar la Comunidad. Revisa tu conexión.</p>');
+    else if (!partes.length) partes.push('<p class="ge-ayuda">No hay personajes con ese nombre.</p>');
     cont.innerHTML = partes.join("");
+    marcarElegidosGrupo();
   };
-  pintar(q.length >= 2 ? null : []);
-  if (q.length < 2) return;
   clearTimeout(buscarGrupoTimer);
+  if (!q && editor.comunidad) return pintar(editor.comunidad);
+  pintar(null);
   buscarGrupoTimer = setTimeout(async () => {
     try {
-      const { filas } = await listarPersonajesComunidad({ q: editorGrupo?.q || "" });
+      const { filas } = await listarPersonajesComunidad({ q: editor.q, orden: "populares" });
+      if (!q) editor.comunidad = filas || [];
       pintar(filas || []);
     } catch {
-      pintar([]);
+      pintar(void 0);
     }
-  }, 300);
+  }, q ? 300 : 0);
 }
+document.getElementById("ge-volver")?.addEventListener("click", () => mostrarBuscadorGrupo(false));
+document.getElementById("grupo-modal")?.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !editorGrupo?.buscando) return;
+  e.preventDefault();
+  e.stopPropagation();
+  mostrarBuscadorGrupo(false);
+});
+window.visualViewport?.addEventListener("resize", () => document.getElementById("grupo-buscador").style.setProperty("--visible", `${Math.round(window.visualViewport.height * window.visualViewport.scale)}px`));
 document.getElementById("grupo-buscar-listo")?.addEventListener("click", () => mostrarBuscadorGrupo(false));
 document.getElementById("grupo-buscar")?.addEventListener("input", (e) => {
   if (!editorGrupo) return;
@@ -312,26 +361,30 @@ document.getElementById("grupo-buscar")?.addEventListener("input", (e) => {
   pintarResultadosGrupo();
 });
 document.getElementById("grupo-buscar")?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") e.preventDefault();
+  if (e.key === "Enter") e.target.blur();
 });
 document.getElementById("grupo-resultados")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".ge-resultado");
   if (!btn || btn.disabled || !editorGrupo) return;
-  if (editorGrupo.miembros.length >= GRUPO_MAX_MIEMBROS || editorGrupo.miembros.some((m) => m.id === btn.dataset.id)) return;
-  editorGrupo.miembros.push({ id: btn.dataset.id, papel: "", protagonismo: "normal" });
-  editorGrupo.elegido = btn.dataset.id;
-  mostrarBuscadorGrupo(editorGrupo.miembros.length < GRUPO_MAX_MIEMBROS);
+  const id = btn.dataset.id;
+  if (editorGrupo.miembros.some((m) => m.id === id)) quitarMiembroGrupo(id);
+  else if (editorGrupo.miembros.length < GRUPO_MAX_MIEMBROS) editorGrupo.miembros.push({ id, papel: "", protagonismo: "normal" });
+  marcarElegidosGrupo();
 });
+function quitarMiembroGrupo(id) {
+  editorGrupo.miembros = editorGrupo.miembros.filter((m) => m.id !== id);
+  if (editorGrupo.elegido === id) editorGrupo.elegido = null;
+}
 document.getElementById("grupo-miembros")?.addEventListener("click", (e) => {
   if (!editorGrupo) return;
-  if (e.target.closest("#grupo-agregar")) {
-    mostrarBuscadorGrupo(!editorGrupo.buscando);
+  if (e.target.closest("[data-agregar]")) {
+    mostrarBuscadorGrupo(true);
     return;
   }
   const btn = e.target.closest(".ge-pj");
   if (!btn) return;
-  editorGrupo.elegido = btn.dataset.id;
-  mostrarBuscadorGrupo(false);
+  editorGrupo.elegido = editorGrupo.elegido === btn.dataset.id ? null : btn.dataset.id;
+  pintarEditorGrupo();
 });
 document.getElementById("grupo-detalle")?.addEventListener("click", (e) => {
   const m = editorGrupo?.miembros.find((x) => x.id === editorGrupo.elegido);
@@ -342,9 +395,12 @@ document.getElementById("grupo-detalle")?.addEventListener("click", (e) => {
     document.querySelectorAll("#grupo-detalle [data-prota]").forEach((b) => b.setAttribute("aria-pressed", String(b === prota)));
     pintarRepartoEditor();
   } else if (e.target.closest("#grupo-quitar")) {
-    editorGrupo.miembros = editorGrupo.miembros.filter((x) => x !== m);
-    editorGrupo.elegido = editorGrupo.miembros[0]?.id || null;
-    mostrarBuscadorGrupo(!editorGrupo.miembros.length);
+    quitarMiembroGrupo(m.id);
+    pintarEditorGrupo();
+  } else if (e.target.closest("#grupo-detalle-listo")) {
+    editorGrupo.elegido = null;
+    pintarEditorGrupo();
+    document.querySelector(`#grupo-miembros .ge-pj[data-id="${CSS.escape(m.id)}"]`)?.focus({ preventScroll: true });
   }
 });
 ["input", "change"].forEach((tipo) => document.getElementById("grupo-detalle")?.addEventListener(tipo, (e) => {
@@ -362,12 +418,6 @@ document.getElementById("grupo-por-turno")?.addEventListener("click", (e) => {
 document.getElementById("grupo-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!editorGrupo) return;
-  const nombre = document.getElementById("grupo-nombre").value.trim().slice(0, 60);
-  if (!nombre) {
-    showToast("Ponle un nombre al grupo", "error");
-    document.getElementById("grupo-nombre").focus();
-    return;
-  }
   if (editorGrupo.miembros.length < GRUPO_MIN_MIEMBROS) {
     showToast("Agrega al menos 2 personajes", "error");
     return;
@@ -377,6 +427,7 @@ document.getElementById("grupo-form")?.addEventListener("submit", async (e) => {
     showToast("Hay dos personajes con el mismo nombre. Cambia uno para que se sepa quién habla.", "error");
     return;
   }
+  const nombre = document.getElementById("grupo-nombre").value.trim().slice(0, 60) || nombreAutomaticoGrupo(), nuevo = !editorGrupo.id;
   const ids = new Set(editorGrupo.miembros.map((m) => m.id));
   const relaciones = [...editorGrupo.relaciones.entries()].map(([clave, r]) => {
     const [a, b] = clave.split("|");
@@ -397,10 +448,10 @@ document.getElementById("grupo-form")?.addEventListener("submit", async (e) => {
     if (error) throw new Error(error.message);
     gruposCache.lista = [data, ...gruposCache.lista.filter((g) => g.id !== data.id)];
     if (currentGrupo && currentGrupo.id === data.id) Object.assign(currentGrupo, data);
-    closeModal("grupo-modal");
     editorGrupo = null;
+    closeModal("grupo-modal");
     if (currentView === "grupos") pintarGrupos();
-    showToast("Grupo guardado");
+    showToast(nuevo ? "Grupo creado" : "Cambios guardados");
   } catch (err) {
     showToast(traducirErrorGrupo(err), "error");
   } finally {

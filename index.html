@@ -483,16 +483,20 @@
 
 <div class="modal-overlay" id="grupo-modal">
 <div class="modal ge s6" role="dialog" aria-modal="true" aria-labelledby="grupo-titulo" tabindex="-1">
-<h2 class="s6-oculto" id="grupo-titulo">Nuevo grupo</h2>
 <button type="button" class="s6-x" data-close-modal="grupo-modal" aria-label="Cerrar ventana"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 <form id="grupo-form" novalidate>
-<div class="ge-t"><input type="text" id="grupo-nombre" maxlength="60" required autocomplete="off" placeholder="Nombre del grupo" aria-label="Nombre del grupo"></div>
-<textarea id="grupo-escenario" class="ge-e" maxlength="2000" rows="2" placeholder="La escena: dónde están y qué está pasando. Por ejemplo, una tormenta los dejó encerrados en la biblioteca." aria-label="La escena"></textarea>
-<div class="ge-el" id="grupo-miembros"></div>
-<section class="ge-busca" id="grupo-buscador" hidden><div class="ge-busca-cab"><input type="search" id="grupo-buscar" maxlength="60" autocomplete="off" placeholder="Busca entre tus personajes y la Comunidad" aria-label="Buscar personajes para el grupo"><button type="button" class="s6-sec" id="grupo-buscar-listo">Listo</button></div><div class="ge-resultados" id="grupo-resultados"></div></section>
-<section class="ge-d" id="grupo-detalle"></section>
-<footer class="ge-p"><span id="grupo-por-turno-nombre">Responden por turno</span><div class="ge-seg" id="grupo-por-turno" role="group" aria-labelledby="grupo-por-turno-nombre"><button type="button" data-n="1" aria-pressed="false">1</button><button type="button" data-n="2" aria-pressed="true">2</button><button type="button" data-n="3" aria-pressed="false">3</button></div><p id="grupo-costo-turno"></p><button type="submit" class="s6-bot" id="grupo-guardar">Guardar grupo</button></footer>
+<h2 class="ge-tit" id="grupo-titulo">Nuevo grupo</h2>
+<div class="ge-cuerpo" id="ge-cuerpo">
+<section class="ge-quienes" aria-labelledby="ge-quienes-t"><h3 id="ge-quienes-t">¿Quiénes están?</h3><p class="ge-ayuda" id="ge-guia"></p><div class="ge-el" id="grupo-miembros"></div><div class="ge-d" id="grupo-detalle" hidden></div></section>
+<section class="ge-datos">
+<label for="grupo-escenario">¿Qué está pasando?</label><textarea id="grupo-escenario" class="ge-e" maxlength="2000" rows="4" placeholder="Una tormenta los dejó encerrados en la biblioteca. Se fue la luz y solo hay una vela."></textarea>
+<label for="grupo-nombre">Nombre del grupo</label><input type="text" id="grupo-nombre" class="ge-nombre" maxlength="60" autocomplete="off">
+<h3 id="grupo-por-turno-nombre">Cuando escribes, ¿cuántos pueden responder?</h3><div class="ge-seg" id="grupo-por-turno" role="group" aria-labelledby="grupo-por-turno-nombre"><button type="button" data-n="1" aria-pressed="false">Uno</button><button type="button" data-n="2" aria-pressed="true">Hasta 2</button><button type="button" data-n="3" aria-pressed="false">Hasta 3</button></div>
+</section>
+</div>
+<footer class="ge-p"><p id="grupo-costo-turno" role="status"></p><button type="submit" class="s6-bot" id="grupo-guardar">Crear grupo</button></footer>
 </form>
+<section class="ge-busca" id="grupo-buscador" aria-labelledby="ge-busca-t" hidden><header><button type="button" class="ge-volver" id="ge-volver" aria-label="Volver al grupo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="ge-busca-t">Elige personajes</h2></header><input type="search" id="grupo-buscar" maxlength="60" autocomplete="off" enterkeyhint="search" placeholder="Buscar por nombre" aria-label="Buscar personajes para el grupo"><div class="ge-resultados" id="grupo-resultados"></div><footer><span class="ge-van" id="ge-van" aria-hidden="true"></span><p id="ge-cuantos" role="status"></p><button type="button" class="s6-bot" id="grupo-buscar-listo">Listo</button></footer></section>
 </div>
 </div>
 
