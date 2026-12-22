@@ -843,7 +843,8 @@ function pintarFijados(sincronizar = false) {
   }
   const sub = document.getElementById("chat-extra-fijados-sub");
   if (sub) sub.textContent = n ? `${n} de ${MAX_FIJADOS} · la IA los recuerda siempre` : "Mensajes que la IA nunca olvida";
-  if (document.getElementById("fijados-modal")?.classList.contains("visible")) pintarListaFijados();
+  if (historiaEnPantalla("fijados")) pintarListaFijados();
+  pintarIndiceHistoria();
   if (sincronizar && n) {
     let cambio = false;
     const nueva = lista.map((f) => {
@@ -903,18 +904,14 @@ ${lista.map((f) => `— ${f.rol === "user" ? "{{user}}" : nombre}:\n${textoActua
 [FIN DE LOS MENSAJES FIJADOS]`;
 }
 function pintarListaFijados() {
-  const cont = document.getElementById("fijados-lista"), lista = fijadosActuales();
-  if (!cont) return;
-  document.getElementById("fijados-cuenta").textContent = `${lista.length}/${MAX_FIJADOS}`;
-  if (!lista.length) {
-    cont.innerHTML = `<div class="fijados-vacio"><span aria-hidden="true">📌</span><p>Todavía no fijaste ningún mensaje.</p><small>Toca <strong>Fijar</strong> debajo de un mensaje tuyo o del personaje. La IA lo recordará tal cual durante todo el chat, incluso después de los resúmenes.</small></div>`;
-    return;
-  }
-  const nombre = escapeHtml(currentCharacter?.nombre || "Personaje");
-  cont.innerHTML = lista.map((f) => {
-    const texto = textoActualFijado(f), enPantalla = !!document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(f.id)}"]`);
-    return `<article class="fijado-item ${f.rol}" data-id="${escapeHtml(f.id)}"><header><span class="fijado-autor">${f.rol === "user" ? "Tú" : nombre}</span>${enPantalla ? '<button type="button" class="btn-message fijado-ir">Ver</button>' : '<span class="fijado-resumido" title="Ya salió de la conversación visible, pero la IA lo sigue recordando">en memoria</span>'}<button type="button" class="btn-message fijado-quitar">Quitar</button></header><div class="fijado-texto">${f.rol === "assistant" ? renderMarkdown(texto) : escapeHtml(texto)}</div></article>`;
-  }).join("");
+  const cont = document.getElementById("fijados-lista"), lista = fijadosActuales(), nombre = currentCharacter?.nombre || "Personaje";
+  cont.innerHTML = lista.length ? lista.map((f) => {
+    const suyo = f.rol === "assistant" && currentGrupo ? autorMensajeGrupo(textoActualFijado(f)) : null, texto = suyo ? suyo.texto : textoActualFijado(f);
+    const autor = f.rol === "user" ? userRoleName || "Tú" : suyo?.miembro ? nombreMiembro(suyo.miembro) : nombre;
+    const visible = !!document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(f.id)}"]`);
+    return `<article class="hi-cita ${f.rol}" data-id="${escapeHtml(f.id)}"><blockquote>${f.rol === "assistant" ? renderMarkdown(texto) : renderTextoUsuario(texto)}</blockquote><footer><span>${escapeHtml(autor)}</span>${visible ? '<button type="button" class="s6-enlace fijado-ir">Ver en el chat</button>' : "<span>Ya no está en pantalla</span>"}<button type="button" class="s6-enlace fijado-quitar">Quitar</button></footer></article>`;
+  }).join("") : htmlVacioHistoria("Todavía no hay mensajes fijados", "Fija una promesa, una confesión o un dato que no se pueda perder: toca «Fijar» debajo de cualquier mensaje.");
+  pieHistoria("fijados", lista.length >= MAX_FIJADOS ? `Ya hay ${MAX_FIJADOS}, el máximo. Quita uno para fijar otro.` : lista.length ? "Para fijar otro, toca «Fijar» debajo de cualquier mensaje." : "");
 }
 function abrirFijados() {
   if (!currentChatId) {
@@ -922,11 +919,11 @@ function abrirFijados() {
     return;
   }
   pintarListaFijados();
-  openModal("fijados-modal");
+  mostrarSeccionHistoria("fijados");
 }
 document.getElementById("chat-fijados-btn")?.addEventListener("click", abrirFijados);
 document.getElementById("fijados-lista")?.addEventListener("click", async (e) => {
-  const item = e.target.closest(".fijado-item");
+  const item = e.target.closest(".hi-cita");
   if (!item) return;
   const id = item.dataset.id;
   if (e.target.closest(".fijado-quitar")) {
@@ -936,8 +933,8 @@ document.getElementById("fijados-lista")?.addEventListener("click", async (e) =>
   }
   if (e.target.closest(".fijado-ir")) {
     const b = document.querySelector(`#chat-messages .message-bubble[data-mensaje-id="${CSS.escape(id)}"]`);
-    closeModal("fijados-modal");
-    if (b) {
+    closeModal("historia-modal");
+    if (b && !historiaEnPantalla()) {
       b.scrollIntoView({ block: "center", behavior: "smooth" });
       b.classList.remove("fijado-destello");
       void b.offsetWidth;

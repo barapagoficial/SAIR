@@ -388,13 +388,6 @@ function editarTituloChat(item, chat) {
     }
   });
 }
-async function eliminarChat(chatId) {
-  return ejecutarConRefresh(async () => {
-    const { error } = await sbClient.from("chats").delete().eq("id", chatId).eq("user_id", currentUser.id);
-    if (error) throw new Error(error.message);
-    return true;
-  });
-}
 async function cargarHistorialChat(chatId, opciones = {}) {
   const paginado = opciones.paginado === true;
   const limite = Math.max(1, Math.min(Number(opciones.limit) || CHAT_LIMITE, 100));
@@ -652,7 +645,7 @@ function promptPersonajeParaIA(sp) {
 }
 function repasoAntesDeEscribir() {
   if (!usaCR()) return "";
-  return "[Antes de escribir] Razona primero, en unas cuantas frases y punto por punto: 1) qué siente ahora mismo el personaje y qué quiere conseguir; 2) qué sabe de verdad (¿le han dicho cómo se llama {{user}}?), qué está ocultando y si le conviene soltarlo ya; 3) qué acaba de hacer o decir {{user}} exactamente, dónde está cada quien y cada cosa, y qué ya se contó, para no contradecirlo; 4) cómo lo diría ESTE personaje según su ficha, y qué frase sonaría a cualquiera y hay que evitar; 5) qué gesto, arranque o estructura ya usaste en las últimas respuestas, para no repetirlo; 6) si se entiende a la primera, sin tener que releer. Ese repaso se queda en tu razonamiento: en la respuesta va solo la escena.";
+  return "[Antes de escribir] Razona primero, en unas cuantas frases y punto por punto: 1) qué siente ahora mismo el personaje y qué quiere conseguir; 2) qué sabe de verdad (¿le han dicho cómo se llama {{user}}?), qué está ocultando y si le conviene soltarlo ya; 3) ¿{{user}} está sentado o de pie, dónde, y qué tiene en las manos? ¿Y el personaje? ¿Dónde quedó cada cosa que se movió?; 4) qué acaba de hacer o decir {{user}} exactamente y qué ya se contó, para no contradecirlo; 5) cómo lo diría ESTE personaje según su ficha, y qué frase sonaría a cualquiera y hay que evitar; 6) qué gesto, arranque o estructura ya usaste en las últimas respuestas, para no repetirlo; 7) si se entiende a la primera, sin tener que releer. Ese repaso se queda en tu razonamiento: en la respuesta va solo la escena.";
 }
 function prepararTurnosRol(systemPrompt, mensajes, nuevoMensaje) {
   if (currentCharacter) {

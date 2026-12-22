@@ -1,5 +1,24 @@
 SAIR — Changelog
 
+[6.6] — 2026-12-21
+
+✨ Novedades
+- «Tu historia»: las notas, los mensajes fijados, el Lorebook, el diario, el resumen y los capítulos de cada chat ahora están en una sola ventana con índice.
+- Tres herramientas cambian de nombre: Lorebook es «Lugares y reglas», Recapitulación es «Hasta ahora» e Historiador es «Capítulos».
+- Los resúmenes y los capítulos se guardan en tu dispositivo: vuelve a leerlos cuando quieras sin gastar créditos. Mientras se escriben puedes cerrar la ventana o cambiar de chat.
+- Papelera de chats: un chat eliminado se queda 30 días en la papelera de «Mis chats», por si te arrepientes.
+- Editor de grupos nuevo: tocas la foto de cada personaje para ajustarlo, y la foto crece según cuánto habla.
+- Tienda nueva: eliges un paquete y ves al lado para cuántos mensajes, diarios o capítulos te alcanza.
+- Personas nueva: conoce a quienes crean personajes públicos y mira sus personajes.
+- Anuncios ahora se llama «Novedades» y muestra lo último de SAIR junto con los avisos.
+- El diario ya no se escribe solo al abrirlo: lo pides tú con el botón.
+
+🔧 Arreglos
+- Si cierras las notas sin guardar, la app te pregunta antes de perder lo que escribiste.
+- Al abrir un personaje entras directo a tu último chat.
+- Con Créditos de Rol, los personajes tienen más en cuenta dónde está cada quien y qué tiene en las manos.
+- Los Términos que ya aceptaste se abren solo para leer.
+
 [6.5.1] — 2026-12-21
 
 🔧 Arreglos

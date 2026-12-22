@@ -91,7 +91,7 @@ document.addEventListener("visibilitychange", () => {
 });
 registrarServiceWorker();
 const CACHE = { personajes: null, personajesComunidad: null, anuncios: null, usernames: {}, cacheTime: { personajes: 0, personajesComunidad: 0, anuncios: 0 }, TTL: 3e4 }, LOADING = { personajes: false, personajesComunidad: false, anuncios: false };
-const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_", "sair1_modo_chat_"];
+const PREFIJOS_LOCALES_CHAT = ["sair1_notas_rol_", "sair1_diario_", "sair1_fijados_", "sair1_borrador_", "sair1_uso_chat_", "sair1_mentes_", "sair1_modo_chat_", "sair1_obras_"];
 function borrarDatosLocalesChat(chatId) {
   if (!chatId) return;
   for (const prefijo of PREFIJOS_LOCALES_CHAT) {
@@ -108,6 +108,10 @@ function limpiarCacheUsuario() {
   CACHE.cacheTime.personajes = 0;
   CACHE.cacheTime.personajesComunidad = 0;
   CACHE.cacheTime.anuncios = 0;
+  if (typeof papeleraEstado !== "undefined") {
+    papeleraEstado.peticion++;
+    papeleraEstado.lista = [];
+  }
   if (typeof misChatsEstado !== "undefined") {
     misChatsEstado.peticion++;
     misChatsEstado.usuario = null;
@@ -1950,6 +1954,10 @@ function closeModal(id) {
   if (id === "politicas-modal") {
     const modal = document.getElementById("politicas-modal");
     if (modal && modal._preventClose) return;
+  }
+  if (id === "historia-modal" && notasRolSinGuardar()) {
+    confirmarCerrarNotasRol();
+    return;
   }
   const el = document.getElementById(id);
   if (!el) return;

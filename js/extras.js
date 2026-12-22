@@ -61,7 +61,7 @@ function guardarLorebookLocal(personajeId, entradas) {
   try {
     localStorage.setItem(LOREBOOK_LOCAL_PREFIX + personajeId, JSON.stringify(entradas));
   } catch {
-    throw new Error("No hay espacio en el navegador para guardar el Lorebook");
+    throw new Error("No hay espacio en este dispositivo para guardarla");
   }
 }
 async function cargarLorebook(personajeId) {
@@ -115,9 +115,9 @@ async function guardarEntradaLorebook(datos) {
   const personajeId = lore.personajeId;
   if (!personajeId) throw new Error("Abre un chat primero");
   const fila = { nombre: datos.nombre.trim().slice(0, 80), claves: clavesDeTexto(datos.claves), contenido: datos.contenido.trim().slice(0, 1500), siempre: !!datos.siempre, activa: datos.activa !== false };
-  if (!fila.nombre || !fila.contenido) throw new Error("La ficha necesita nombre y contenido");
-  if (!fila.siempre && !fila.claves.length) throw new Error('Añade al menos una palabra clave o marca "Siempre activa"');
-  if (!datos.id && lore.entradas.length >= LOREBOOK_MAX_ENTRADAS) throw new Error(`Máximo ${LOREBOOK_MAX_ENTRADAS} fichas por personaje`);
+  if (!fila.nombre || !fila.contenido) throw new Error("Falta el nombre o el texto");
+  if (!fila.siempre && !fila.claves.length) throw new Error("Escribe al menos una palabra o marca «Leerla siempre»");
+  if (!datos.id && lore.entradas.length >= LOREBOOK_MAX_ENTRADAS) throw new Error(`Máximo ${LOREBOOK_MAX_ENTRADAS} entradas`);
   if (lore.enNube) {
     const r = datos.id ? await sbClient.from("lorebook_entradas").update({ ...fila, actualizado_en: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", datos.id).eq("user_id", currentUser.id).select("id,nombre,claves,contenido,siempre,activa,creado_en").single() : await sbClient.from("lorebook_entradas").insert({ ...fila, user_id: currentUser.id, personaje_id: personajeId }).select("id,nombre,claves,contenido,siempre,activa,creado_en").single();
     if (!r.error) {
@@ -142,62 +142,60 @@ async function borrarEntradaLorebook(id) {
   if (!lore.enNube) guardarLorebookLocal(lore.personajeId, lore.entradas);
 }
 function pintarLorebook() {
-  const lista = document.getElementById("lorebook-lista");
-  if (!lista) return;
-  document.getElementById("lorebook-estado").textContent = lore.enNube ? "☁️ Se guarda en tu cuenta." : "💾 Se guarda solo en este navegador .";
-  document.getElementById("lorebook-contador").textContent = `${lore.entradas.length}/${LOREBOOK_MAX_ENTRADAS}`;
-  if (!lore.entradas.length) {
-    lista.innerHTML = '<p class="lorebook-vacio">Aún no hay fichas. Crea una para lugares, personajes secundarios, reglas del mundo u objetos importantes.</p>';
-    return;
-  }
-  lista.innerHTML = lore.entradas.map((e) => `<div class="lorebook-item${e.activa === false ? " inactiva" : ""}" data-id="${escapeHtml(e.id)}">
-<div class="lorebook-item-cabecera"><strong>${escapeHtml(e.nombre)}</strong>${e.siempre ? '<span class="lorebook-siempre">Siempre activa</span>' : ""}</div>
-${(e.claves || []).length ? `<div class="lorebook-claves">${e.claves.map((c) => `<span>${escapeHtml(c)}</span>`).join("")}</div>` : ""}
-<p class="lorebook-contenido">${escapeHtml(e.contenido)}</p>
-<div class="lorebook-acciones"><button type="button" class="btn btn-ghost btn-small" data-accion="alternar">${e.activa === false ? "▶️ Activar" : "⏸️ Pausar"}</button><button type="button" class="btn btn-ghost btn-small" data-accion="editar">✏️ Editar</button><button type="button" class="btn btn-danger btn-small" data-accion="borrar">🗑️</button></div>
-</div>`).join("");
+  const lista = document.getElementById("lorebook-lista"), editando = !document.getElementById("lorebook-form").hidden, nombre = escapeHtml(currentCharacter?.nombre || "este personaje");
+  lista.hidden = editando;
+  lista.innerHTML = lore.entradas.length ? lore.entradas.map((e) => {
+    const pausada = e.activa === false, cuando = pausada ? "En pausa: la IA no la lee" : e.siempre ? "Se lee siempre" : `Se lee con: ${escapeHtml((e.claves || []).join(", "))}`;
+    return `<article class="hi-lugar${pausada ? " pausada" : ""}" data-id="${escapeHtml(e.id)}"><h3>${escapeHtml(e.nombre)}</h3><p>${escapeHtml(e.contenido)}</p><footer><small>${cuando}</small><button type="button" class="s6-enlace" data-accion="editar">Editar</button><button type="button" class="s6-enlace" data-accion="alternar">${pausada ? "Activar" : "Pausar"}</button><button type="button" class="s6-enlace" data-accion="borrar">Borrar</button></footer></article>`;
+  }).join("") : htmlVacioHistoria("Todavía no hay entradas", "Escribe lugares, personajes secundarios, reglas u objetos importantes. La IA lee cada uno solo cuando alguien lo menciona.");
+  const lleno = lore.entradas.length >= LOREBOOK_MAX_ENTRADAS;
+  if (editando) pieHistoria("mundo", "", '<button type="button" class="s6-sec" id="lorebook-cancelar">Cancelar</button><button type="submit" form="lorebook-form" class="s6-bot" id="lorebook-guardar">Guardar entrada</button>');
+  else pieHistoria("mundo", `${lleno ? `Llegaste al máximo de ${LOREBOOK_MAX_ENTRADAS}.` : currentGrupo ? "Valen para todos los chats de este grupo." : `Valen para todos tus chats con ${nombre}.`}${lore.enNube ? "" : " Se guardan solo en este dispositivo."}`, `<button type="button" class="s6-bot" id="lorebook-nueva"${lleno ? " disabled" : ""}>Agregar una entrada</button>`);
+  pintarIndiceHistoria();
 }
 function mostrarFormularioLorebook(entrada = null) {
   lore.editandoId = entrada?.id || null;
-  const f = document.getElementById("lorebook-form");
-  f.hidden = false;
-  document.getElementById("lorebook-nueva").hidden = true;
-  document.getElementById("lorebook-form-titulo").textContent = entrada ? "Editar ficha" : "Nueva ficha";
+  document.getElementById("lorebook-form").hidden = false;
+  document.getElementById("lorebook-form-titulo").textContent = entrada ? "Editar entrada" : "Nueva entrada";
   document.getElementById("lorebook-nombre").value = entrada?.nombre || "";
   document.getElementById("lorebook-claves").value = (entrada?.claves || []).join(", ");
   document.getElementById("lorebook-texto").value = entrada?.contenido || "";
   document.getElementById("lorebook-siempre").checked = !!entrada?.siempre;
+  pintarLorebook();
   document.getElementById("lorebook-nombre").focus();
 }
 function ocultarFormularioLorebook() {
   lore.editandoId = null;
   document.getElementById("lorebook-form").hidden = true;
-  document.getElementById("lorebook-nueva").hidden = false;
+  pintarLorebook();
 }
 async function abrirLorebook() {
   if (!currentCharacter) {
     showToast("Abre un chat primero", "error");
     return;
   }
-  document.getElementById("lorebook-personaje").textContent = currentCharacter.nombre;
-  ocultarFormularioLorebook();
-  if (lore.personajeId !== currentCharacter.id) await cargarLorebook(currentCharacter.id);
-  pintarLorebook();
-  openModal("lorebook-modal");
+  const personaje = currentCharacter;
+  if (lore.personajeId !== personaje.id) await cargarLorebook(personaje.id);
+  if (currentCharacter !== personaje) return;
+  if (!historiaEnPantalla()) ocultarFormularioLorebook();
+  else pintarLorebook();
+  mostrarSeccionHistoria("mundo");
 }
 document.getElementById("chat-lorebook-btn")?.addEventListener("click", abrirLorebook);
-document.getElementById("lorebook-nueva")?.addEventListener("click", () => mostrarFormularioLorebook());
-document.getElementById("lorebook-cancelar")?.addEventListener("click", ocultarFormularioLorebook);
+document.querySelector('#historia-modal .hi-pag[data-hi="mundo"] .hi-pie').addEventListener("click", (e) => {
+  if (e.target.id === "lorebook-nueva") mostrarFormularioLorebook();
+  else if (e.target.id === "lorebook-cancelar") ocultarFormularioLorebook();
+});
 document.getElementById("lorebook-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector('button[type="submit"]');
+  const btn = document.getElementById("lorebook-guardar");
+  if (btn.disabled) return;
   btn.disabled = true;
   try {
     const previa = lore.entradas.find((x) => x.id === lore.editandoId);
     await guardarEntradaLorebook({ id: lore.editandoId, nombre: document.getElementById("lorebook-nombre").value, claves: document.getElementById("lorebook-claves").value, contenido: document.getElementById("lorebook-texto").value, siempre: document.getElementById("lorebook-siempre").checked, activa: previa ? previa.activa !== false : true });
     ocultarFormularioLorebook();
-    pintarLorebook();
-    showToast("📚 Ficha guardada");
+    showToast("Entrada guardada");
   } catch (err) {
     showToast(`❌ ${err.message}`, "error");
   } finally {
@@ -207,7 +205,7 @@ document.getElementById("lorebook-form")?.addEventListener("submit", async (e) =
 document.getElementById("lorebook-lista")?.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-accion]");
   if (!b) return;
-  const id = b.closest(".lorebook-item")?.dataset.id;
+  const id = b.closest(".hi-lugar")?.dataset.id;
   const entrada = lore.entradas.find((x) => String(x.id) === id);
   if (!entrada) return;
   try {
@@ -216,7 +214,7 @@ document.getElementById("lorebook-lista")?.addEventListener("click", async (e) =
       return;
     }
     if (b.dataset.accion === "borrar") {
-      if (!await confirmarSAIR(`¿Borrar la ficha «${entrada.nombre}»?`, "Se quita del Lorebook de este personaje.", { aceptar: "Borrar", peligro: true })) return;
+      if (!await confirmarSAIR(`¿Borrar «${entrada.nombre}»?`, "La IA dejará de leerla y no se puede recuperar.", { aceptar: "Borrar", peligro: true })) return;
       await borrarEntradaLorebook(entrada.id);
     }
     if (b.dataset.accion === "alternar") await guardarEntradaLorebook({ ...entrada, claves: (entrada.claves || []).join(","), activa: entrada.activa === false });

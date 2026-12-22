@@ -368,26 +368,24 @@ document.getElementById("reportes-lista")?.addEventListener("click", async (e) =
 });
 async function renderAnuncios() {
   const container = document.getElementById("characters-container");
-  if (LOADING.anuncios) return;
-  if (isCacheValid("anuncios") && CACHE.anuncios) {
-    renderAnunciosContent(CACHE.anuncios);
-    return;
-  }
+  if (CACHE.anuncios && changelogSAIR) pintarNovedadesSeccion(CACHE.anuncios, changelogSAIR);
+  else container.innerHTML = '<div class="nv s6" aria-busy="true"><h1>Cargando novedades…</h1></div>';
+  if (LOADING.anuncios || isCacheValid("anuncios") && CACHE.anuncios && changelogSAIR) return;
   LOADING.anuncios = true;
-  container.innerHTML = '<p style="color:var(--text-3);text-align:center;padding:2rem">Cargando anuncios...</p>';
   try {
-    const anuncios = await fetchWithRetry(() => listarAnuncios());
-    CACHE.anuncios = anuncios;
-    CACHE.cacheTime.anuncios = Date.now();
-    if (currentView === "announcements") renderAnunciosContent(anuncios);
-  } catch (err) {
-    console.error("Error en renderAnuncios:", err);
-    if (currentView === "announcements") container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3 style="font-family:var(--font-display);color:var(--text-1);margin-bottom:.5rem">Error al cargar anuncios</h3><p style="color:var(--text-3);margin-bottom:1.5rem">${escapeHtml(err.message)}</p><button type="button" class="btn btn-primary" data-sair-accion="reintentar-anuncios">🔄 Reintentar</button></div>`;
+    const [avisos, versiones] = await Promise.allSettled([fetchWithRetry(() => listarAnuncios()), cargarChangelogSAIR()]);
+    if (avisos.status === "fulfilled") {
+      CACHE.anuncios = avisos.value;
+      CACHE.cacheTime.anuncios = Date.now();
+    }
+    if (currentView !== "announcements") return;
+    if (avisos.status === "rejected" && versiones.status === "rejected") container.innerHTML = '<div class="nv s6"><h1>No se pudieron cargar las novedades</h1><p class="nv-nada">Revisa tu conexión y vuelve a intentarlo.</p><button type="button" class="s6-bot" data-sair-accion="reintentar-anuncios">Reintentar</button></div>';
+    else pintarNovedadesSeccion(CACHE.anuncios || [], versiones.value || []);
   } finally {
     LOADING.anuncios = false;
   }
 }
-const RANGOS_SAIR = { owner: "Owner", admin: "Admin", moderador: "Moderador" };
+const NOVEDADES_A_LA_VISTA = 8, DIAS_AVISO_RECIENTE = 21;
 function datosPerfilPropio() {
   return { user_id: currentUser?.id, username: userUsername, descripcion: userDescription, avatar_url: userAvatarUrl, fondo_url: userBackgroundUrl, avatar_pos_x: userAvatarPos?.x, avatar_pos_y: userAvatarPos?.y, fondo_pos_x: userBackgroundPos?.x, fondo_pos_y: userBackgroundPos?.y, rol: userRole || "user" };
 }
@@ -421,87 +419,65 @@ function tiempoRelativoAnuncio(iso) {
   if (d < 7) return d === 1 ? "ayer" : `hace ${d} días`;
   return formatDate(iso);
 }
-function renderAnunciosContent(anuncios) {
-  const container = document.getElementById("characters-container");
-  const megafono = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/></svg>';
-  const papelera = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg>';
-  let html = "";
-  if (isOwner()) {
-    html += `<details class="anuncio-nuevo"><summary><span class="anuncio-nuevo-mas" aria-hidden="true">+</span>Publicar un anuncio</summary><form id="form-anuncio"><input type="text" id="anuncio-titulo" class="form-input" placeholder="Título" required maxlength="100"><textarea id="anuncio-contenido" class="form-textarea" placeholder="¿Qué quieres contarle a la comunidad?" required maxlength="2000"></textarea><div class="anuncio-nuevo-acciones"><button type="submit" class="btn btn-primary btn-small">Publicar</button></div></form></details>`;
-  }
-  html += `<a class="anuncio-discord" href="https://discord.gg/yFVjc4E9jr" target="_blank" rel="noopener"><span class="anuncio-discord-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5.5a14 14 0 0 0-4 1.3C2.6 9.8 2 12.7 2.3 15.6a14 14 0 0 0 4.3 2.2l1-1.6"/><path d="M15.5 5.5a14 14 0 0 1 4 1.3c1.9 3 2.5 5.9 2.2 8.8a14 14 0 0 1-4.3 2.2l-1-1.6"/><path d="M7 16.2c3.3 1.4 6.7 1.4 10 0"/><path d="M7.5 7.6c3-1 6-1 9 0"/><circle cx="9" cy="12.3" r="1.2"/><circle cx="15" cy="12.3" r="1.2"/></svg></span><span class="anuncio-discord-texto"><strong>Únete al Discord de SAIR</strong><small>Comparte tus personajes, pide ayuda y entérate primero de los drops.</small></span><span class="btn btn-primary btn-small">Unirme</span></a>`;
-  if (anuncios.length === 0) {
-    html += `<div class="anuncios-vacio">${megafono}<h3>Todavía no hay anuncios</h3><p>Aquí verás las novedades de SAIR, los drops de Créditos de Rol y los avisos importantes.</p></div>`;
-  } else {
-    const ahora = Date.now();
-    html += `<div class="anuncios-lista">${anuncios.map((a, i) => {
-      const nuevo = ahora - new Date(a.creado_en).getTime() < 3 * 864e5;
-      return `<article class="anuncio${i === 0 ? " destacado" : ""}" data-id="${a.id}"><header class="anuncio-cabeza"><button type="button" class="anuncio-autor-btn" data-user-id="${a.user_id}" aria-label="Ver el perfil del autor" disabled><span class="anuncio-ico">${megafono}</span><span class="anuncio-meta"><span class="anuncio-autor-fila"><span class="anuncio-autor">SAIR</span><span class="anuncio-rango" hidden></span></span><time datetime="${escapeHtml(a.creado_en)}" title="${escapeHtml(formatDate(a.creado_en))}">${escapeHtml(tiempoRelativoAnuncio(a.creado_en))}</time></span></button>${nuevo ? '<span class="anuncio-nuevo-pill">Nuevo</span>' : ""}${isOwner() ? `<button type="button" class="anuncio-borrar" data-id="${a.id}" title="Eliminar anuncio" aria-label="Eliminar anuncio">${papelera}</button>` : ""}</header><h3 class="anuncio-titulo">${escapeHtml(a.titulo)}</h3><p class="anuncio-texto">${escapeHtml(a.contenido)}</p></article>`;
-    }).join("")}</div>`;
-  }
-  container.innerHTML = html;
-  const authorUserIds = [...new Set(anuncios.map((a) => a.user_id))];
-  cargarAutoresAnuncios(authorUserIds).then((autores) => {
-    container.querySelectorAll(".anuncio-autor-btn[data-user-id]").forEach((btn) => {
-      const u = autores[btn.dataset.userId];
-      if (!u?.username) return;
-      btn.dataset.username = u.username;
-      btn.disabled = false;
-      btn.setAttribute("aria-label", `Ver el perfil de ${u.username}`);
-      btn.querySelector(".anuncio-autor").textContent = `@${u.username}`;
-      const foto = sanitizeImageUrl(u.avatar_url), ico = btn.querySelector(".anuncio-ico");
-      if (foto) {
-        ico.classList.add("con-foto");
-        ico.innerHTML = `<img src="${escapeHtml(foto)}" alt="" loading="lazy" style="object-position:${posImagen(u.avatar_pos_x)}% ${posImagen(u.avatar_pos_y)}%">`;
-      }
-      const rango = RANGOS_SAIR[u.rol], badge = btn.querySelector(".anuncio-rango");
-      if (rango) {
-        badge.hidden = false;
-        badge.textContent = rango;
-        badge.dataset.rol = u.rol;
-      }
-    });
-  }).catch(() => {
-  });
-  container.querySelectorAll(".anuncio-autor-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.dataset.username) abrirPerfilBuscado(btn.dataset.username);
-    });
-  });
-  container.querySelectorAll(".anuncio-borrar").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      if (await confirmarSAIR("¿Eliminar este anuncio?", "Dejará de verse para todos.", { aceptar: "Eliminar", peligro: true })) {
-        try {
-          await fetchWithRetry(() => eliminarAnuncio(btn.dataset.id));
-          showToast("Anuncio eliminado");
-          CACHE.anuncios = null;
-          CACHE.cacheTime.anuncios = 0;
-          renderAnuncios();
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      }
-    });
-  });
-  const formAnuncio = document.getElementById("form-anuncio");
-  if (formAnuncio) {
-    formAnuncio.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const titulo = document.getElementById("anuncio-titulo").value.trim(), contenido = document.getElementById("anuncio-contenido").value.trim();
-      if (!titulo || !contenido) return;
-      try {
-        await fetchWithRetry(() => crearAnuncio(titulo, contenido));
-        showToast("✅ Anuncio publicado");
-        CACHE.anuncios = null;
-        CACHE.cacheTime.anuncios = 0;
-        renderAnuncios();
-      } catch (err) {
-        showToast(`❌ ${err.message}`, "error");
-      }
-    });
-  }
+function htmlAvisoNovedades(a) {
+  return `<article class="nv-aviso" data-id="${escapeHtml(a.id)}"><h2>${escapeHtml(a.titulo)}</h2><p>${escapeHtml(a.contenido)}</p><footer><button type="button" class="nv-autor" data-user-id="${escapeHtml(a.user_id)}" disabled>SAIR</button><time datetime="${escapeHtml(a.creado_en)}" title="${escapeHtml(formatDate(a.creado_en))}">${escapeHtml(tiempoRelativoAnuncio(a.creado_en))}</time>${isOwner() ? `<button type="button" class="nv-borrar" data-id="${escapeHtml(a.id)}">Eliminar</button>` : ""}</footer></article>`;
 }
+function pintarNovedadesSeccion(avisos, versiones) {
+  const container = document.getElementById("characters-container"), limite = Date.now() - DIAS_AVISO_RECIENTE * 864e5;
+  const recientes = avisos.filter((a) => new Date(a.creado_en).getTime() >= limite), viejos = avisos.filter((a) => !recientes.includes(a));
+  const [ultima, ...anteriores] = versiones;
+  const publicar = isOwner() ? '<details class="s6-det nv-publicar"><summary>Publicar un aviso</summary><form id="form-anuncio"><input type="text" id="anuncio-titulo" placeholder="Título" aria-label="Título del aviso" required maxlength="100"><textarea id="anuncio-contenido" placeholder="¿Qué quieres contarle a la comunidad?" aria-label="Texto del aviso" required maxlength="2000" rows="4"></textarea><button type="submit" class="s6-bot">Publicar aviso</button></form></details>' : "";
+  const plegada = (v, i) => `<details class="s6-det"${i >= NOVEDADES_A_LA_VISTA ? " hidden" : ""}><summary><b>SAIR ${escapeHtml(v.version)}</b><span>${escapeHtml(fechaNovedad(v.fecha))}</span></summary>${cuerpoVersionNovedad(v)}</details>`;
+  container.innerHTML = `<div class="nv s6">${publicar}${recientes.map(htmlAvisoNovedades).join("")}${ultima ? `<section class="nv-ultima"><h1>SAIR ${escapeHtml(ultima.version)}</h1><time datetime="${escapeHtml(ultima.fecha)}">${escapeHtml(fechaNovedad(ultima.fecha))}</time>${cuerpoVersionNovedad(ultima)}</section>` : ""}<div class="nv-dc"><p><b>¿Ideas o problemas?</b>En el Discord te leemos, y ahí avisamos primero de los drops.</p><a class="s6-sec" href="https://discord.gg/yFVjc4E9jr" target="_blank" rel="noopener">Entrar al Discord</a></div><div class="nv-lista">${anteriores.map(plegada).join("")}${viejos.length ? `<details class="s6-det"><summary><b>Avisos anteriores</b><span>${viejos.length}</span></summary>${viejos.map(htmlAvisoNovedades).join("")}</details>` : ""}</div>${anteriores.length > NOVEDADES_A_LA_VISTA ? `<button type="button" class="s6-sec nv-todas">Ver las ${anteriores.length} versiones anteriores</button>` : ""}</div>`;
+  const vista = container.firstElementChild;
+  cargarAutoresAnuncios([...new Set(avisos.map((a) => a.user_id))]).then((autores) => vista.querySelectorAll(".nv-autor").forEach((btn) => {
+    const nombre = autores[btn.dataset.userId]?.username;
+    if (!nombre) return;
+    btn.dataset.username = nombre;
+    btn.disabled = false;
+    btn.textContent = nombre;
+    btn.setAttribute("aria-label", `Ver el perfil de ${nombre}`);
+  })).catch(() => {});
+}
+function olvidarCacheAnuncios() {
+  CACHE.anuncios = null;
+  CACHE.cacheTime.anuncios = 0;
+}
+document.getElementById("characters-container").addEventListener("click", async (e) => {
+  const b = e.target.closest(".nv button");
+  if (!b) return;
+  if (b.matches(".nv-autor") && b.dataset.username) abrirPerfilBuscado(b.dataset.username);
+  else if (b.matches(".nv-todas")) {
+    document.querySelectorAll(".nv-lista details[hidden]").forEach((d) => d.hidden = false);
+    b.remove();
+  } else if (b.matches(".nv-borrar")) {
+    if (!await confirmarSAIR("¿Eliminar este aviso?", "Dejará de verse para todos.", { aceptar: "Eliminar", peligro: true })) return;
+    try {
+      await fetchWithRetry(() => eliminarAnuncio(b.dataset.id));
+      showToast("Aviso eliminado");
+      olvidarCacheAnuncios();
+      renderAnuncios();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+});
+document.getElementById("characters-container").addEventListener("submit", async (e) => {
+  if (e.target.id !== "form-anuncio") return;
+  e.preventDefault();
+  const titulo = document.getElementById("anuncio-titulo").value.trim(), contenido = document.getElementById("anuncio-contenido").value.trim(), btn = e.target.querySelector('button[type="submit"]');
+  if (!titulo || !contenido || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    await fetchWithRetry(() => crearAnuncio(titulo, contenido));
+    showToast("Aviso publicado");
+    olvidarCacheAnuncios();
+    renderAnuncios();
+  } catch (err) {
+    showToast(err.message, "error");
+    btn.disabled = false;
+  }
+});
 async function abrirEditorPersonaje(id = null) {
   const form = document.getElementById("form-personaje");
   form.reset();
@@ -1055,7 +1031,7 @@ const personasEstado = { q: "", peticion: 0 };
 const ICONO_BUSCAR_PERSONAS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
 function renderPersonas() {
   const container = document.getElementById("characters-container");
-  container.innerHTML = `<div class="personas-vista"><div class="personas-buscador">${ICONO_BUSCAR_PERSONAS}<input id="personas-input" class="form-input" type="search" placeholder="Busca por nombre de usuario" autocomplete="off" spellcheck="false" maxlength="50" aria-label="Buscar personas" value="${escapeHtml(personasEstado.q)}"></div><h2 class="personas-titulo" id="personas-titulo"></h2><div class="personas-grid" id="personas-resultados" aria-live="polite"></div></div>`;
+  container.innerHTML = `<div class="pn s6"><label class="pn-bus">${ICONO_BUSCAR_PERSONAS}<input id="personas-input" type="search" placeholder="Buscar por nombre de usuario" autocomplete="off" spellcheck="false" maxlength="50" aria-label="Buscar personas" value="${escapeHtml(personasEstado.q)}"></label><div id="personas-resultados" aria-live="polite"></div></div>`;
   const input = document.getElementById("personas-input");
   input.addEventListener("input", () => {
     clearTimeout(friendsSearchTimer);
@@ -1066,32 +1042,49 @@ function renderPersonas() {
   });
   buscarPersonas();
 }
-async function contarPersonajesPublicos(ids) {
-  if (!ids.length) return {};
-  const { data, error } = await sbClient.from("personajes").select("user_id").eq("publico", true).in("user_id", ids).limit(1e3);
-  if (error) return {};
-  const cuenta = {};
-  for (const fila of data || []) cuenta[fila.user_id] = (cuenta[fila.user_id] || 0) + 1;
-  return cuenta;
+async function personajesPublicosDe(ids) {
+  let consulta = sbClient.from("personajes").select("user_id,nombre,avatar_url,color_aura").eq("publico", true).eq("oculto", false).order("likes_count", { ascending: false }).limit(300);
+  if (ids) consulta = consulta.in("user_id", ids);
+  const { data, error } = await consulta;
+  const porAutor = new Map();
+  for (const p of error ? [] : data || []) {
+    if (!porAutor.has(p.user_id)) porAutor.set(p.user_id, []);
+    porAutor.get(p.user_id).push(p);
+  }
+  return porAutor;
 }
+const PERSONAS_CREADORAS = 8;
 async function buscarPersonas() {
-  const out = document.getElementById("personas-resultados"), titulo = document.getElementById("personas-titulo");
+  const out = document.getElementById("personas-resultados");
   if (!out || !currentUser) return;
   const term = personasEstado.q, peticion = ++personasEstado.peticion;
-  titulo.textContent = term ? `Resultados para «${term}»` : "Recién llegados a SAIR";
-  out.innerHTML = Array(6).fill('<div class="persona-card persona-esqueleto" aria-hidden="true"><span class="persona-banner"></span><span class="persona-avatar"></span><span class="skeleton-line short"></span><span class="skeleton-line"></span></div>').join("");
+  out.innerHTML = `<div class="pn-creadores" aria-hidden="true">${'<span class="pn-hueco"></span>'.repeat(term ? 2 : 4)}</div>`;
   try {
     const { data, error } = await sbClient.rpc("buscar_usuarios", { p_busqueda: term || "" });
     if (error) throw error;
-    const filas = data || [];
-    const cuenta = await contarPersonajesPublicos(filas.map((u) => u.user_id));
-    if (peticion !== personasEstado.peticion) return;
-    renderPersonasResultados(filas.map((u) => ({ ...u, publicos: cuenta[u.user_id] || 0 })), term);
+    const filas = data || [], publicos = term && !filas.length ? new Map() : await personajesPublicosDe(term ? filas.map((u) => u.user_id) : null);
+    if (!term) {
+      const faltan = [...publicos.keys()].filter((id) => !filas.some((u) => u.user_id === id)).slice(0, PERSONAS_CREADORAS);
+      filas.push(...Object.entries(await cargarAutoresAnuncios(faltan)).map(([user_id, u]) => ({ ...u, user_id, invitada: true })));
+    }
+    if (peticion === personasEstado.peticion) renderPersonasResultados(filas.map((u) => ({ ...u, personajes: publicos.get(u.user_id) || [] })), term);
   } catch (err) {
     if (peticion !== personasEstado.peticion) return;
     console.error("Error buscando personas:", err);
     out.innerHTML = '<div class="personas-vacio"><strong>No se pudo cargar</strong>Intenta de nuevo en un momento.</div>';
   }
+}
+function htmlFotoPersona(u) {
+  const avatar = sanitizeImageUrl(u.avatar_url);
+  return `<i class="pn-foto" aria-hidden="true">${avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" style="object-position:${posImagen(u.avatar_pos_x)}% ${posImagen(u.avatar_pos_y)}%">` : escapeHtml((u.username || "U").charAt(0).toUpperCase())}</i>`;
+}
+function htmlPersonaCreadora(u) {
+  const nombre = escapeHtml(u.username || "Usuario"), n = u.personajes.length;
+  const tiras = u.personajes.slice(0, 3).map((p) => {
+    const img = sanitizeImageUrl(p.avatar_url);
+    return `<i style="--c:${colorAuraDe(p)}">${img ? `<img src="${escapeHtml(img)}" alt="" loading="lazy">` : escapeHtml((p.nombre || "?").charAt(0).toUpperCase())}</i>`;
+  }).join("");
+  return `<article class="pn-creadora"><div class="pn-datos"><h3>${htmlFotoPersona(u)}<span>${nombre}${u.rol === "owner" ? "<small>Owner</small>" : ""}</span></h3>${u.descripcion ? `<p>${escapeHtml(u.descripcion)}</p>` : ""}<button type="button" class="s6-sec" data-persona="${nombre}">${n === 1 ? "Ver su personaje" : `Ver ${n} personajes`}</button></div><div class="pn-obra" aria-hidden="true">${tiras}</div></article>`;
 }
 function renderPersonasResultados(personas, term) {
   const out = document.getElementById("personas-resultados");
@@ -1100,21 +1093,14 @@ function renderPersonasResultados(personas, term) {
     out.innerHTML = term ? '<div class="personas-vacio"><strong>No encontramos a nadie con ese nombre</strong>Revisa cómo se escribe o prueba con una parte del nombre.</div>' : '<div class="personas-vacio"><strong>Todavía no hay nadie más por aquí</strong>Comparte SAIR con tus amigos para rolear juntos.</div>';
     return;
   }
-  const fmt = new Intl.DateTimeFormat("es", { month: "long", year: "numeric" });
-  out.innerHTML = personas.map((u, i) => {
-    const nombre = escapeHtml(u.username || "Usuario"), avatar = sanitizeImageUrl(u.avatar_url), fondo = sanitizeImageUrl(u.fondo_url);
-    const esOwner = u.rol === "owner";
-    const desc = u.descripcion ? escapeHtml(u.descripcion) : "Sin descripción todavía.";
-    const desde = u.creado_en ? fmt.format(new Date(u.creado_en)) : "";
-    const personajes = u.publicos ? `${u.publicos} ${u.publicos === 1 ? "personaje público" : "personajes públicos"}` : "Sin personajes públicos";
-    const avatarHtml = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" style="object-position:${posImagen(u.avatar_pos_x)}% ${posImagen(u.avatar_pos_y)}%">` : escapeHtml((u.username || "U").charAt(0).toUpperCase());
-    const banner = fondo ? `background-image:url(&quot;${escapeHtml(fondo).replace(/"/g, "%22")}&quot;);background-position:${posImagen(u.fondo_pos_x)}% ${posImagen(u.fondo_pos_y)}%` : "";
-    return `<button type="button" class="persona-card" data-username="${nombre}" style="animation-delay:${Math.min(i, 8) * 35}ms" aria-label="Ver el perfil de ${nombre}"><span class="persona-banner" style="${banner}"></span><span class="persona-avatar">${avatarHtml}</span><span class="persona-nombre">${nombre}${esOwner ? '<span class="persona-owner">Owner</span>' : ""}</span><span class="persona-desc${u.descripcion ? "" : " vacio"}">${desc}</span><span class="persona-meta"><span>🎭 ${personajes}</span>${desde ? `<span>Desde ${escapeHtml(desde)}</span>` : ""}</span></button>`;
-  }).join("");
+  const crean = personas.filter((u) => u.personajes.length).sort((a, b) => b.personajes.length - a.personajes.length), otras = personas.filter((u) => !u.personajes.length && !u.invitada);
+  const creadores = (term ? crean : crean.slice(0, PERSONAS_CREADORAS)).map(htmlPersonaCreadora).join("");
+  const fichas = otras.map((u) => `<button type="button" data-persona="${escapeHtml(u.username || "")}" aria-label="Ver el perfil de ${escapeHtml(u.username || "Usuario")}">${htmlFotoPersona(u)}${escapeHtml(u.username || "Usuario")}</button>`).join("");
+  out.innerHTML = `${creadores ? `<h2>${term ? "Crean personajes" : "Quién crea personajes"}</h2><div class="pn-creadores">${creadores}</div>` : ""}${fichas ? `<h2>${term ? "Más personas con ese nombre" : "Acaban de llegar"}</h2><div class="pn-nuevas">${fichas}</div>` : ""}`;
 }
 document.getElementById("characters-container").addEventListener("click", (e) => {
-  const card = e.target.closest(".persona-card[data-username]");
-  if (card) abrirPerfilBuscado(card.dataset.username);
+  const persona = e.target.closest("[data-persona]")?.dataset.persona;
+  if (persona) abrirPerfilBuscado(persona);
 });
 const misChatsEstado = { q: "", lista: [], peticion: 0, personajes: new Map(), grupos: new Map(), previas: new Map(), autores: new Map(), usuario: null, ver: "", escena: "" };
 function nombresEnPrevia(texto, personaje) {
@@ -1155,7 +1141,10 @@ function renderMisChats() {
   misChatsEstado.ver = "";
   misChatsEstado.escena = "";
   misChatsEstado.q = "";
-  container.innerHTML = `<div class="mh" id="mh"><section class="mh-escena" id="mh-escena" aria-label="Historia elegida"></section><div class="mh-lado"><label class="mh-busca">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats"></label><div id="mischats-lista">${hueso.repeat(4)}</div></div></div>`;
+  container.innerHTML = `<div class="mh" id="mh"><section class="mh-escena" id="mh-escena" aria-label="Historia elegida"></section><div class="mh-lado"><label class="mh-busca">${ICONO_BUSCAR_PERSONAS}<input id="mischats-input" type="search" placeholder="Buscar por personaje" autocomplete="off" maxlength="60" aria-label="Buscar en tus chats"></label><div id="mischats-lista">${hueso.repeat(4)}</div></div><button type="button" class="pa-entrada" id="pa-entrada" hidden>${ICONO_PAPELERA}<span></span></button></div>`;
+  document.getElementById("pa-entrada").addEventListener("click", abrirPapelera);
+  pintarEntradaPapelera();
+  cargarPapelera();
   let timer = null;
   document.getElementById("mischats-input").addEventListener("input", (e) => {
     clearTimeout(timer);
@@ -1336,7 +1325,7 @@ async function abrirHistoria({ grupo, personaje, chat, todos }) {
     if (chat && currentGrupo?.id === grupo && currentChatId !== chat) await seleccionarChat(chat);
     return;
   }
-  await abrirChatConPersonaje(personaje);
+  await abrirChatConPersonaje(personaje, { abrirUltimo: !chat });
   if (chat && currentCharacter?.id === personaje) await seleccionarChat(chat);
 }
 const historiasMenu = { peticion: 0, personajes: new Map(), html: "" };
@@ -1457,7 +1446,7 @@ document.addEventListener("keydown", (e) => {
 const VISTAS_DASHBOARD = {
   "my-characters": { titulo: "Personajes", pintar: () => renderCharacters() },
   "community": { titulo: "Comunidad", pintar: () => renderCharacters() },
-  "announcements": { titulo: "Anuncios", pintar: () => renderAnuncios() },
+  "announcements": { titulo: "Novedades", pintar: () => renderAnuncios() },
   "mis-chats": { titulo: "Mis chats", pintar: () => renderMisChats() },
   "grupos": { titulo: "Grupos", pintar: () => renderGrupos() },
   "personas": { titulo: "Personas", pintar: () => renderPersonas() },
@@ -1519,7 +1508,7 @@ document.querySelectorAll(".dashboard-tab").forEach((tab) => {
     vista.pintar();
   });
 });
-async function abrirChatConPersonaje(personajeId) {
+async function abrirChatConPersonaje(personajeId, { abrirUltimo = true } = {}) {
   guardarBorradorAhora();
   dejarVistaChat();
   salirModoGrupo();
@@ -1535,6 +1524,7 @@ async function abrirChatConPersonaje(personajeId) {
     if (!sigue()) return;
     await renderChatList();
     animarLateral(1200);
+    if (abrirUltimo && sigue() && !currentChatId && chatsCache[0]?.personaje_id === personajeId) await seleccionarChat(chatsCache[0].id);
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -1661,10 +1651,9 @@ function pintarListaChats() {
   });
 }
 async function borrarChatDeLista(chatId) {
-  if (!await confirmarSAIR("¿Eliminar este chat?", "Se borran sus mensajes, notas y diario. No se puede deshacer.", { aceptar: "Eliminar", peligro: true })) return;
+  if (!await confirmarSAIR("¿Eliminar este chat?", "Podrás recuperarlo durante 30 días desde Mis chats, en «Eliminados».", { aceptar: "Eliminar", peligro: true })) return;
   try {
     await eliminarChat(chatId);
-    borrarDatosLocalesChat(chatId);
     await animarSalida(document.querySelector(`#chat-list .lat-chat[data-id="${chatId}"]`));
     if (currentChatId === chatId) {
       dejarVistaChat();
@@ -1677,7 +1666,7 @@ async function borrarChatDeLista(chatId) {
       mostrarChatVacio();
     }
     renderChatList();
-    showToast("Chat eliminado");
+    showToast("Chat eliminado. Lo encuentras en Mis chats, en «Eliminados»");
   } catch (err) {
     showToast(err.message, "error");
   }

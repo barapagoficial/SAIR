@@ -253,7 +253,8 @@ function actualizarIndicadorDiario() {
   if (!btn) return;
   const activo = diarioCache.chatId === currentChatId && !!diarioCache.diario;
   btn.classList.toggle("diario-activo", activo);
-  btn.title = activo ? "Diario de Personajes: ya escrito para este chat" : "Diario de Personajes: mira qué piensan de ti";
+  btn.title = activo ? "Diario: ya escrito para este chat" : "Diario: mira qué piensan de ti";
+  pintarIndiceHistoria();
 }
 function prepararDiarioLocal(chatId) {
   if (!chatId) {
@@ -287,7 +288,7 @@ async function cargarDiario(chatId) {
     }
   } catch (err) {
     diarioEnNube = false;
-    console.warn("📖 Diario de Personajes sin sincronización en la nube:", err.message);
+    console.warn("Diario de Personajes sin sincronización en la nube:", err.message);
     diarioCache = { chatId, diario: local };
   }
   actualizarIndicadorDiario();
@@ -307,7 +308,7 @@ async function guardarDiario(chatId, diario) {
     return true;
   } catch (err) {
     diarioEnNube = false;
-    console.warn("📖 Diario guardado solo en este dispositivo:", err.message);
+    console.warn("Diario guardado solo en este dispositivo:", err.message);
     return false;
   }
 }
@@ -452,6 +453,8 @@ function mostrarDiarioCargando(actualizando = false) {
   const usuario = nombreMostradoUsuario();
   contenedor.innerHTML = actualizando ? htmlCargaHerramienta({ tema: "diario", titulo: "Los personajes están abriendo sus diarios…", sub: "Leyendo lo que pasó desde la última vez", idSub: "diario-loading-sub", pasos: ["Leyendo los mensajes nuevos", "Buscando quién vivió algo contigo", "Anotando lo que cambió"] }) : htmlCargaHerramienta({ tema: "diario", titulo: "La IA está escribiendo los diarios…", sub: "Buscando a los personajes que han interactuado contigo", idSub: "diario-loading-sub", pasos: ["Buscando a los personajes", `Leyendo lo que vivieron con ${usuario}`, "Escribiendo sus diarios"] });
   iniciarCargaHerramienta(contenedor, 7e3);
+  pieHistoria("diario", "Puedes cerrar esta ventana: se guarda solo al terminar.");
+  pintarIndiceHistoria();
   const mensajes = actualizando ? [
     "Leyendo lo que pasó desde la última vez",
     `Buscando quién vivió algo nuevo con ${usuario}`,
@@ -474,48 +477,29 @@ function mostrarDiarioCargando(actualizando = false) {
     if (el) el.textContent = mensajes[indice];
   }, 2600);
 }
+function botonEscribirDiario(texto) {
+  return `<button type="button" class="s6-bot" data-diario-accion="generar">${texto}${costoHistoria("diario")}</button>`;
+}
 function mostrarDiarioError(mensaje, conDiario = false) {
   detenerMensajesDiario();
-  const contenedor = diarioContenido();
-  if (!contenedor) return;
-  const volver = conDiario && obtenerDiarioActual() ? '<button type="button" class="btn btn-ghost" data-diario-accion="ver">📖 Ver mi diario</button>' : "";
-  contenedor.innerHTML = `
-    <div class="recap-confirm" style="padding:1.8rem 1rem;">
-      <div class="recap-icon-wrapper" style="background:linear-gradient(135deg,rgba(239,68,68,.2),rgba(239,68,68,.1));margin-bottom:1rem;">
-        <svg viewBox="0 0 24 24" style="stroke:#fca5a5;width:42px;height:42px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      </div>
-      <div class="recap-title" style="background:linear-gradient(135deg,#ef4444,#f59e0b);-webkit-background-clip:text;background-clip:text;font-size:1.25rem;">${conDiario ? "No se pudo actualizar el diario" : "No se pudo escribir el diario"}</div>
-      <div class="recap-subtitle" style="color:#fca5a5;font-size:.88rem;">${escapeHtml(mensaje || "Error desconocido")}${conDiario ? "<br>Tu diario sigue tal como estaba." : ""}</div>
-      <div class="diario-acciones" style="justify-content:center;">
-        ${volver || '<button type="button" class="btn btn-ghost" data-diario-accion="cerrar">Cerrar</button>'}
-        <button type="button" class="btn btn-primary" data-diario-accion="generar">🔄 Reintentar</button>
-      </div>
-    </div>`;
+  const contenedor = diarioContenido(), guardado = conDiario && obtenerDiarioActual();
+  contenedor.innerHTML = htmlVacioHistoria(conDiario ? "No se pudo actualizar el diario" : "No se pudo escribir el diario", `${escapeHtml(mensaje || "Error desconocido")}${conDiario ? "<br>Tu diario sigue tal como estaba." : ""}`);
+  pieHistoria("diario", guardado ? '<button type="button" class="s6-enlace" data-diario-accion="ver">Ver el diario guardado</button>' : "", botonEscribirDiario("Reintentar"));
 }
 function mostrarDiarioVacio() {
   detenerMensajesDiario();
-  const contenedor = diarioContenido();
-  if (!contenedor) return;
-  contenedor.innerHTML = `
-    <div class="recap-confirm" style="padding:1.8rem 1rem;">
-      <div class="recap-icon-wrapper" style="margin-bottom:1rem;">
-        <svg viewBox="0 0 24 24" style="stroke:url(#recapGradient);width:42px;height:42px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      </div>
-      <div class="recap-title" style="font-size:1.25rem;">Aún no hay historia que contar</div>
-      <div class="recap-subtitle" style="font-size:.88rem;">Habla un poco más con ${escapeHtml(currentCharacter?.nombre || "el personaje")} y vuelve a abrir el diario: necesito algo de conversación para saber qué piensan de ti.</div>
-      <div class="diario-acciones" style="justify-content:center;">
-        <button type="button" class="btn btn-ghost" data-diario-accion="cerrar">Cerrar</button>
-      </div>
-    </div>`;
+  diarioContenido().innerHTML = htmlVacioHistoria("Aún no hay historia que contar", `Habla un poco más con ${escapeHtml(currentCharacter?.nombre || "el personaje")} y vuelve: hace falta algo de conversación para saber qué piensan de ti.`);
+  pieHistoria("diario", "");
 }
-function avatarDiario(personaje, indice) {
-  const nombreNormalizado = String(personaje.nombre || "").toLowerCase().trim();
-  const principal = String(currentCharacter?.nombre || "").toLowerCase().trim();
-  const url = nombreNormalizado && principal && (nombreNormalizado === principal || nombreNormalizado.includes(principal) || principal.includes(nombreNormalizado)) ? sanitizeImageUrl(currentCharacter?.avatar_url) : "";
-  if (url) return `<div class="diario-avatar"><img src="${url.replace(/"/g, "&quot;")}" alt=""></div>`;
-  const inicial = escapeHtml((personaje.nombre || "?").charAt(0).toUpperCase());
-  const color = DIARIO_COLORES[indice % DIARIO_COLORES.length];
-  return `<div class="diario-avatar" style="background:linear-gradient(135deg,${color}55,${color}22);color:${color}">${inicial}</div>`;
+function mostrarDiarioSinEscribir() {
+  detenerMensajesDiario();
+  diarioContenido().innerHTML = htmlVacioHistoria("El diario todavía está en blanco", "La IA lee la conversación y escribe lo que cada personaje piensa de ti: qué opina, qué siente y qué le gustaría saber.");
+  pieHistoria("diario", `Responde ${escapeHtml(usaCR() ? CR_MODELOS[modeloCR()] : etiquetaModelo(getSummaryModel()))}.`, botonEscribirDiario("Escribir el diario"));
+}
+function fotoDiario(personaje, indice) {
+  const nombre = String(personaje.nombre || "").toLowerCase().trim(), principal = String(currentCharacter?.nombre || "").toLowerCase().trim();
+  const url = nombre && principal && (nombre.includes(principal) || principal.includes(nombre)) ? sanitizeImageUrl(currentCharacter?.avatar_url) : "";
+  return `<figure style="--c:${DIARIO_COLORES[indice % DIARIO_COLORES.length]}">${url ? `<img src="${escapeHtml(url)}" alt="">` : escapeHtml((personaje.nombre || "?").charAt(0).toUpperCase())}</figure>`;
 }
 function fechaDiario(valor) {
   const fecha = valor ? new Date(valor) : /* @__PURE__ */ new Date();
@@ -528,39 +512,22 @@ function fechaDiario(valor) {
 }
 function etiquetaRondaDiario(personaje, diario) {
   if (!(diario.ronda > 1) || personaje.ronda !== diario.ronda) return "";
-  return personaje.desde_ronda === diario.ronda ? '<span class="diario-badge nuevo">Nuevo</span>' : '<span class="diario-badge actualizado">Actualizado</span>';
+  return personaje.desde_ronda === diario.ronda ? "Nuevo en el diario" : "Cambió la última vez";
 }
-function renderizarDiario(diario, fechaTexto) {
+function renderizarDiario(diario) {
   detenerMensajesDiario();
   const contenedor = diarioContenido();
   if (!contenedor || !diario) return;
-  const usuario = escapeHtml(nombreMostradoUsuario());
   const puedeQuitar = diario.personajes.length > 1;
-  const tarjetas = diario.personajes.map((personaje, indice) => {
-    const seccion = (icono, titulo, valor, clase) => valor ? `<section class="diario-seccion ${clase}"><div class="diario-seccion-titulo"><span aria-hidden="true">${icono}</span> ${titulo}</div><div class="diario-seccion-cuerpo">${prosaHtml(textoDiario(valor))}</div></section>` : "";
-    const fechaNovedad = personaje.actualizado_en ? ` · ${escapeHtml(fechaDiario(personaje.actualizado_en))}` : "";
-    return `<article class="diario-card${personaje.ronda === diario.ronda && diario.ronda > 1 ? " diario-card-reciente" : ""}" style="animation-delay:${Math.min(indice, 8) * 60}ms">
-      <div class="diario-card-head">
-        ${avatarDiario(personaje, indice)}
-        <div class="diario-card-titulos"><div class="diario-nombre">${escapeHtml(personaje.nombre)}${etiquetaRondaDiario(personaje, diario)}</div>${personaje.rol ? `<div class="diario-rol">${escapeHtml(textoDiario(personaje.rol))}</div>` : ""}</div>
-        ${puedeQuitar ? `<button type="button" class="diario-quitar" data-diario-accion="quitar" data-indice="${indice}" title="Quitar del diario" aria-label="Quitar a ${escapeHtml(personaje.nombre)} del diario">✕</button>` : ""}
-      </div>
-      ${personaje.novedad ? `<section class="diario-seccion novedad"><div class="diario-seccion-titulo"><span aria-hidden="true">✍️</span> Lo último que escribió${fechaNovedad}</div><div class="diario-seccion-cuerpo">${prosaHtml(textoDiario(personaje.novedad))}</div></section>` : ""}
-      ${seccion("💭", `Lo que opina de ${usuario}`, personaje.opina, "opina")}
-      ${seccion("❓", `Lo que le gustaría saber de ${usuario}`, personaje.gustaria_saber, "saber")}
-      ${seccion("💗", "Lo que siente", personaje.siente, "siente")}
-      ${seccion("🫧", `Cómo se siente con ${usuario}`, personaje.como_se_siente, "con-usuario")}
-    </article>`;
+  contenedor.innerHTML = diario.personajes.map((personaje, indice) => {
+    const texto = (v) => escapeHtml(textoDiario(v)), cita = personaje.novedad || personaje.opina, marca = etiquetaRondaDiario(personaje, diario);
+    const filas = [["Opina de ti", personaje.novedad ? personaje.opina : ""], ["Se siente", personaje.siente], ["Contigo", personaje.como_se_siente], ["Quiere saber", personaje.gustaria_saber]].filter(([, v]) => v);
+    return `<article class="hi-di">${fotoDiario(personaje, indice)}<div><h3>${escapeHtml(personaje.nombre)}${marca ? `<small>${marca}</small>` : ""}</h3>${personaje.rol ? `<p class="hi-di-rol">${texto(personaje.rol)}</p>` : ""}${cita ? `<blockquote>${texto(cita)}</blockquote>` : ""}<dl>${filas.map(([t, v]) => `<div><dt>${t}</dt><dd>${texto(v)}</dd></div>`).join("")}</dl>${puedeQuitar ? `<button type="button" class="s6-enlace" data-diario-accion="quitar" data-indice="${indice}" aria-label="Quitar a ${escapeHtml(personaje.nombre)} del diario">Quitar</button>` : ""}</div></article>`;
   }).join("");
-  contenedor.innerHTML = `
-    <p class="diario-meta">${diario.personajes.length} personaje${diario.personajes.length !== 1 ? "s" : ""} escribieron sobre ${usuario} · ${diario.ronda > 1 ? "actualizado" : "escrito"} ${escapeHtml(fechaTexto || fechaDiario(diario.actualizado_en || diario.generado_en))}${diarioEnNube ? "" : ' · <span style="color:#fcd34d">guardado solo en este dispositivo</span>'}</p>
-    <div class="diario-grid">${tarjetas}</div>
-    <footer class="herr-barra diario-acciones">
-      <button type="button" class="btn btn-ghost btn-danger" data-diario-accion="borrar" title="Borrar" aria-label="Borrar">🗑️<span class="herr-btn-txt"> Borrar</span></button>
-      <button type="button" class="btn btn-ghost" data-diario-accion="descargar" title="Descargar" aria-label="Descargar">⬇️<span class="herr-btn-txt"> Descargar</span></button>
-      <button type="button" class="btn btn-ghost" data-diario-accion="copiar" title="Copiar" aria-label="Copiar">📋<span class="herr-btn-txt"> Copiar</span></button>
-      <button type="button" class="btn btn-primary" data-diario-accion="generar">🔄 Actualizar${usaCR() ? ` · ${CR_COSTOS.diario} CR` : ""}</button>
-    </footer>`;
+  const nuevos = mensajesNuevosDiario(diario, mensajesDeHistoria())?.length || 0;
+  const info = nuevos ? `${nuevos === 1 ? "Hay 1 mensaje nuevo" : `Hay ${nuevos} mensajes nuevos`} desde que lo escribieron.` : `Escrito el ${escapeHtml(fechaDiario(diario.actualizado_en || diario.generado_en))}.`;
+  pieHistoria("diario", `${info}${diarioEnNube ? "" : " Guardado solo en este dispositivo."}`, `${botonIconoHistoria("copiar", "Copiar", 'data-diario-accion="copiar"')}${botonIconoHistoria("descargar", "Descargar", 'data-diario-accion="descargar"')}${botonIconoHistoria("borrar", "Borrar", 'data-diario-accion="borrar"')}${botonEscribirDiario("Actualizar")}`);
+  pintarIndiceHistoria();
 }
 function diarioATextoPlano(diario) {
   const usuario = nombreMostradoUsuario();
@@ -586,7 +553,7 @@ async function generarDiarioPersonajes() {
     showToast("⚠️ Selecciona un chat primero", "error");
     return;
   }
-  if (!exigirIA(mostrarDiarioError)) return;
+  if (!exigirIA((m) => showToast(m, "error"))) return;
   const existente = diarioCache.chatId === chatId ? diarioCache.diario : obtenerDiarioActual();
   if (existente) return actualizarDiarioPersonajes(existente);
   diarioGenerando = chatId;
@@ -651,20 +618,21 @@ ${cabecera}`,
     });
     const sincronizado = await guardarDiario(chatId, diario);
     if (currentChatId !== chatId) {
-      showToast("📖 Listo el diario del otro chat", "success");
+      showToast("Listo el diario del otro chat", "success");
       return;
     }
     renderizarDiario(diario);
-    if (omitidosDiario > 0) showToast(`📖 Diario escrito (no se pudieron leer ${omitidosDiario} fragmento${omitidosDiario !== 1 ? "s" : ""} por los filtros)`, "success");
-    else if (parcial) showToast("📖 Diario escrito (puede haber quedado algo corto por los filtros)", "success");
-    else if (sincronizado) showToast("📖 Diario de Personajes actualizado", "success");
-    else showToast("📖 Diario guardado solo en este dispositivo", "success");
+    if (omitidosDiario > 0) showToast(`Diario escrito (no se pudieron leer ${omitidosDiario} fragmento${omitidosDiario !== 1 ? "s" : ""} por los filtros)`, "success");
+    else if (parcial) showToast("Diario escrito (puede haber quedado algo corto por los filtros)", "success");
+    else if (sincronizado) showToast("Diario de Personajes actualizado", "success");
+    else showToast("Diario guardado solo en este dispositivo", "success");
   } catch (err) {
     console.error("Error generando el Diario de Personajes:", err);
     if (currentChatId !== chatId) showToast("❌ No se pudo escribir el diario del otro chat", "error");
     else mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   } finally {
     diarioGenerando = null;
+    pintarIndiceHistoria();
   }
 }
 function parsearCambiosDiario(texto) {
@@ -673,7 +641,7 @@ function parsearCambiosDiario(texto) {
   if (cambios) return cambios;
   const heuristica = parsearDiarioEnTexto(texto);
   if (heuristica.length) return heuristica;
-  throw new Error("La IA no devolvió los cambios del diario en un formato legible. Pulsa “🔄 Reintentar” para intentarlo de nuevo.");
+  throw new Error("La IA no devolvió los cambios del diario en un formato legible. Pulsa “Reintentar” para intentarlo de nuevo.");
 }
 async function actualizarDiarioPersonajes(actual) {
   if (diarioGenerando) return;
@@ -688,7 +656,7 @@ async function actualizarDiarioPersonajes(actual) {
     if (sinMarca) nuevos = limitarMensajesPorLongitud(utiles, DIARIO_MAX_LECTURA_SIN_MARCA, true);
     if (!nuevos.some((m) => m.rol === "user")) {
       renderizarDiario(actual);
-      showToast(`📖 No hay mensajes nuevos desde la última actualización${usaCR() ? " (no se gastaron CR)" : ""}`);
+      showToast(`No hay mensajes nuevos desde la última actualización${usaCR() ? " (no se gastaron CR)" : ""}`);
       return;
     }
     mostrarDiarioCargando(true);
@@ -742,7 +710,7 @@ ${cabecera}`,
     diario.leido_hasta = marcaLecturaDiario(utiles);
     if (currentChatId !== chatId) {
       await guardarDiario(chatId, diario);
-      showToast("📖 Listo el diario del otro chat", "success");
+      showToast("Listo el diario del otro chat", "success");
       return;
     }
     const sincronizado = await guardarDiario(chatId, diario);
@@ -751,7 +719,7 @@ ${cabecera}`,
     const partes = [];
     if (actualizados) partes.push(`${actualizados} actualizado${actualizados !== 1 ? "s" : ""}`);
     if (agregados) partes.push(`${agregados} nuevo${agregados !== 1 ? "s" : ""}`);
-    let aviso = partes.length ? `📖 Diario actualizado: ${partes.join(" y ")}` : "📖 Nada nuevo que anotar: nadie vivió algo importante en los mensajes nuevos";
+    let aviso = partes.length ? `Diario actualizado: ${partes.join(" y ")}` : "Nada nuevo que anotar: nadie vivió algo importante en los mensajes nuevos";
     if (sinCupo) aviso += ` · no cupieron ${sinCupo} personaje${sinCupo !== 1 ? "s" : ""} más (máximo ${DIARIO_MAX_PERSONAJES})`;
     if (omitidos > 0) aviso += ` · ${omitidos} fragmento${omitidos !== 1 ? "s" : ""} no se pudieron leer por los filtros`;
     if (!sincronizado) aviso += " · guardado solo en este dispositivo";
@@ -762,6 +730,7 @@ ${cabecera}`,
     else mostrarDiarioError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido", true);
   } finally {
     diarioGenerando = null;
+    pintarIndiceHistoria();
   }
 }
 async function quitarPersonajeDiario(indice) {
@@ -777,50 +746,22 @@ async function quitarPersonajeDiario(indice) {
 async function abrirDiario() {
   const chatId = currentChatId;
   if (!chatId) {
-    showToast("⚠️ Selecciona un chat primero", "error");
+    showToast("Selecciona un chat primero", "error");
     return;
   }
-  detenerMensajesDiario();
+  document.getElementById("hi-diario-ayuda").textContent = "Lo que piensan de ti y no te dicen.";
+  mostrarSeccionHistoria("diario");
+  if (diarioGenerando === chatId) return;
   const guardado = obtenerDiarioActual();
-  if (guardado) {
-    openModal("diario-modal");
-    const contenedor = diarioContenido();
-    if (contenedor) contenedor.innerHTML = '<div class="recap-loading"><div class="recap-spinner"><div class="recap-spinner-core"></div></div><div class="recap-loading-text">Abriendo el diario…</div></div>';
-    const enNube2 = await cargarDiario(chatId);
-    if (currentChatId !== chatId) return;
-    renderizarDiario(enNube2 || guardado);
-    return;
+  if (guardado) renderizarDiario(guardado);
+  else {
+    diarioContenido().innerHTML = htmlVacioHistoria("Abriendo el diario…", "");
+    pieHistoria("diario", "");
   }
-  openModal("diario-modal");
-  mostrarDiarioCargando();
   const enNube = await cargarDiario(chatId);
-  if (currentChatId !== chatId) return;
-  if (enNube) {
-    renderizarDiario(enNube);
-    return;
-  }
-  if (usaCR()) {
-    mostrarDiarioConfirmCR();
-    return;
-  }
-  await generarDiarioPersonajes();
-}
-function mostrarDiarioConfirmCR() {
-  detenerMensajesDiario();
-  const contenedor = diarioContenido();
-  if (!contenedor) return;
-  contenedor.innerHTML = `
-    <div class="recap-confirm" style="padding:1.8rem 1rem;">
-      <div class="recap-icon-wrapper" style="margin-bottom:1rem;">
-        <svg viewBox="0 0 24 24" style="stroke:url(#recapGradient);width:42px;height:42px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      </div>
-      <div class="recap-title" style="font-size:1.25rem;">El diario de los personajes</div>
-      <div class="recap-subtitle" style="font-size:.88rem;">Leeré la conversación y escribiré lo que cada personaje piensa de ti. Usa <strong>${CR_COSTOS.diario} Créditos de Rol</strong> (${escapeHtml(CR_MODELOS[modeloCR()])}).</div>
-      <div class="diario-acciones" style="justify-content:center;">
-        <button type="button" class="btn btn-ghost" data-diario-accion="cerrar">Cerrar</button>
-        <button type="button" class="btn btn-primary" data-diario-accion="generar">✍️ Escribir diario · ${CR_COSTOS.diario} CR</button>
-      </div>
-    </div>`;
+  if (currentChatId !== chatId || diarioGenerando === chatId) return;
+  if (enNube) renderizarDiario(enNube);
+  else mostrarDiarioSinEscribir();
 }
 async function copiarDiario() {
   const diario = obtenerDiarioActual();
@@ -874,25 +815,15 @@ async function borrarDiarioActual() {
     diarioEnNube = false;
     console.warn("📖 No se pudo borrar el diario en la nube:", err.message);
   }
-  const contenedor = diarioContenido();
-  if (contenedor) contenedor.innerHTML = `
-    <div class="recap-confirm" style="padding:1.8rem 1rem;">
-      <div class="recap-icon-wrapper" style="margin-bottom:1rem;"><svg viewBox="0 0 24 24" style="stroke:url(#recapGradient);width:42px;height:42px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
-      <div class="recap-title" style="font-size:1.25rem;">Diario borrado</div>
-      <div class="recap-subtitle" style="font-size:.88rem;">Puedes volver a escribirlo cuando quieras.</div>
-      <div class="diario-acciones" style="justify-content:center;">
-        <button type="button" class="btn btn-ghost" data-diario-accion="cerrar">Cerrar</button>
-        <button type="button" class="btn btn-primary" data-diario-accion="generar">✍️ Escribir de nuevo</button>
-      </div>
-    </div>`;
-  showToast("🗑️ Diario borrado");
+  if (currentChatId === chatId) mostrarDiarioSinEscribir();
+  showToast("Diario borrado");
 }
 document.getElementById("chat-diario-btn")?.addEventListener("click", abrirDiario);
 document.getElementById("chat-diario-btn")?.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   abrirDiario();
 });
-document.getElementById("diario-modal")?.addEventListener("click", (e) => {
+document.querySelector('#historia-modal .hi-pag[data-hi="diario"]').addEventListener("click", (e) => {
   const boton = e.target.closest("[data-diario-accion]");
   if (!boton) return;
   const accion = boton.dataset.diarioAccion;
@@ -905,8 +836,4 @@ document.getElementById("diario-modal")?.addEventListener("click", (e) => {
     const diario = obtenerDiarioActual();
     if (diario) renderizarDiario(diario);
   }
-  else if (accion === "cerrar") closeModal("diario-modal");
-});
-document.getElementById("diario-modal")?.addEventListener("click", (e) => {
-  if (e.target === document.getElementById("diario-modal")) closeModal("diario-modal");
 });

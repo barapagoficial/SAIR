@@ -69,11 +69,6 @@ function prepararAccionCR(accion) {
 function etiquetaMotorChat() {
   return usaCR() ? CR_MODELOS[modeloCR()] : etiquetaModelo(getGeminiModel());
 }
-function etiquetaMotorHerramientas(accion) {
-  if (!usaCR()) return etiquetaModelo(getSummaryModel());
-  const c = CR_COSTOS[accion];
-  return `${CR_MODELOS[modeloCR()]}${c ? ` · ${c} CR` : ""}`;
-}
 function formatoCOP(n) {
   return "$" + Number(n || 0).toLocaleString("es-CO");
 }
@@ -385,7 +380,7 @@ function pintarMotorCR() {
   document.getElementById("cr-opcion-pro-saldo").textContent = creditos(crSaldo.pro || 0);
   document.getElementById("ro-alcanza").innerHTML = `Responde <b>${CR_MODELOS[m]}</b>, sin configurar nada.${!crSaldo.cargado ? "" : n > 0 ? ` Te alcanza para ${n === 1 ? "<b>1 mensaje</b>" : `unos <b>${numero(n)} mensajes</b>`}.` : " Todavía no tienes créditos."}`;
   document.getElementById("cr-opcion-flash-detalle").textContent = n > 0 && vence ? `${varios ? "Los próximos vencen" : "Vencen"} el ${fechaCortaCR(vence)}.` : "";
-  document.getElementById("ro-gasto").innerHTML = [["Mensaje o regenerar", CR_COSTOS.mensaje], ["Recap", CR_COSTOS.recap], ["Crear personaje con IA", CR_COSTOS.generar_personaje], ["Diario", CR_COSTOS.diario], ["Turno en grupo", `desde ${CR_COSTOS.grupo_personaje}`], ["Historiador", CR_COSTOS.historiador]].map(([que, cr]) => `<div><dt>${que}</dt><dd>${cr} CR</dd></div>`).join("");
+  document.getElementById("ro-gasto").innerHTML = [["Mensaje o regenerar", CR_COSTOS.mensaje], ["Resumen de la historia", CR_COSTOS.recap], ["Crear personaje con IA", CR_COSTOS.generar_personaje], ["Diario", CR_COSTOS.diario], ["Turno en grupo", `desde ${CR_COSTOS.grupo_personaje}`], ["Capítulo de novela", CR_COSTOS.historiador]].map(([que, cr]) => `<div><dt>${que}</dt><dd>${cr} CR</dd></div>`).join("");
   document.getElementById("cr-ir-tienda").textContent = n > 0 ? "Comprar más" : "Ver la tienda";
   document.getElementById("cr-opcion-pro").hidden = !hayPro;
   document.getElementById("cr-pro-pronto").hidden = hayPro;
@@ -426,27 +421,21 @@ document.getElementById("cr-saldo-chip")?.addEventListener("click", () => {
   if (typeof prepararModalRol === "function") prepararModalRol();
   openModal("role-modal");
 });
-const CR_ICONO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>';
-const CR_PAQUETE_INFO = {
-  flash_mini: { lema: "Para probar sin compromiso", ico: "🌱" },
-  flash_pequeno: { lema: "Para rolear tranquilo", ico: "✨" },
-  flash_grande: { lema: "El favorito para rolear todos los días", ico: "🔥", destacado: true },
-  pro_pequeno: { lema: "Respuestas más profundas y elaboradas", ico: "💎" }
-};
+const CR_PAQUETE_DESTACADO = "flash_grande";
 let crTienda = { paquetes: [], drops: [], cupos: {}, apartados: {}, compras: [], consumos: [], cargando: false, turno: 0 };
 const CR_ACCIONES = {
-  mensaje: { uno: "mensaje", varios: "mensajes", ico: "💬" },
-  regenerar: { uno: "respuesta regenerada", varios: "respuestas regeneradas", ico: "🔄" },
-  editar: { uno: "mensaje editado", varios: "mensajes editados", ico: "✏️" },
-  continuar: { uno: "respuesta continuada", varios: "respuestas continuadas", ico: "➡️" },
-  historiador: { uno: "capítulo del Historiador", varios: "capítulos del Historiador", ico: "📜" },
-  historiador_sigue: { uno: "continuación de capítulo", varios: "continuaciones de capítulo", ico: "📜" },
-  recap: { uno: "recapitulación", varios: "recapitulaciones", ico: "🎬" },
-  diario: { uno: "diario de personajes", varios: "diarios de personajes", ico: "📖" },
-  generar_personaje: { uno: "personaje creado con IA", varios: "personajes creados con IA", ico: "✨" },
-  resumen: { uno: "resumen de memoria", varios: "resúmenes de memoria", ico: "🧠" },
-  grupo_director: { uno: "turno de grupo", varios: "turnos de grupo", ico: "🎭" },
-  grupo_personaje: { uno: "respuesta en grupo", varios: "respuestas en grupo", ico: "👥" }
+  mensaje: { uno: "mensaje", varios: "mensajes" },
+  regenerar: { uno: "respuesta regenerada", varios: "respuestas regeneradas" },
+  editar: { uno: "mensaje editado", varios: "mensajes editados" },
+  continuar: { uno: "respuesta continuada", varios: "respuestas continuadas" },
+  historiador: { uno: "capítulo de novela", varios: "capítulos de novela" },
+  historiador_sigue: { uno: "continuación de capítulo", varios: "continuaciones de capítulo" },
+  recap: { uno: "resumen de la historia", varios: "resúmenes de la historia" },
+  diario: { uno: "diario de personajes", varios: "diarios de personajes" },
+  generar_personaje: { uno: "personaje creado con IA", varios: "personajes creados con IA" },
+  resumen: { uno: "guardado de memoria", varios: "guardados de memoria" },
+  grupo_director: { uno: "turno de grupo", varios: "turnos de grupo" },
+  grupo_personaje: { uno: "respuesta en grupo", varios: "respuestas en grupo" }
 };
 function diaRelativoCR(fecha) {
   const d = new Date(fecha), hoy = /* @__PURE__ */ new Date();
@@ -472,12 +461,11 @@ function htmlMovimientosCR(consumos) {
     if (!devuelto) g.total += Number(c.creditos) || 0;
   }
   const filaHtml = (f) => {
-    const a = CR_ACCIONES[f.accion] || { uno: f.accion, varios: f.accion, ico: "•" };
-    const nombre = `${f.n} ${f.n === 1 ? a.uno : a.varios}`;
-    const valor = f.estado === "devuelto" ? '<span class="cr-mov-valor devuelto">Devuelto</span>' : f.estado === "reservado" ? '<span class="cr-mov-valor">En curso</span>' : f.cr === 0 ? '<span class="cr-mov-valor gratis">Gratis</span>' : `<span class="cr-mov-valor">−${f.cr.toLocaleString("es")} CR</span>`;
-    return `<li><span class="cr-mov-ico" aria-hidden="true">${a.ico}</span><span class="cr-mov-nombre">${escapeHtml(nombre)}</span>${valor}</li>`;
+    const a = CR_ACCIONES[f.accion] || { uno: f.accion, varios: f.accion };
+    const valor = f.estado === "devuelto" ? "Devuelto" : f.estado === "reservado" ? "En curso" : f.cr === 0 ? "Gratis" : `${f.cr.toLocaleString("es")} CR`;
+    return `<li><span>${escapeHtml(`${f.n} ${f.n === 1 ? a.uno : a.varios}`)}</span><em>${valor}</em></li>`;
   };
-  return `<section class="cr-seccion"><details class="cr-movimientos"><summary><h3 class="cr-seccion-titulo">En qué se fueron tus créditos</h3><span class="cr-mov-resumen">Últimos 30 días</span></summary>${dias.map((g) => `<div class="cr-mov-dia"><div class="cr-mov-dia-cab"><span>${escapeHtml(g.dia)}</span><strong>${g.total ? `−${g.total.toLocaleString("es")} CR` : "0 CR"}</strong></div><ul>${[...g.filas.values()].map(filaHtml).join("")}</ul></div>`).join("")}</details></section>`;
+  return dias.map((g) => `<div class="tc-dia"><h3>${escapeHtml(g.dia)}<span>${g.total.toLocaleString("es")} CR</span></h3><ul class="tc-filas">${[...g.filas.values()].map(filaHtml).join("")}</ul></div>`).join("");
 }
 async function cargarTiendaCR() {
   const ahora = (/* @__PURE__ */ new Date()).toISOString();
@@ -508,7 +496,7 @@ async function renderTiendaCR() {
   const container = document.getElementById("characters-container");
   if (!container || !currentUser) return;
   const turno = ++crTienda.turno;
-  container.innerHTML = `<div class="cr-tienda"><div class="cr-cargando"><div class="recap-spinner"><div class="recap-spinner-core"></div></div><p>Cargando la tienda…</p></div></div>`;
+  container.innerHTML = `<div class="tc s6 tc-carga" aria-busy="true"><section class="tc-izq"><h1>Cargando la tienda…</h1><div class="tc-lista">${"<span></span>".repeat(3)}</div></section><aside class="tc-rinde"></aside></div>`;
   try {
     const datos = await cargarTiendaCR();
     if (turno !== crTienda.turno || currentView !== "creditos") return;
@@ -517,8 +505,7 @@ async function renderTiendaCR() {
   } catch (err) {
     if (turno !== crTienda.turno) return;
     console.error("Tienda de CR:", err);
-    container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3>No se pudo cargar la tienda</h3><p>${escapeHtml(err.message || "Intenta de nuevo en un momento")}</p><button type="button" class="btn btn-primary" id="cr-reintentar">🔄 Reintentar</button></div>`;
-    document.getElementById("cr-reintentar")?.addEventListener("click", renderTiendaCR);
+    container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><h3>No se pudo cargar la tienda</h3><p>${escapeHtml(err.message || "Intenta de nuevo en un momento")}</p><button type="button" class="btn btn-primary" id="cr-reintentar">Reintentar</button></div>`;
   }
 }
 function estadoPaqueteCR(p) {
@@ -536,126 +523,127 @@ function estadoPaqueteCR(p) {
   if (proximo) return { tipo: "proximo", drop: proximo };
   return { tipo: "sin_drop" };
 }
-function htmlPaqueteCR(p) {
-  const info = CR_PAQUETE_INFO[p.id] || { lema: "", ico: "💜" };
-  const est = estadoPaqueteCR(p);
-  const bono = est.drop && est.drop.bono_pct > 0 ? Math.floor(p.creditos * est.drop.bono_pct / 100) : 0;
-  const costoMensaje = Math.round(p.precio_cop / p.creditos);
-  let estado = "", boton = "";
+function elegidoTiendaCR() {
+  const { paquetes } = crTienda;
+  if (paquetes.some((p) => p.id === crTienda.elegido)) return paquetes.find((p) => p.id === crTienda.elegido);
+  const estados = paquetes.map((p) => [p, estadoPaqueteCR(p)]);
+  const mia = estados.find(([, e]) => e.tipo === "mia");
+  if (mia) return mia[0];
+  const abiertos = estados.filter(([, e]) => e.tipo === "abierto" && !yaTieneCupoCR(e)).map(([p]) => p);
+  return abiertos[Math.min(1, abiertos.length - 1)] || paquetes[0] || null;
+}
+function yaTieneCupoCR(est) {
+  return !!est.drop && crTienda.compras.some((c) => c.drop_id === est.drop.id && c.estado === "aprobada");
+}
+function bonoPaqueteCR(p, est) {
+  return est.drop && est.drop.bono_pct > 0 ? Math.floor(p.creditos * est.drop.bono_pct / 100) : 0;
+}
+function cuposCortosCR(est) {
+  if (est.tipo === "mia") return ["Apartado para ti", true];
   if (est.tipo === "abierto") {
-    const total = Number(est.drop.cupos) || 0, sabe = est.quedan !== null;
-    const pct = sabe && total ? Math.max(6, Math.round(est.quedan / total * 100)) : 100;
-    const cupos = sabe ? `quedan <strong>${est.quedan}</strong> de ${total} cupos` : `${total} cupos (no se pudo cargar cuántos quedan)`;
-    estado = `<div class="cr-drop-estado abierto"><span class="cr-pulso" aria-hidden="true"></span><strong>Drop abierto</strong> · ${cupos}${est.drop.cierra_en ? ` · cierra en ${escapeHtml(faltaCR(est.drop.cierra_en))}` : ""}</div>${sabe ? `<div class="cr-cupos-barra" aria-hidden="true"><span style="width:${pct}%"></span></div>` : ""}`;
-    const yaTiene = crTienda.compras.some((c) => c.drop_id === est.drop.id && c.estado === "aprobada");
-    boton = yaTiene ? `<button type="button" class="btn btn-ghost" disabled>✅ Ya tienes tu cupo en este drop</button>` : `<button type="button" class="btn btn-primary cr-comprar" data-drop="${escapeHtml(est.drop.id)}" data-paquete="${escapeHtml(p.id)}">Comprar · ${formatoCOP(p.precio_cop)}</button>`;
-  } else if (est.tipo === "mia") {
-    estado = `<div class="cr-drop-estado abierto">⏳ <strong>Tienes este cupo apartado</strong> · se libera en ${escapeHtml(faltaCR(est.libera))} si no completas el pago</div>`;
-    boton = `<button type="button" class="btn btn-primary cr-comprar" data-drop="${escapeHtml(est.drop.id)}" data-paquete="${escapeHtml(p.id)}">Continuar mi pago · ${formatoCOP(p.precio_cop)}</button>`;
-  } else if (est.tipo === "apartado") {
-    estado = `<div class="cr-drop-estado proximo">⏳ <strong>Alguien está pagando el último cupo.</strong> Si no completa el pago, se libera en ${escapeHtml(faltaCR(est.libera))}.</div>`;
-    boton = `<button type="button" class="btn btn-ghost cr-recargar">Volver a revisar</button>`;
-  } else if (est.tipo === "agotado") {
-    estado = `<div class="cr-drop-estado agotado">🥀 <strong>Cupos agotados</strong> en este drop. Pronto sale otro.</div>`;
-    boton = `<button type="button" class="btn btn-ghost" disabled>Agotado</button>`;
-  } else if (est.tipo === "proximo") {
-    estado = `<div class="cr-drop-estado proximo">⏳ <strong>Próximo drop:</strong> ${escapeHtml(fechaHoraCR(est.drop.abre_en))} · ${est.drop.cupos} cupos</div>`;
-    boton = `<button type="button" class="btn btn-ghost" disabled>Abre en ${escapeHtml(faltaCR(est.drop.abre_en))}</button>`;
-  } else {
-    estado = `<div class="cr-drop-estado cerrado">Sin drop abierto ahora. Los cupos salen por tandas: te avisamos en Anuncios.</div>`;
-    boton = `<button type="button" class="btn btn-ghost" disabled>Sin cupos ahora</button>`;
+    if (yaTieneCupoCR(est)) return ["Ya tienes tu cupo", false];
+    if (est.quedan === null) return ["Disponible", false];
+    return [est.quedan === 1 ? "Queda 1" : `Quedan ${est.quedan}`, est.quedan <= 2];
   }
-  return `<article class="cr-paquete${info.destacado ? " destacado" : ""}${est.tipo === "abierto" ? " con-drop" : ""}" data-modelo="${escapeHtml(p.modelo)}">
-${info.destacado ? '<span class="cr-paquete-cinta">Más elegido</span>' : ""}
-<header class="cr-paquete-head"><span class="cr-paquete-ico" aria-hidden="true">${info.ico}</span><div><h3>${escapeHtml(p.nombre)}</h3><p>${escapeHtml(info.lema)}</p></div></header>
-<div class="cr-paquete-cifra"><strong>${p.creditos.toLocaleString("es")}</strong><span>CR</span>${bono ? `<em class="cr-bono">+${bono} de regalo</em>` : ""}</div>
-<ul class="cr-paquete-lista">
-<li>≈ ${(p.creditos + bono).toLocaleString("es")} mensajes de rol</li>
-<li>Vigencia de ${p.dias_vigencia} días</li>
-<li>${escapeHtml(CR_MODELOS[p.modelo] || p.modelo)}${p.modelo === "flash" ? " con razonamiento" : ""}</li>
-</ul>
-<div class="cr-paquete-precio">${formatoCOP(p.precio_cop)} <small>COP · ${formatoCOP(costoMensaje)} por mensaje</small></div>
-${estado}
-${boton}
-</article>`;
+  if (est.tipo === "apartado") return ["Alguien está pagando", false];
+  if (est.tipo === "agotado") return ["Agotado", false];
+  if (est.tipo === "proximo") return [`Abre en ${faltaCR(est.drop.abre_en)}`, false];
+  return ["Sin cupos ahora", false];
 }
-function htmlProProximamenteCR() {
-  return `<article class="cr-paquete proximamente" data-modelo="pro">
-<header class="cr-paquete-head"><span class="cr-paquete-ico" aria-hidden="true">💎</span><div><h3>Pro</h3><p>${escapeHtml(CR_PAQUETE_INFO.pro_pequeno.lema)}</p></div></header>
-<div class="cr-paquete-cifra"><strong>Pronto</strong></div>
-<ul class="cr-paquete-lista"><li>${CR_MODELOS.pro}</li><li>Llega en un próximo drop</li></ul>
-<button type="button" class="btn btn-ghost" disabled>Próximamente</button>
-</article>`;
+function htmlPaqueteCR(p, elegido) {
+  const est = estadoPaqueteCR(p), bono = bonoPaqueteCR(p, est), [cupos, aviso] = cuposCortosCR(est), numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
+  const extra = bono ? `+${numero(bono)} de regalo` : p.id === CR_PAQUETE_DESTACADO ? "Mejor precio" : "";
+  return `<label class="tc-pq"><input type="radio" name="tc-paquete" value="${escapeHtml(p.id)}"${elegido?.id === p.id ? " checked" : ""}><b>${numero(p.creditos)} CR${extra ? `<small>${extra}</small>` : ""}</b><strong>${formatoCOP(p.precio_cop)}</strong><span>${escapeHtml(p.nombre)}, dura ${p.dias_vigencia} días</span><em${aviso ? ' class="poco"' : ""}>${escapeHtml(cupos)}</em></label>`;
 }
-const CR_ESTADOS_COMPRA = { pendiente: "⏳ Pendiente", sin_completar: "⌛ Sin completar", aprobada: "✅ Aprobada", rechazada: "❌ Rechazada", expirada: "⌛ Sin completar", reversada: "↩️ Reversada" };
+function htmlRindeCR(p) {
+  if (!p) return "";
+  const est = estadoPaqueteCR(p), total = p.creditos + bonoPaqueteCR(p, est), numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
+  const comprar = (texto) => `<button type="button" class="s6-bot cr-comprar" data-drop="${escapeHtml(est.drop.id)}" data-paquete="${escapeHtml(p.id)}">${texto} ${formatoCOP(p.precio_cop)}</button>`;
+  const parado = (texto) => `<button type="button" class="s6-bot" disabled>${texto}</button>`;
+  let boton = "", nota = "";
+  if (est.tipo === "abierto") {
+    if (yaTieneCupoCR(est)) {
+      boton = parado("Ya tienes tu cupo");
+      nota = "Es un cupo por persona en cada drop. Pronto sale otro.";
+    } else {
+      boton = comprar("Comprar por");
+      nota = `Al pagar, tu cupo queda apartado 15 minutos.${est.drop.cierra_en ? ` El drop cierra en ${escapeHtml(faltaCR(est.drop.cierra_en))}.` : ""}`;
+    }
+  } else if (est.tipo === "mia") {
+    boton = comprar("Continuar mi pago de");
+    nota = `Tienes este cupo apartado. Se libera en ${escapeHtml(faltaCR(est.libera))} si no completas el pago.`;
+  } else if (est.tipo === "apartado") {
+    boton = '<button type="button" class="s6-bot cr-recargar">Volver a revisar</button>';
+    nota = `Alguien está pagando el último cupo. Si no completa el pago, se libera en ${escapeHtml(faltaCR(est.libera))}.`;
+  } else if (est.tipo === "agotado") {
+    boton = parado("Cupos agotados");
+    nota = "Pronto sale otro drop.";
+  } else if (est.tipo === "proximo") {
+    boton = parado(`Abre en ${escapeHtml(faltaCR(est.drop.abre_en))}`);
+    nota = `Próximo drop: ${escapeHtml(fechaHoraCR(est.drop.abre_en))}, con ${est.drop.cupos} cupos.`;
+  } else {
+    boton = parado("Sin cupos ahora");
+    nota = "Los cupos salen por tandas. Te avisamos en Novedades.";
+  }
+  const filas = [["mensajes", CR_COSTOS.mensaje], ["diarios o resúmenes", CR_COSTOS.diario], ["capítulos de novela", CR_COSTOS.historiador], ["personajes creados con IA", CR_COSTOS.generar_personaje]];
+  return `<h2>Con ${numero(total)} CR puedes hacer</h2><ul>${filas.map(([que, costo], i) => `<li${i ? ' class="o"' : ""}><b>${i ? "o " : ""}${numero(Math.floor(total / costo))}</b><span>${que}</span></li>`).join("")}</ul>${boton}<p>${nota}</p><p>Responde ${escapeHtml(CR_MODELOS[p.modelo] || p.modelo)}. Cada mensaje te sale a ${formatoCOP(Math.round(p.precio_cop / total))}. Pagas en Wompi (Bancolombia) con tarjeta, PSE, Nequi y más: SAIR nunca ve los datos de tu tarjeta. <button type="button" class="s6-enlace cr-ver-terminos">Términos de compra</button></p>`;
+}
+const CR_ESTADOS_COMPRA = { pendiente: "Pendiente", sin_completar: "Sin completar", aprobada: "Aprobada", rechazada: "Rechazada", expirada: "Sin completar", reversada: "Reversada" };
 function estadoCompraCR(c) {
   if (c.estado === "pendiente" && c.reservado_hasta && new Date(c.reservado_hasta).getTime() + 30 * 6e4 < Date.now()) return "sin_completar";
   return c.estado;
 }
-function pintarTiendaCR() {
-  const container = document.getElementById("characters-container");
-  if (!container) return;
-  const { paquetes, compras, consumos = [] } = crTienda;
-  const m = usaCR() ? modeloCR() : "flash";
-  const saldo = crSaldo[m] || 0;
+function htmlSaldoTiendaCR() {
+  const m = usaCR() ? modeloCR() : crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash", saldo = crSaldo[m] || 0, numero = (n) => n.toLocaleString("es", { useGrouping: "always" });
+  if (saldo <= 0) return '<h1>Rolea sin configurar nada</h1><p class="tc-vence">Con Créditos de Rol tus personajes responden al instante, sin API Key. El modo gratis con tu clave de Gemini sigue ahí cuando quieras.</p>';
   const porFecha = /* @__PURE__ */ new Map();
   for (const l of crLotes.filter((x) => x.modelo === m)) {
-    const f = fechaCortaCR(l.vence_en), g = porFecha.get(f) || { n: 0, iso: l.vence_en };
+    const f = new Date(l.vence_en).toLocaleDateString("es", { day: "numeric", month: "long" }), g = porFecha.get(f) || { n: 0, iso: l.vence_en };
     g.n += Number(l.creditos_restantes) || 0;
     porFecha.set(f, g);
   }
-  const lotesHtml = porFecha.size ? `<ul class="cr-lotes">${[...porFecha].map(([f, g]) => {
-    const pronto = diasParaVencerCR(g.iso) <= 7;
-    return `<li${pronto ? ' class="pronto"' : ""}><strong>${g.n.toLocaleString("es")} CR</strong> vencen el ${escapeHtml(f)}${pronto ? ` <span class="cr-lote-pronto">⏳ ${textoVenceCR(g.iso)}</span>` : ""}</li>`;
-  }).join("")}</ul>` : '<p class="cr-saldo-vacio">Aún no tienes créditos. Cuando abra un drop, compra un paquete y empieza a rolear sin configurar nada.</p>';
-  const motorBtn = usaCR() ? `<span class="cr-motor-activo">${CR_ICONO}Estás usando tus Créditos de Rol</span>` : `<button type="button" class="btn btn-primary btn-small" id="cr-activar">${CR_ICONO}Usar mis Créditos de Rol</button>`;
-  const hayPro = paquetes.some((p) => p.modelo === "pro");
-  const comprasHtml = compras.length ? `<section class="cr-seccion"><h3 class="cr-seccion-titulo">Tus compras</h3><ul class="cr-compras">${compras.map((c) => {
-    const p = paquetes.find((x) => x.id === c.paquete_id);
-    return `<li><span class="cr-compra-nombre">${escapeHtml(p?.nombre || c.paquete_id)} · ${Number(c.creditos).toLocaleString("es")} CR</span><span class="cr-compra-fecha">${escapeHtml(fechaCortaCR(c.creado_en))} · ${formatoCOP(c.monto_cop)}</span><span class="cr-compra-estado ${escapeHtml(estadoCompraCR(c))}">${CR_ESTADOS_COMPRA[estadoCompraCR(c)] || escapeHtml(c.estado)}</span></li>`;
-  }).join("")}</ul></section>` : "";
-  container.innerHTML = `<div class="cr-tienda">
-<section class="cr-hero">
-<div class="cr-hero-texto">
-<span class="cr-kicker">${CR_ICONO}Créditos de Rol</span>
-<h2>Rolea sin API Key</h2>
-<p>Compra un paquete y tu personaje responde con DeepSeek al instante: sin claves, sin límites por minuto y sin configurar nada. Tu modo gratis con API Key de Gemini sigue ahí cuando quieras.</p>
-</div>
-<div class="cr-saldo-card">
-<span class="cr-saldo-label">Tu saldo · ${escapeHtml(CR_MODELOS[m])}</span>
-<div class="cr-saldo-cifra"><strong>${saldo.toLocaleString("es")}</strong><span>CR</span></div>
-${lotesHtml}
-${motorBtn}
-</div>
-</section>
-<section class="cr-seccion">
-<h3 class="cr-seccion-titulo">Paquetes</h3>
-<div class="cr-paquetes">${paquetes.map(htmlPaqueteCR).join("")}${hayPro ? "" : htmlProProximamenteCR()}</div>
-</section>
-<section class="cr-seccion">
-<h3 class="cr-seccion-titulo">¿Cuánto gasta cada cosa?</h3>
-<div class="cr-costos">
-<div class="cr-costo"><strong>1 CR</strong><span>Cada mensaje, regenerar, editar o continuar una respuesta</span></div>
-<div class="cr-costo"><strong>${CR_COSTOS.historiador} CR</strong><span>Un capítulo del Historiador</span></div>
-<div class="cr-costo"><strong>${CR_COSTOS.recap} CR</strong><span>Recapitulación o diario de los personajes</span></div>
-<div class="cr-costo"><strong>${CR_COSTOS.generar_personaje} CR</strong><span>Crear un personaje con IA</span></div>
-<div class="cr-costo gratis"><strong>Gratis</strong><span>Los resúmenes automáticos de memoria del chat</span></div>
-</div>
-<p class="cr-nota">Si la IA falla y no escribe nada, el crédito se devuelve solo. Al recargar, los créditos que te queden se extienden hasta la fecha del paquete nuevo.</p>
-</section>
-${comprasHtml}
-${htmlMovimientosCR(consumos)}
-<p class="cr-legal">🔒 Pagos seguros con Wompi (Bancolombia): tarjeta, PSE, Nequi y más. SAIR nunca ve los datos de tu tarjeta. Al pagar apartas tu cupo durante 15 minutos. <button type="button" class="cr-compra-terminos cr-ver-terminos">Términos de compra</button></p>
-</div>`;
-  container.querySelectorAll(".cr-recargar").forEach((b) => b.addEventListener("click", renderTiendaCR));
-  container.querySelector(".cr-ver-terminos")?.addEventListener("click", () => abrirPoliticas("terminos"));
-  container.querySelectorAll(".cr-comprar").forEach((b) => b.addEventListener("click", () => abrirCompraCR(b.dataset.drop, b.dataset.paquete)));
-  document.getElementById("cr-activar")?.addEventListener("click", () => {
-    fijarMotorIA("cr", crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash");
-    showToast("⚡ Listo: tus personajes ahora responden con tus Créditos de Rol", "success");
-    pintarTiendaCR();
-  });
+  const fecha = (f, g) => diasParaVencerCR(g.iso) <= 7 ? `<b>${textoVenceCR(g.iso)}</b>, el ${escapeHtml(f)}` : `el ${escapeHtml(f)}`;
+  const grupos = [...porFecha], modelo = m === "pro" ? ` de ${CR_MODELOS.pro}` : "";
+  const vence = grupos.length === 1 ? `Tus ${numero(saldo)} CR${modelo} vencen ${fecha(...grupos[0])}. Si recargas antes, se extienden.` : grupos.length ? `Tienes ${numero(saldo)} CR${modelo}: ${grupos.map(([f, g]) => `${numero(g.n)} vencen ${fecha(f, g)}`).join("; ")}. Si recargas antes, se extienden.` : "";
+  const activar = usaCR() ? "" : '<div class="tc-activar"><p>Ahora chateas con Gemini, así que no se están gastando.</p><button type="button" class="s6-sec" id="cr-activar">Usar mis créditos</button></div>';
+  return `<h1>Te alcanza para ${saldo === 1 ? "1 mensaje" : `unos ${numero(saldo)} mensajes`}</h1><p class="tc-vence">${vence}</p>${activar}`;
 }
+function htmlDetallesTiendaCR() {
+  const { paquetes, compras, consumos = [] } = crTienda, movimientos = htmlMovimientosCR(consumos);
+  const gastos = [["Mensaje, regenerar, editar o continuar", `${CR_COSTOS.mensaje} CR`], ["Turno en un grupo", `${CR_COSTOS.grupo_personaje} CR por cada personaje que responde, y hasta ${CR_COSTOS.grupo_director} más por decidir quién habla`], ["Crear o completar un personaje con IA", `${CR_COSTOS.generar_personaje} CR`], ["Diario o resumen de la historia", `${CR_COSTOS.diario} CR`], ["Capítulo de novela", `${CR_COSTOS.historiador} CR`], ["Memoria automática del chat", "Gratis"]];
+  return `<div class="tc-mas"><details class="s6-det"><summary>En qué se gastan</summary><dl class="tc-gastos">${gastos.map(([que, cuanto]) => `<div><dt>${que}</dt><dd>${cuanto}</dd></div>`).join("")}</dl><p>Si la IA falla y no escribe nada, el crédito vuelve solo.</p></details>${compras.length ? `<details class="s6-det"><summary>Tus compras</summary><ul class="tc-filas">${compras.map((c) => {
+    const p = paquetes.find((x) => x.id === c.paquete_id), estado = estadoCompraCR(c);
+    return `<li><span><b>${escapeHtml(p?.nombre || c.paquete_id)}</b><small>${escapeHtml(fechaCortaCR(c.creado_en))}, ${formatoCOP(c.monto_cop)}</small></span><em class="${escapeHtml(estado)}">${CR_ESTADOS_COMPRA[estado] || escapeHtml(c.estado)}</em></li>`;
+  }).join("")}</ul></details>` : ""}${movimientos ? `<details class="s6-det"><summary>Tus movimientos de 30 días</summary>${movimientos}</details>` : ""}</div>`;
+}
+function pintarRindeCR() {
+  const caja = document.getElementById("tc-rinde");
+  if (caja) caja.innerHTML = htmlRindeCR(elegidoTiendaCR());
+}
+function pintarTiendaCR() {
+  const container = document.getElementById("characters-container");
+  if (!container) return;
+  const { paquetes } = crTienda, elegido = elegidoTiendaCR();
+  container.innerHTML = `<div class="tc s6"><section class="tc-izq">${htmlSaldoTiendaCR()}<div class="tc-lista" role="radiogroup" aria-label="Paquetes de créditos">${paquetes.map((p) => htmlPaqueteCR(p, elegido)).join("")}</div>${paquetes.some((p) => p.modelo === "pro") ? "" : `<p class="tc-pro">El modelo Pro llega en un próximo drop.</p>`}</section><aside class="tc-rinde" id="tc-rinde" aria-live="polite">${htmlRindeCR(elegido)}</aside>${htmlDetallesTiendaCR()}</div>`;
+}
+document.getElementById("characters-container")?.addEventListener("change", (e) => {
+  if (e.target.name !== "tc-paquete") return;
+  crTienda.elegido = e.target.value;
+  pintarRindeCR();
+});
+document.getElementById("characters-container")?.addEventListener("click", (e) => {
+  if (currentView !== "creditos") return;
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.matches(".cr-comprar")) abrirCompraCR(b.dataset.drop, b.dataset.paquete);
+  else if (b.matches(".cr-recargar, #cr-reintentar")) renderTiendaCR();
+  else if (b.matches(".cr-ver-terminos")) abrirPoliticas("terminos");
+  else if (b.id === "cr-activar") {
+    fijarMotorIA("cr", crSaldo.flash <= 0 && crSaldo.pro > 0 ? "pro" : "flash");
+    showToast("Listo: tus personajes ahora responden con tus Créditos de Rol", "success");
+    pintarTiendaCR();
+  }
+});
 let crCompraActual = null;
 function abrirCompraCR(dropId, paqueteId) {
   const p = crTienda.paquetes.find((x) => x.id === paqueteId);

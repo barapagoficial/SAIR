@@ -87,7 +87,7 @@ document.querySelectorAll(".politicas-tab").forEach((t) => t.addEventListener("c
 function abrirPoliticas(cual = "privacidad") {
   mostrarPestanaPoliticas(cual);
   const modal = document.getElementById("politicas-modal");
-  modal.querySelector(".politicas-modal").classList.toggle("solo-lectura", !currentUser);
+  modal.querySelector(".politicas-modal").classList.toggle("solo-lectura", !currentUser || localStorage.getItem(POLITICAS_ACEPTADAS_KEY) === POLITICAS_VERSION);
   modal._preventClose = false;
   modal.classList.add("visible");
   modal.addEventListener("click", function handler(e) {
@@ -138,14 +138,6 @@ function iniciarCargaHerramienta(contenedor, msPorPaso = 6e3) {
     });
   }, 500);
 }
-function htmlBarraHerramienta(botones) {
-  return `<footer class="herr-barra">${botones}</footer>`;
-}
-[["recap-content", ".recap-resultado"], ["historiador-content", ".historiador-res"], ["diario-content", ".diario-grid"]].forEach(([id, sel]) => {
-  const cont = document.getElementById(id), modal = cont && cont.closest(".modal");
-  if (!cont || !modal) return;
-  new MutationObserver(() => modal.classList.toggle("con-resultado", !!cont.querySelector(sel))).observe(cont, { childList: true });
-});
 function descargarTexto(nombre, texto) {
   try {
     const url = URL.createObjectURL(new Blob([texto], { type: "text/plain;charset=utf-8" }));
@@ -163,130 +155,52 @@ function descargarTexto(nombre, texto) {
 function nombreArchivo(base) {
   return `${String(base || "SAIR").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "sair"}.txt`;
 }
-const recapContent = document.getElementById("recap-content");
-const recapModal = document.getElementById("recap-modal");
-function mostrarRecapConfirm() {
-  if (!currentChatId) {
-    showToast("⚠️ Selecciona un chat primero", "error");
-    return;
+const OBRAS_PREFIX = "sair1_obras_";
+function leerObras(chatId) {
+  try {
+    const lista = JSON.parse(localStorage.getItem(OBRAS_PREFIX + chatId) || "[]");
+    return Array.isArray(lista) ? lista.filter((o) => o && o.id && o.tipo) : [];
+  } catch {
+    return [];
   }
-  recapContent.innerHTML = `
-<div class="recap-confirm">
-<div class="recap-icon-wrapper">
-<svg viewBox="0 0 24 24"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10" stroke-dasharray="4 3"/></svg>
-</div>
-<div class="recap-title">¿Generar Recapitulación?</div>
-<div class="recap-subtitle">Analizaré toda la conversación para darte un resumen completo de la historia y el estado actual del roleplay.</div>
-<div class="recap-features">
-<div class="recap-feature">
-<div class="recap-feature-icon"><svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div>
-<span><strong style="color:var(--pink)">La Historia:</strong> Todo lo que ha sucedido, resaltando momentos clave</span>
-</div>
-<div class="recap-feature">
-<div class="recap-feature-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
-<span><strong style="color:var(--blue)">Actualmente:</strong> Qué está pasando ahora en la conversación</span>
-</div>
-<div class="recap-feature">
-<div class="recap-feature-icon"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-<span>Powered by <strong style="color:var(--purple)">${escapeHtml(etiquetaMotorHerramientas("recap"))}</strong></span>
-</div>
-</div>
-<div class="recap-actions">
-<button type="button" class="btn btn-ghost" data-close-modal="recap-modal">Cancelar</button>
-<button type="button" class="btn btn-primary" id="btn-confirm-recap">✨ Sí, generar</button>
-</div>
-</div>`;
-  openModal("recap-modal");
-  document.getElementById("btn-confirm-recap").addEventListener("click", ejecutarRecapitulacion);
-  recapContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("recap-modal")));
 }
-function mostrarRecapLoading(textoSub) {
-  recapContent.innerHTML = htmlCargaHerramienta({ tema: "recap", titulo: "Analizando la conversación…", sub: textoSub || "Esto puede tardar unos segundos según la longitud del chat", pasos: ["Leyendo toda la conversación", "Ordenando lo que pasó", "Escribiendo la historia", "Describiendo cómo están ahora"] });
-  iniciarCargaHerramienta(recapContent);
+function escribirObras(chatId, lista) {
+  try {
+    if (lista.length) localStorage.setItem(OBRAS_PREFIX + chatId, JSON.stringify(lista));
+    else localStorage.removeItem(OBRAS_PREFIX + chatId);
+    return true;
+  } catch {
+    return false;
+  }
 }
+function guardarObra(chatId, obra) {
+  if (!chatId) return false;
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return escribirObras(chatId, [{ ...obra, id, fecha: Date.now() }, ...leerObras(chatId)]) ? id : false;
+}
+const recapContent = document.getElementById("recap-content");
 function mostrarRecapProgreso(i, n) {
   const sub = recapContent?.querySelector(".recap-loading-sub");
   if (!sub) return;
   sub.textContent = String(i && n ? `Resumiendo la historia por partes… (${i}/${n})` : "Resumiendo la historia por partes…");
 }
-function mostrarRecapError(msg) {
-  recapContent.innerHTML = `
-<div class="recap-confirm">
-<div class="recap-icon-wrapper" style="background:linear-gradient(135deg,rgba(239,68,68,.2),rgba(239,68,68,.1))">
-<svg viewBox="0 0 24 24" style="stroke:#fca5a5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-</div>
-<div class="recap-title" style="background:linear-gradient(135deg,#ef4444,#f59e0b);-webkit-background-clip:text;background-clip:text">Error al generar</div>
-<div class="recap-subtitle" style="color:#fca5a5">${escapeHtml(msg)}</div>
-<div class="recap-actions">
-<button type="button" class="btn btn-ghost" data-close-modal="recap-modal">Cerrar</button>
-<button type="button" class="btn btn-primary" id="btn-retry-recap">🔄 Reintentar</button>
-</div>
-</div>`;
-  recapContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("recap-modal")));
-  document.getElementById("btn-retry-recap").addEventListener("click", ejecutarRecapitulacion);
-}
-let ultimaRecapTexto = "";
-function mostrarRecapResultado(historia, actualmente) {
-  const nombre = currentCharacter?.nombre || "el personaje";
-  ultimaRecapTexto = `RECAPITULACIÓN — ${nombre}
-
-📜 LA HISTORIA
-${String(historia || "").trim()}
-
-⚡ ACTUALMENTE
-${String(actualmente || "").trim()}`;
-  const palabras = contarPalabras(historia) + contarPalabras(actualmente);
-  const fecha = (/* @__PURE__ */ new Date()).toLocaleDateString("es", { day: "numeric", month: "long" });
-  recapContent.innerHTML = `
-<div class="herr-resultado recap-resultado">
-<header class="herr-res-head">
-<span class="herr-res-kicker">📖 Recapitulación</span>
-<h2 class="herr-res-titulo">Tu historia con ${escapeHtml(nombre)}</h2>
-<p class="herr-res-meta">${escapeHtml(fecha)} · ${palabras.toLocaleString("es")} palabras · ${Math.max(1, Math.round(palabras / 220))} min de lectura</p>
-</header>
-<div class="recap-res-grid">
-<aside class="recap-ahora">
-<div class="recap-bloque-label"><span class="recap-bloque-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>Actualmente</div>
-<div class="recap-ahora-texto herr-prosa">${prosaHtml(actualmente)}</div>
-</aside>
-<article class="recap-historia">
-<div class="recap-bloque-label"><span class="recap-bloque-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></span>La historia hasta ahora</div>
-<div class="recap-historia-texto herr-prosa">${prosaHtml(historia)}</div>
-</article>
-</div>
-${htmlBarraHerramienta(`<button type="button" class="btn btn-ghost" id="btn-copiar-recap" title="Copiar" aria-label="Copiar">📋<span class="herr-btn-txt"> Copiar</span></button><button type="button" class="btn btn-ghost" id="btn-descargar-recap" title="Descargar" aria-label="Descargar">⬇️<span class="herr-btn-txt"> Descargar</span></button><button type="button" class="btn btn-primary" data-close-modal="recap-modal">✨ Volver al rol</button>`)}
-</div>`;
-  recapContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("recap-modal")));
-  document.getElementById("btn-copiar-recap").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(ultimaRecapTexto);
-      showToast("📋 Recapitulación copiada");
-    } catch {
-      showToast("❌ No se pudo copiar", "error");
-    }
-  });
-  document.getElementById("btn-descargar-recap").addEventListener("click", () => descargarTexto(nombreArchivo(`recap-${nombre}`), ultimaRecapTexto));
-  const dialogo = recapModal?.querySelector(".modal");
-  if (dialogo) dialogo.scrollTop = 0;
-  recapModal?.scrollTo?.(0, 0);
-}
 async function ejecutarRecapitulacion() {
-  mostrarRecapLoading();
-  if (!exigirIA(mostrarRecapError)) return;
+  const nombre = currentCharacter?.nombre || "el personaje", chatId = empezarObra("recap");
+  if (!chatId) return;
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
-    const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
-    if (mensajesUtiles.length < 2) {
-      mostrarRecapError("La conversación es muy corta para generar una recapitulación (mínimo 2 mensajes)");
-      return;
-    }
-    const MAX_TEXT_LENGTH = 5e4;
-    const mensajesLimitados = limitarMensajesPorLongitud(mensajesUtiles, MAX_TEXT_LENGTH);
     const systemPrompt = `${RECAP_PROMPT_SISTEMA}
 
 CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos del rol "user") y ${currentCharacter?.nombre || "el personaje"} (turnos del rol "model").`;
     const parsedRecap = parsearSystemPrompt(currentCharacter?.system_prompt);
     const intensidadRecap = currentCharacter?.intensidad || parsedRecap.intensidad || "maxima";
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
+    if (mensajesUtiles.length < 2) {
+      fallarObra("recap", chatId, "Todavía hay muy pocos mensajes para resumir. Habla un poco más y vuelve");
+      return;
+    }
+    const MAX_TEXT_LENGTH = 5e4;
+    const mensajesLimitados = limitarMensajesPorLongitud(mensajesUtiles, MAX_TEXT_LENGTH);
     let textoCompleto = "", omitidosRecap = 0;
     try {
       const respuesta = await generarConGeminiResiliente({
@@ -333,19 +247,15 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
     }
     historia = historia.replace(/^(?:PARTE 1|La Historia|📜)\s*[:.-]?\s*/i, "").trim();
     actualmente = actualmente.replace(/^(?:PARTE 2|Actualmente|⚡)\s*[:.-]?\s*/i, "").trim();
-    mostrarRecapResultado(historia, actualmente);
-    if (omitidosRecap > 0) showToast(`⚠️ Recapitulación generada sin ${omitidosRecap} fragmento${omitidosRecap !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
-    else showToast("✅ Recapitulación generada", "success");
+    terminarObra("recap", chatId, { nombre, historia, actualmente });
+    if (omitidosRecap > 0) showToast(`Resumen hecho sin ${omitidosRecap} fragmento${omitidosRecap !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
+    else if (!historiaEnPantalla("resumen") || currentChatId !== chatId) showToast(currentChatId === chatId ? "Resumen listo" : "Listo el resumen del otro chat", "success");
   } catch (err) {
     console.error("Error en recapitulación:", err);
-    mostrarRecapError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
+    fallarObra("recap", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
 }
-document.getElementById("chat-recap-btn").addEventListener("click", mostrarRecapConfirm);
-const historiadorContent = document.getElementById("historiador-content");
-const historiadorBtn = document.getElementById("chat-historiador-btn");
-let historiadorGenerando = false;
-let ultimoCapituloTexto = "";
+document.getElementById("chat-recap-btn").addEventListener("click", () => abrirObras("recap"));
 const HISTORIADOR_PROMPT_SISTEMA = `Eres el Historiador oficial de una saga de ficción. Tu única tarea es leer la ficha del rol y la conversación completa entre el usuario y el personaje, y escribir UN CAPÍTULO de la historia en prosa narrativa.
 
 REGLAS DEL CAPÍTULO:
@@ -364,98 +274,18 @@ Capítulo: "Título evocador del capítulo"
 ===CAPITULO===
 Aquí va la prosa del capítulo.`;
 const HISTORIADOR_INSTRUCCION = "Escribe el capítulo completo: el título tras el marcador ===TITULO=== y la prosa tras el marcador ===CAPITULO===.";
-function mostrarHistoriadorConfirm() {
-  if (!currentChatId) {
-    showToast("⚠️ Selecciona un chat primero", "error");
-    return;
-  }
-  historiadorContent.innerHTML = `
-<div class="recap-confirm">
-<div class="recap-icon-wrapper" style="background:linear-gradient(135deg,rgba(245,158,11,.2),rgba(217,119,6,.12))">
-<svg viewBox="0 0 24 24" style="stroke:url(#historiadorGradient)"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-</div>
-<div class="recap-title" style="background:linear-gradient(135deg,#f59e0b,#fbbf24);-webkit-background-clip:text;background-clip:text">📖 El Historiador</div>
-<div class="recap-subtitle">Tomaré toda la conversación y la ficha del rol para escribir el capítulo de la historia: en prosa, con el estilo del rol y fiel a lo ocurrido.</div>
-<div class="recap-features">
-<div class="recap-feature"><div class="recap-feature-icon" style="background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(217,119,6,.1))"><svg viewBox="0 0 24 24" style="stroke:#fbbf24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div><span><strong style="color:#fbbf24">Fiel al rol:</strong> el mundo, el tono y la personalidad de tu personaje</span></div>
-<div class="recap-feature"><div class="recap-feature-icon" style="background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(217,119,6,.1))"><svg viewBox="0 0 24 24" style="stroke:#fbbf24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><span><strong style="color:#fbbf24">Fiel a los hechos:</strong> narra solo lo que sucedió, sin inventos</span></div>
-<div class="recap-feature"><div class="recap-feature-icon" style="background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(217,119,6,.1))"><svg viewBox="0 0 24 24" style="stroke:#fbbf24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><span>Powered by <strong style="color:#fbbf24">${escapeHtml(etiquetaMotorHerramientas("historiador"))}</strong></span></div>
-</div>
-<div class="recap-actions">
-<button type="button" class="btn btn-ghost" data-close-modal="historiador-modal">Cancelar</button>
-<button type="button" class="btn btn-primary" id="btn-confirm-historiador" style="background:linear-gradient(135deg,#f59e0b,#d97706);box-shadow:0 8px 25px rgba(245,158,11,.3)">✍️ Escribir capítulo</button>
-</div>
-</div>`;
-  openModal("historiador-modal");
-  document.getElementById("btn-confirm-historiador").addEventListener("click", ejecutarHistoriador);
-  historiadorContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("historiador-modal")));
-}
-function mostrarHistoriadorLoading() {
-  historiadorContent.innerHTML = htmlCargaHerramienta({ tema: "historiador", titulo: "El Historiador está escribiendo…", sub: "Convirtiendo toda la conversación en un capítulo. Esto puede tardar unos segundos.", idSub: "historiador-loading-sub", pasos: ["Leyendo la conversación y la ficha del rol", "Buscando los momentos clave", "Escribiendo el capítulo", "Puliendo la prosa"] });
-  iniciarCargaHerramienta(historiadorContent, 8e3);
+function mostrarCargaObra(tipo) {
+  const cont = contenidoObras(tipo);
+  cont.innerHTML = tipo === "recap" ? htmlCargaHerramienta({ titulo: "Resumiendo la historia…", sub: "Esto puede tardar unos segundos según el largo del chat.", pasos: ["Leyendo toda la conversación", "Ordenando lo que pasó", "Escribiendo la historia", "Describiendo cómo están ahora"] }) : htmlCargaHerramienta({ titulo: "Escribiendo el capítulo…", sub: "Convierte toda la conversación en una novela. Puede tardar un minuto.", idSub: "historiador-loading-sub", pasos: ["Leyendo la conversación y la ficha", "Buscando los momentos clave", "Escribiendo el capítulo", "Puliendo la prosa"] });
+  iniciarCargaHerramienta(cont, tipo === "recap" ? 6e3 : 8e3);
 }
 function mostrarHistoriadorProgreso(i, n) {
   const sub = document.getElementById("historiador-loading-sub");
   if (!sub) return;
-  sub.textContent = String(i && n ? `El Historiador lee la historia por partes… (${i}/${n})` : "El Historiador está escribiendo…");
+  sub.textContent = String(i && n ? `Leyendo la historia por partes… (${i}/${n})` : "Escribiendo el capítulo…");
 }
-function mostrarHistoriadorError(msg) {
-  historiadorContent.innerHTML = `
-<div class="recap-confirm">
-<div class="recap-icon-wrapper" style="background:linear-gradient(135deg,rgba(239,68,68,.2),rgba(245,158,11,.1))">
-<svg viewBox="0 0 24 24" style="stroke:#fca5a5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-</div>
-<div class="recap-title" style="background:linear-gradient(135deg,#ef4444,#f59e0b);-webkit-background-clip:text;background-clip:text">Error al escribir el capítulo</div>
-<div class="recap-subtitle" style="color:#fca5a5">${escapeHtml(msg)}</div>
-<div class="recap-actions">
-<button type="button" class="btn btn-ghost" data-close-modal="historiador-modal">Cerrar</button>
-<button type="button" class="btn btn-primary" id="btn-retry-historiador" style="background:linear-gradient(135deg,#f59e0b,#d97706)">🔄 Reintentar</button>
-</div>
-</div>`;
-  historiadorContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("historiador-modal")));
-  document.getElementById("btn-retry-historiador").addEventListener("click", ejecutarHistoriador);
-}
-function mostrarHistoriadorResultado(titulo, capitulo) {
-  ultimoCapituloTexto = `${titulo}
-
-${capitulo}`;
-  const nombre = currentCharacter?.nombre || "el personaje";
-  let numero = "Capítulo", nombreCap = String(titulo || "").trim();
-  const m = nombreCap.match(/^(cap[ií]tulo[^:]{0,20}):\s*(.+)$/i);
-  if (m) {
-    numero = m[1].trim();
-    nombreCap = m[2].trim();
-  }
-  const q = nombreCap.match(/^(["'“”‘’«])([\s\S]*)(["'“”‘’»])$/);
-  if (q) nombreCap = q[2].trim();
-  const palabras = contarPalabras(capitulo);
-  historiadorContent.innerHTML = `
-<div class="herr-resultado historiador-res">
-<header class="herr-res-head historiador-res-head">
-<span class="herr-res-kicker">📖 ${escapeHtml(numero)}</span>
-<h2 class="historiador-libro-titulo">${escapeHtml(nombreCap)}</h2>
-<div class="historiador-ornamento" aria-hidden="true"><span></span>✦<span></span></div>
-<p class="herr-res-meta">Escrito por el Historiador a partir de tu rol con ${escapeHtml(nombre)} · ${palabras.toLocaleString("es")} palabras · ${Math.max(1, Math.round(palabras / 220))} min de lectura</p>
-</header>
-<article class="historiador-pagina herr-prosa${/^[A-Za-zÀ-ÿ]/.test(String(capitulo || "").trim()) ? " con-capitular" : ""}">${prosaHtml(capitulo)}</article>
-${htmlBarraHerramienta(`<button type="button" class="btn btn-ghost" id="btn-copiar-capitulo" title="Copiar" aria-label="Copiar">📋<span class="herr-btn-txt"> Copiar</span></button><button type="button" class="btn btn-ghost" id="btn-descargar-capitulo" title="Descargar" aria-label="Descargar">⬇️<span class="herr-btn-txt"> Descargar</span></button><button type="button" class="btn btn-primary btn-historiador" data-close-modal="historiador-modal">Cerrar</button>`)}
-</div>`;
-  document.getElementById("btn-copiar-capitulo").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(ultimoCapituloTexto);
-      showToast("📋 Capítulo copiado al portapapeles");
-    } catch (err) {
-      showToast("❌ No se pudo copiar el capítulo", "error");
-    }
-  });
-  document.getElementById("btn-descargar-capitulo").addEventListener("click", () => descargarTexto(nombreArchivo(nombreCap), ultimoCapituloTexto));
-  historiadorContent.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("historiador-modal")));
-  const dialogo = document.querySelector("#historiador-modal .modal");
-  if (dialogo) dialogo.scrollTop = 0;
-  document.getElementById("historiador-modal")?.scrollTo?.(0, 0);
-}
-function parsearCapitulo(textoCompleto) {
-  const fallbackTitulo = `Capítulo de ${currentCharacter?.nombre || "la historia"}`;
+function parsearCapitulo(textoCompleto, nombre) {
+  const fallbackTitulo = `Capítulo de ${nombre || "la historia"}`;
   const texto = String(textoCompleto || "");
   let titulo = "", capitulo = texto.trim();
   const match = texto.match(/===\s*TITULO\s*===\s*([\s\S]*?)\s*===\s*CAPITULO\s*===/i);
@@ -539,27 +369,12 @@ Continúa EXACTAMENTE desde la última palabra, sin repetir nada de lo anterior,
 }
 function mostrarHistoriadorContinuando(n) {
   const sub = document.getElementById("historiador-loading-sub");
-  if (sub) sub.textContent = `El capítulo es largo: el Historiador sigue escribiendo… (parte ${n + 1})`;
+  if (sub) sub.textContent = `El capítulo es largo: sigue escribiéndose… (parte ${n + 1})`;
 }
 async function ejecutarHistoriador() {
-  if (historiadorGenerando) return;
-  if (!currentChatId) {
-    mostrarHistoriadorError("Selecciona un chat primero.");
-    return;
-  }
-  if (!exigirIA(mostrarHistoriadorError)) return;
-  historiadorGenerando = true;
-  if (historiadorBtn) historiadorBtn.disabled = true;
-  mostrarHistoriadorLoading();
+  const nombre = currentCharacter?.nombre || "el personaje", chatId = empezarObra("capitulo");
+  if (!chatId) return;
   try {
-    const { mensajes } = await cargarHistorialCompleto(currentChatId);
-    const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
-    if (mensajesUtiles.length < 2) {
-      mostrarHistoriadorError("La conversación es muy corta para escribir un capítulo (mínimo 2 mensajes).");
-      return;
-    }
-    const MAX_TEXT_LENGTH = 5e4;
-    const mensajesLimitados = limitarMensajesPorLongitud(mensajesUtiles, MAX_TEXT_LENGTH);
     const parsedHist = parsearSystemPrompt(currentCharacter?.system_prompt);
     const fichaRol = [
       currentCharacter?.nombre ? `Personaje: ${currentCharacter.nombre}` : null,
@@ -577,6 +392,14 @@ ${fichaRol}
 
 CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos "user") y ${currentCharacter?.nombre || "el personaje"} (turnos "model"). Los turnos aparecen en orden cronológico, del inicio al final de la historia.`);
     const intensidadHist = currentCharacter?.intensidad || parsedHist.intensidad || "maxima";
+    const { mensajes } = await cargarHistorialCompleto(chatId);
+    const mensajesUtiles = mensajes.filter((m) => m.rol === "user" || m.rol === "assistant");
+    if (mensajesUtiles.length < 2) {
+      fallarObra("capitulo", chatId, "Todavía hay muy pocos mensajes para un capítulo. Habla un poco más y vuelve");
+      return;
+    }
+    const MAX_TEXT_LENGTH = 5e4;
+    const mensajesLimitados = limitarMensajesPorLongitud(mensajesUtiles, MAX_TEXT_LENGTH);
     let textoCompleto = "", omitidosHist = 0, incompletoHist = false;
     try {
       const baseHist = { systemPrompt, sistemaNeutro: SISTEMA_NEUTRO, mensajes: mensajesLimitados, maxOutputTokens: HISTORIADOR_MAX_TOKENS, temperature: 0.7, nivelInicial: intensidadHist };
@@ -591,24 +414,21 @@ CONTEXTO DE LA CONVERSACIÓN: participan ${userRoleName || "el usuario"} (turnos
       textoCompleto = respuesta.texto;
       omitidosHist = respuesta.omitidos;
     }
-    const { titulo, capitulo } = parsearCapitulo(textoCompleto);
+    const { titulo, capitulo } = parsearCapitulo(textoCompleto, nombre);
     if (!capitulo) {
-      mostrarHistoriadorError("La IA no generó el capítulo. Intenta de nuevo.");
+      fallarObra("capitulo", chatId, "La IA no escribió nada. Vuelve a intentarlo.");
       return;
     }
-    mostrarHistoriadorResultado(titulo, capitulo);
-    if (omitidosHist > 0) showToast(`⚠️ Capítulo generado sin ${omitidosHist} fragmento${omitidosHist !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
-    else if (incompletoHist) showToast("⚠️ El capítulo es muy largo y quedó sin terminar. Prueba de nuevo o con un chat más corto.", "error");
-    else showToast("✅ Capítulo generado por el Historiador", "success");
+    terminarObra("capitulo", chatId, { nombre, titulo, capitulo });
+    if (omitidosHist > 0) showToast(`Capítulo escrito sin ${omitidosHist} fragmento${omitidosHist !== 1 ? "s" : ""} (bloqueados por los filtros)`, "error");
+    else if (incompletoHist) showToast("El capítulo es muy largo y quedó sin terminar. Prueba de nuevo o con un chat más corto.", "error");
+    else if (!historiaEnPantalla("capitulos") || currentChatId !== chatId) showToast(currentChatId === chatId ? "Capítulo listo" : "Listo el capítulo del otro chat", "success");
   } catch (err) {
     console.error("Error en el Historiador:", err);
-    mostrarHistoriadorError(esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
-  } finally {
-    historiadorGenerando = false;
-    if (historiadorBtn) historiadorBtn.disabled = false;
+    fallarObra("capitulo", chatId, esErrorDeBloqueo(err) ? mensajeBloqueoConAyuda(err) : err.message || "Error desconocido");
   }
 }
-historiadorBtn.addEventListener("click", mostrarHistoriadorConfirm);
+document.getElementById("chat-historiador-btn").addEventListener("click", () => abrirObras("capitulo"));
 const chatMoreBtn = document.getElementById("chat-more-btn");
 const chatExtraPopover = document.getElementById("chat-extra-popover");
 const chatExtraFondo = document.getElementById("chat-extra-fondo");
@@ -972,7 +792,8 @@ function actualizarIndicadorNotasRol() {
   if (!btn) return;
   const activo = notasRolCache.chatId === currentChatId && !!String(notasRolCache.texto || "").trim();
   btn.classList.toggle("notas-rol-active", activo);
-  btn.title = activo ? "Notas para Rol: activas en este chat" : "Notas para Rol: añade contexto permanente a este chat";
+  btn.title = activo ? "Notas: activas en este chat" : "Notas: datos de esta historia que la IA conoce";
+  pintarIndiceHistoria();
 }
 async function cargarNotasRol(chatId) {
   if (!chatId) {
@@ -1001,39 +822,40 @@ async function heredarNotasRol(personajeId, nuevoChatId, chats = chatsCache) {
 function actualizarContadorNotasRol() {
   const input = document.getElementById("notas-rol-input"), contador = document.getElementById("notas-rol-counter");
   if (!input || !contador) return;
-  contador.textContent = `${input.value.length}/${NOTAS_ROL_MAX}`;
+  contador.textContent = `${input.value.length.toLocaleString("es")} de ${NOTAS_ROL_MAX.toLocaleString("es")}.`;
+  document.getElementById("notas-rol-save").disabled = input.value.trim() === obtenerNotasRolActual().trim();
+  pintarIndiceHistoria();
 }
-function estatusNotasRol(texto, esError = false) {
+function estatusNotasRol(texto) {
   const el = document.getElementById("notas-rol-status");
   if (!el) return;
   el.textContent = texto || "";
-  el.style.color = esError ? "#fca5a5" : "var(--text-4)";
 }
-async function abrirNotasRol() {
+function notasRolSinGuardar() {
+  const input = document.getElementById("notas-rol-input");
+  return !!input?.dataset.tocado && input.dataset.chat === currentChatId && historiaEnPantalla() && input.value.trim() !== obtenerNotasRolActual().trim();
+}
+async function confirmarCerrarNotasRol() {
+  if (document.getElementById("sair-dialogo").classList.contains("visible")) return;
+  if (!await confirmarSAIR("¿Cerrar sin guardar?", "Lo que escribiste en las notas se perderá.", { aceptar: "Cerrar sin guardar", cancelar: "Seguir escribiendo", peligro: true })) return;
+  delete document.getElementById("notas-rol-input").dataset.tocado;
+  closeModal("historia-modal");
+}
+function abrirNotasRol() {
   if (!currentChatId) {
     showToast("⚠️ Selecciona un chat primero", "error");
     return;
   }
   const input = document.getElementById("notas-rol-input");
   if (!input) return;
-  delete input.dataset.tocado;
-  const inicial = obtenerNotasRolActual();
-  input.value = inicial;
-  actualizarContadorNotasRol();
-  estatusNotasRol("Solo se aplican a este chat.");
-  openModal("notas-rol-modal");
-  setTimeout(() => {
-    try {
-      input.focus();
-    } catch {
-    }
-  }, 140);
-  const texto = await cargarNotasRol(currentChatId);
-  if (!input.dataset.tocado && input.value === inicial) {
-    input.value = texto;
-    actualizarContadorNotasRol();
+  if (!notasRolSinGuardar()) {
+    delete input.dataset.tocado;
+    input.dataset.chat = currentChatId;
+    input.value = obtenerNotasRolActual();
+    estatusNotasRol("Se guardan en este dispositivo.");
   }
-  estatusNotasRol("Solo se aplican a este chat y se guardan en este dispositivo.");
+  mostrarSeccionHistoria("notas");
+  actualizarContadorNotasRol();
 }
 document.getElementById("chat-notas-btn")?.addEventListener("click", abrirNotasRol);
 document.getElementById("chat-notas-btn")?.addEventListener("contextmenu", (e) => {
@@ -1043,7 +865,7 @@ document.getElementById("chat-notas-btn")?.addEventListener("contextmenu", (e) =
 document.getElementById("notas-rol-input")?.addEventListener("input", (e) => {
   e.target.dataset.tocado = "1";
   actualizarContadorNotasRol();
-  estatusNotasRol("Sin guardar");
+  estatusNotasRol("Sin guardar.");
 });
 document.getElementById("notas-rol-clear")?.addEventListener("click", () => {
   const input = document.getElementById("notas-rol-input");
@@ -1051,7 +873,7 @@ document.getElementById("notas-rol-clear")?.addEventListener("click", () => {
   input.value = "";
   input.dataset.tocado = "1";
   actualizarContadorNotasRol();
-  estatusNotasRol("Pulsa “Guardar notas” para confirmar.");
+  estatusNotasRol("Sin guardar.");
   try {
     input.focus();
   } catch {
@@ -1066,20 +888,18 @@ document.getElementById("notas-rol-save")?.addEventListener("click", async () =>
   const original = btn ? btn.textContent : "Guardar notas";
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "Guardando...";
+    btn.textContent = "Guardando…";
   }
   try {
     const texto = String(input?.value || "").trim();
     await guardarNotasRol(currentChatId, texto);
     estatusNotasRol("Guardadas.");
     if (input) delete input.dataset.tocado;
-    if (!texto) showToast("🧹 Notas para Rol vaciadas", "success");
-    else showToast("📝 Notas para Rol guardadas", "success");
-    closeModal("notas-rol-modal");
+    showToast(texto ? "Notas guardadas" : "Notas vaciadas", "success");
   } finally {
     if (btn) {
-      btn.disabled = false;
       btn.textContent = original;
+      actualizarContadorNotasRol();
     }
   }
 });
@@ -1316,9 +1136,11 @@ function fechaNovedad(f) {
     return f;
   }
 }
+function cuerpoVersionNovedad(v) {
+  return v.secciones.map((s) => `${s.titulo ? `<h4 class="nov-seccion">${escapeHtml(s.titulo.replace(/^[^\p{L}\p{N}«¿¡]+/u, ""))}</h4>` : ""}<ul class="nov-items">${s.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`).join("");
+}
 function htmlVersionNovedad(v, abierta, desplegada) {
-  const cuerpo = v.secciones.map((s) => `${s.titulo ? `<h4 class="nov-seccion">${escapeHtml(s.titulo)}</h4>` : ""}<ul class="nov-items">${s.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`).join("");
-  return abierta ? `<div class="nov-version">${cuerpo}</div>` : `<details class="nov-version nov-plegada"${desplegada ? " open" : ""}><summary><strong>SAIR ${escapeHtml(v.version)}</strong><span>${escapeHtml(fechaNovedad(v.fecha))}</span></summary>${cuerpo}</details>`;
+  return abierta ? `<div class="nov-version">${cuerpoVersionNovedad(v)}</div>` : `<details class="nov-version nov-plegada"${desplegada ? " open" : ""}><summary><strong>SAIR ${escapeHtml(v.version)}</strong><span>${escapeHtml(fechaNovedad(v.fecha))}</span></summary>${cuerpoVersionNovedad(v)}</details>`;
 }
 function cerrarNovedades() {
   const m = document.getElementById("novedades-modal");
